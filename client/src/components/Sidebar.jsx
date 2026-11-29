@@ -859,25 +859,31 @@ const Sidebar = ({
     return 0;
   }, [lastMessages]);
 
-  // Pinned chats float above recent ones (WhatsApp-style).
+  // Saved Messages always floats to the very top, followed by pinned chats, then recent chats.
   // O(N) single partition with O(1) set lookup instead of O(N * K) filter passes.
   const pinFirst = useCallback((list) => {
-    const pinned = authUser?.pinnedChats;
-    if (!pinned || pinned.length === 0) return list;
+    const myId = authUser?._id?.toString();
+    const pinned = authUser?.pinnedChats || [];
     const pinnedSet = new Set(pinned.map(String));
+    const selfItems = [];
     const pinnedItems = [];
     const regularItems = [];
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
       const id = (item._id || item.id)?.toString();
-      if (id && pinnedSet.has(id)) {
+      const isSelf = Boolean(
+        item.isSelfChat || (myId && id === myId && !item.members && item.chatType !== "room")
+      );
+      if (isSelf) {
+        selfItems.push(item);
+      } else if (id && pinnedSet.has(id)) {
         pinnedItems.push(item);
       } else {
         regularItems.push(item);
       }
     }
-    return [...pinnedItems, ...regularItems];
-  }, [authUser?.pinnedChats]);
+    return [...selfItems, ...pinnedItems, ...regularItems];
+  }, [authUser?._id, authUser?.pinnedChats]);
 
   // Sorted lists by recent activity with pre-calculated timestamps
   const sortedRooms = useMemo(() => {
