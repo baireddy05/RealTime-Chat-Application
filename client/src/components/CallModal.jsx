@@ -155,7 +155,7 @@ const CallModal = () => {
   }, [localStream, remoteStream]);
 
   useEffect(() => {
-    checkOrientation();
+    queueMicrotask(checkOrientation);
     window.addEventListener("resize", checkOrientation);
     window.addEventListener("orientationchange", checkOrientation);
     return () => {
@@ -175,9 +175,11 @@ const CallModal = () => {
   // Drop stale dimensions when the call ends so the next call starts fresh
   useEffect(() => {
     if (callState === "idle") {
-      setLocalVideoSize({ w: 0, h: 0 });
-      setRemoteVideoSize({ w: 0, h: 0 });
-      setAspectMode("auto");
+      queueMicrotask(() => {
+        setLocalVideoSize({ w: 0, h: 0 });
+        setRemoteVideoSize({ w: 0, h: 0 });
+        setAspectMode("auto");
+      });
     }
   }, [callState]);
 
@@ -260,6 +262,9 @@ const CallModal = () => {
         } catch {}
       }
     }
+  }, [remoteStream, isSwapped, hasRemoteVideo]);
+
+  useEffect(() => {
     return () => {
       // Detach on unmount to release decoder reference.
       try {
@@ -267,7 +272,7 @@ const CallModal = () => {
         if (localVideoRef.current) localVideoRef.current.srcObject = null;
       } catch {}
     };
-  }, [remoteStream, isSwapped, hasRemoteVideo]);
+  }, []);
 
   // Dedicated remote audio playback and speaker volume control
   useEffect(() => {
@@ -334,7 +339,7 @@ const CallModal = () => {
 
   const modalContent = (
     <div 
-      className="fixed inset-0 top-0 left-0 right-0 bottom-0 z-[9999] w-screen h-screen h-[100dvh] apple-ambient-bg flex flex-col items-center justify-between p-3 sm:p-4 md:p-6 animate-fadeIn text-theme-main select-none backdrop-blur-3xl overflow-hidden"
+      className="fixed inset-0 top-0 left-0 right-0 bottom-0 z-[9999] w-screen h-screen h-[100dvh] apple-ambient-bg flex flex-col items-center justify-between p-3 sm:p-4 md:p-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] animate-fadeIn text-theme-main select-none backdrop-blur-3xl overflow-hidden"
       style={{
         position: "fixed",
         top: 0,

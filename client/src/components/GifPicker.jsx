@@ -8,7 +8,7 @@ import { Grid } from '@giphy/react-components';
 const GIPHY_KEY = import.meta.env.VITE_GIPHY_API_KEY || "";
 const gf = GIPHY_KEY ? new GiphyFetch(GIPHY_KEY) : null;
 
-export const STICKER_CATEGORIES = [
+const STICKER_CATEGORIES = [
   { id: "all", label: "🔥 Trending" },
   { id: "reactions", label: "💬 Reactions" },
   { id: "love", label: "❤️ Love" },
@@ -43,7 +43,7 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
   
   useEffect(() => {
     if (initialTab && (initialTab === 'gifs' || initialTab === 'stickers')) {
-      setActiveTab(initialTab);
+      queueMicrotask(() => setActiveTab(initialTab));
     }
   }, [initialTab]);
 
@@ -146,7 +146,7 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
         pagination: { total_count: filtered.length, count: page.length, offset: normOffset }
       };
     }
-  }, [activeTab, selectedCategory, debouncedQuery, searchQuery]);
+  }, [activeTab, selectedCategory, searchQuery]);
 
   // Key to force Grid re-render when search/tab changes (debounced to avoid scroll reset per keystroke)
   const gridKey = `${activeTab}-${selectedCategory}-${debouncedQuery}`;

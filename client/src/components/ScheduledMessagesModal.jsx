@@ -3,6 +3,7 @@ import { useChatStore } from "../store/useChatStore";
 import { X, Clock, Trash2, Calendar, Loader, BellRing, ExternalLink } from "lucide-react";
 import { isEncryptedMessage } from "../lib/crypto";
 import { imageSnippet } from "../lib/attachments";
+import { useBackHandler } from "../lib/backNavigation";
 
 const ScheduledMessagesModal = ({ isOpen, onClose }) => {
   const {
@@ -30,6 +31,8 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
     // Deps use stable chat id/type: the whole selectedChat object identity
     // changes on unrelated store updates and used to refire these fetches.
   }, [isOpen, selectedChat?.id, selectedChat?.type, getScheduledMessages, getReminders]);
+
+  useBackHandler(isOpen, onClose, "scheduled-messages-modal");
 
   if (!isOpen) return null;
 

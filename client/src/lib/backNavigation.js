@@ -192,6 +192,8 @@ class BackNavigationManager {
 
 export const backManager = new BackNavigationManager();
 
+let backHandlerSeq = 0;
+
 /**
  * React Hook to attach mobile back button behavior to any modal, drawer, or view.
  * 
@@ -201,14 +203,19 @@ export const backManager = new BackNavigationManager();
  */
 export function useBackHandler(enabled, onBack, id) {
   const onBackRef = useRef(onBack);
-  onBackRef.current = onBack;
+  useEffect(() => {
+    onBackRef.current = onBack;
+  }, [onBack]);
 
-  const idRef = useRef(id || `back_${Math.random().toString(36).substring(2, 9)}`);
+  const fallbackIdRef = useRef(null);
 
   useEffect(() => {
     if (!enabled) return;
 
-    const currentId = idRef.current;
+    if (!fallbackIdRef.current) {
+      fallbackIdRef.current = id || `back_${++backHandlerSeq}`;
+    }
+    const currentId = id || fallbackIdRef.current;
     backManager.push(currentId, () => {
       if (onBackRef.current) {
         onBackRef.current();
@@ -218,5 +225,5 @@ export function useBackHandler(enabled, onBack, id) {
     return () => {
       backManager.remove(currentId);
     };
-  }, [enabled]);
+  }, [enabled, id]);
 }

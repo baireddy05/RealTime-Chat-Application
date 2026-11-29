@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { X, Star, Loader, ExternalLink, Trash2, Paperclip } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
+import { useBackHandler } from "../lib/backNavigation";
 
 const formatStarredDate = (value) => {
   const d = new Date(value);
@@ -13,6 +14,7 @@ const formatStarredDate = (value) => {
 };
 
 const StarredDrawer = ({ onClose, onJumpToMessage }) => {
+  useBackHandler(true, onClose, "starred-drawer");
   const {
     selectedChat,
     starredMessages,

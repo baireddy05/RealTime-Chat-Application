@@ -1,11 +1,10 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { getApiBaseUrl } from "./apiConfig";
 
 export const PulseBackground = Capacitor.isNativePlatform()
   ? registerPlugin("PulseBackground")
   : null;
 
-export async function syncNativeBackgroundService(userId) {
+export async function syncNativeBackgroundService(_userId) {
   // Pure native FCM high-priority data messages deliver notifications 100% reliably.
   // We explicitly disable the persistent foreground service so "Connected in background" notification is removed.
   if (Capacitor.isNativePlatform() && PulseBackground) {

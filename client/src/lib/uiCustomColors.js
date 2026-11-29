@@ -158,7 +158,7 @@ export const cssToHex = (value) => {
   const hex = hexToRgb(v);
   if (hex) return { hex: rgbToHex(...hex), alpha: 1 };
   // comma syntax + space/slash syntax: rgb(1 2 3 / 0.5)
-  const m = v.match(/rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)\s*(?:[,\/]\s*([\d.]+)\s*)?\)/i);
+  const m = v.match(/rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)\s*(?:[,/]\s*([\d.]+)\s*)?\)/i);
   if (m) {
     return {
       hex: rgbToHex(Number(m[1]), Number(m[2]), Number(m[3])),

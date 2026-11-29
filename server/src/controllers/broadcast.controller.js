@@ -28,10 +28,14 @@ export const getBroadcasts = async (req, res) => {
 export const createBroadcast = async (req, res) => {
   try {
     const { name, recipientIds = [] } = req.body;
-    if (!name || !name.trim()) {
+    if (!name || typeof name !== "string" || !name.trim()) {
       return res.status(400).json({ error: "List name is required" });
     }
-    const uniqueIds = [...new Set((recipientIds || []).map((id) => id?.toString()).filter(Boolean))];
+    if (!Array.isArray(recipientIds)) {
+      return res.status(400).json({ error: "recipientIds must be an array" });
+    }
+    const myIdStr = req.user._id.toString();
+    const uniqueIds = [...new Set(recipientIds.map((id) => id?.toString()).filter((id) => id && id !== myIdStr))];
     if (uniqueIds.length === 0) {
       return res.status(400).json({ error: "Add at least one recipient" });
     }
@@ -49,7 +53,7 @@ export const createBroadcast = async (req, res) => {
     const list = await BroadcastList.create({
       owner: req.user._id,
       name: name.trim().slice(0, 50),
-      recipients: uniqueIds.filter((id) => id !== req.user._id.toString()),
+      recipients: uniqueIds,
     });
     const populated = await populateList(BroadcastList.findById(list._id)).lean();
     res.status(201).json(populated);
@@ -62,23 +66,37 @@ export const createBroadcast = async (req, res) => {
 export const updateBroadcast = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, recipientIds } = req.body;
+    const { name, recipientIds } = req.body || {};
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid broadcast id" });
+    }
     const list = await BroadcastList.findOne({ _id: id, owner: req.user._id });
     if (!list) return res.status(404).json({ error: "Broadcast list not found" });
 
     if (name !== undefined) {
-      if (!name.trim()) return res.status(400).json({ error: "List name is required" });
+      if (typeof name !== "string" || !name.trim()) return res.status(400).json({ error: "List name is required" });
       list.name = name.trim().slice(0, 50);
     }
     if (recipientIds !== undefined) {
-      const uniqueIds = [...new Set(recipientIds.map((rid) => rid?.toString()).filter(Boolean))];
+      if (!Array.isArray(recipientIds)) {
+        return res.status(400).json({ error: "recipientIds must be an array" });
+      }
+      const myIdStr = req.user._id.toString();
+      const uniqueIds = [...new Set(recipientIds.map((rid) => rid?.toString()).filter((rid) => rid && rid !== myIdStr))];
+      if (uniqueIds.length === 0) {
+        return res.status(400).json({ error: "Add at least one recipient" });
+      }
       if (uniqueIds.length > MAX_RECIPIENTS) {
         return res.status(400).json({ error: `Broadcast lists are limited to ${MAX_RECIPIENTS} recipients` });
       }
       if (!uniqueIds.every((rid) => mongoose.Types.ObjectId.isValid(rid))) {
         return res.status(400).json({ error: "Invalid recipient id" });
       }
-      list.recipients = uniqueIds.filter((rid) => rid !== req.user._id.toString());
+      const existing = await User.find({ _id: { $in: uniqueIds } }).select("_id").lean();
+      if (existing.length !== uniqueIds.length) {
+        return res.status(404).json({ error: "One or more recipients not found" });
+      }
+      list.recipients = uniqueIds;
     }
     await list.save();
     const populated = await populateList(BroadcastList.findById(list._id)).lean();
@@ -92,6 +110,9 @@ export const updateBroadcast = async (req, res) => {
 export const deleteBroadcast = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid broadcast id" });
+    }
     const list = await BroadcastList.findOneAndDelete({ _id: id, owner: req.user._id });
     if (!list) return res.status(404).json({ error: "Broadcast list not found" });
     res.status(200).json({ success: true, id });
@@ -105,6 +126,9 @@ export const deleteBroadcast = async (req, res) => {
 export const sendBroadcast = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid broadcast id" });
+    }
     const { text, image, audio, file, contact } = req.body;
     const senderId = req.user._id;
 

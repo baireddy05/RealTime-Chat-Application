@@ -9,7 +9,6 @@ import {
   Check,
   Share2,
   Compass,
-  Layers,
   StopCircle,
   Loader2,
 } from "lucide-react";
@@ -23,11 +22,12 @@ import {
   getOpenStreetMapEmbedUrl,
 } from "../utils/location";
 import { useChatStore } from "../store/useChatStore";
+import { useBackHandler } from "../lib/backNavigation";
 
 const LocationModal = ({ location, message, isMine, onClose }) => {
+  useBackHandler(true, onClose, "location-modal");
   const [copied, setCopied] = useState(false);
   const [mapProvider, setMapProvider] = useState("google"); // "google" | "osm"
-  const [loadingAddress, setLoadingAddress] = useState(true);
   const [addressInfo, setAddressInfo] = useState({
     name: location?.name || "Shared Location",
     subtitle: "",
@@ -42,27 +42,30 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
   const numLng = Number(location?.lng);
   const valid = Number.isFinite(numLat) && Number.isFinite(numLng);
 
-  const isLive = Boolean(
-    message?.liveUntil &&
-    !isNaN(new Date(message.liveUntil).getTime()) &&
-    new Date(message.liveUntil).getTime() > Date.now()
-  );
+  const [loadingAddress, setLoadingAddress] = useState(!location?.name && valid);
 
-  const [remainingSecs, setRemainingSecs] = useState(() => {
-    if (!isLive) return 0;
-    return Math.max(0, Math.floor((new Date(message.liveUntil).getTime() - Date.now()) / 1000));
-  });
+  const [now, setNow] = useState(() => Date.now());
+  const liveUntilMs = message?.liveUntil ? new Date(message.liveUntil).getTime() : NaN;
+  const remainingSecs =
+    Number.isFinite(liveUntilMs) && liveUntilMs > now
+      ? Math.max(0, Math.floor((liveUntilMs - now) / 1000))
+      : 0;
+  const isLive = remainingSecs > 0;
 
   // Countdown timer for live location
   useEffect(() => {
-    if (!isLive) return;
+    if (!Number.isFinite(liveUntilMs)) return;
+    const syncId = setTimeout(() => setNow(Date.now()), 0);
     const interval = setInterval(() => {
-      const left = Math.max(0, Math.floor((new Date(message.liveUntil).getTime() - Date.now()) / 1000));
-      setRemainingSecs(left);
-      if (left <= 0) clearInterval(interval);
+      const current = Date.now();
+      setNow(current);
+      if (current >= liveUntilMs) clearInterval(interval);
     }, 1000);
-    return () => clearInterval(interval);
-  }, [isLive, message?.liveUntil]);
+    return () => {
+      clearTimeout(syncId);
+      clearInterval(interval);
+    };
+  }, [liveUntilMs]);
 
   // Lock body scroll and handle Escape key
   useEffect(() => {
@@ -88,20 +91,20 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
   useEffect(() => {
     let active = true;
     if (!valid) {
-      setLoadingAddress(false);
       return;
     }
 
     // If pre-filled on message, start with that
     if (location?.name) {
-      setAddressInfo((prev) => ({
-        ...prev,
-        name: location.name,
-        fullAddress: location.address || prev.fullAddress,
-      }));
+      queueMicrotask(() => {
+        setAddressInfo((prev) => ({
+          ...prev,
+          name: location.name,
+          fullAddress: location.address || prev.fullAddress,
+        }));
+      });
     }
 
-    setLoadingAddress(true);
     reverseGeocode(numLat, numLng)
       .then((res) => {
         if (!active) return;
@@ -182,7 +185,7 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
       }}
     >
       <div
-        className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-3xl bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-2xl overflow-hidden animate-scale-up"
+        className="w-full max-w-3xl max-h-[92dvh] flex flex-col rounded-3xl bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-2xl overflow-hidden animate-scale-up"
         role="dialog"
         aria-modal="true"
         aria-label="Location Details"

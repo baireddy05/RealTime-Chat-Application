@@ -94,12 +94,21 @@ public class MainActivity extends BridgeActivity {
             webView.setHorizontalScrollBarEnabled(false);
 
             webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+                if (url == null || url.isEmpty() || url.startsWith("blob:") || url.startsWith("data:")) {
+                    return;
+                }
                 try {
                     android.app.DownloadManager.Request req = new android.app.DownloadManager.Request(Uri.parse(url));
-                    req.setMimeType(mimetype);
+                    if (mimetype != null && !mimetype.isEmpty()) {
+                        req.setMimeType(mimetype);
+                    }
                     String cookies = android.webkit.CookieManager.getInstance().getCookie(url);
-                    req.addRequestHeader("cookie", cookies);
-                    req.addRequestHeader("User-Agent", userAgent);
+                    if (cookies != null && !cookies.isEmpty()) {
+                        req.addRequestHeader("cookie", cookies);
+                    }
+                    if (userAgent != null && !userAgent.isEmpty()) {
+                        req.addRequestHeader("User-Agent", userAgent);
+                    }
                     req.setDescription("Downloading file...");
                     String filename = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimetype);
                     req.setTitle(filename);
@@ -164,7 +173,15 @@ public class MainActivity extends BridgeActivity {
                 }
             } else if ("call".equals(host) && segments != null && !segments.isEmpty()) {
                 type = "call";
-                dispatchOpenCallToWebView(segments.get(0), "video");
+                String uriCallType = data.getQueryParameter("callType");
+                String extraCallType = intent.getStringExtra("callType");
+                String resolvedCallType = (uriCallType != null && !uriCallType.isEmpty())
+                    ? uriCallType
+                    : ((extraCallType != null && !extraCallType.isEmpty()) ? extraCallType : "video");
+                dispatchOpenCallToWebView(segments.get(0), resolvedCallType);
+                intent.removeExtra("callerId");
+                intent.removeExtra("callType");
+                intent.removeExtra("type");
                 intent.setData(null);
                 return;
             }
@@ -175,7 +192,9 @@ public class MainActivity extends BridgeActivity {
             String callType = intent.getStringExtra("callType");
             dispatchOpenCallToWebView(callerId != null ? callerId : "", callType != null ? callType : "video");
             intent.removeExtra("callerId");
+            intent.removeExtra("callType");
             intent.removeExtra("type");
+            intent.setData(null);
             return;
         }
 
@@ -201,6 +220,9 @@ public class MainActivity extends BridgeActivity {
 
             // Clear intent data so routine resumes don't re-trigger
             intent.removeExtra("chatId");
+            intent.removeExtra("chatType");
+            intent.removeExtra("senderName");
+            intent.removeExtra("type");
             intent.setData(null);
 
             PulseFirebaseMessagingService.clearStackForChat(this, cId);
@@ -294,7 +316,7 @@ public class MainActivity extends BridgeActivity {
                 .apply();
         } catch (Exception ignored) {}
 
-        if (getIntent() != null && (getIntent().hasExtra("chatId") || getIntent().getData() != null)) {
+        if (getIntent() != null && (getIntent().hasExtra("chatId") || getIntent().hasExtra("callerId") || getIntent().getData() != null)) {
             handleIntent(getIntent());
         }
     }

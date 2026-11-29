@@ -776,45 +776,13 @@ img.emoji {
   background: rgba(15, 23, 42, 0.32);
 }
 
-/* ══════════════════════════════════════════════════════════════
-   STITCH LIQUID GLASS SYSTEM SPECIFICATION
-   ══════════════════════════════════════════════════════════════ */
-.liquid-glass {
-  background: rgba(22, 27, 34, 0.65);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.02);
-  border-top: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.36);
-}
-
-:root[data-theme="light"] .liquid-glass {
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: inset 0 1px 1.5px #ffffff, 0 12px 36px 0 rgba(31, 38, 135, 0.08);
-}
-
+/* ── Liquid Glass Specular Highlight Utility ── */
 .liquid-specular-highlight {
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
 }
 
-.liquid-pill-active {
-  background: #ffffff !important;
-  color: #0d0c11 !important;
-  font-weight: 600 !important;
-  border: 1px solid #ffffff !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35) !important;
-}
-
-.liquid-pill-inactive {
-  background: rgba(255, 255, 255, 0.05);
-  color: #8e8a97;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.liquid-pill-inactive:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #ffffff;
+:root[data-theme="light"] .liquid-specular-highlight {
+  box-shadow: inset 0 1px 1.5px #ffffff;
 }
 
 /* Mobile Back Navigation Exit Toast */
@@ -854,6 +822,82 @@ img.emoji {
 .pulse-exit-toast.visible {
   opacity: 1;
   transform: translateX(-50%) translateY(0) scale(1);
+}
+
+/* In-App Foreground Push Notification Banner */
+.pulse-in-app-banner {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: 50%;
+  transform: translateX(-50%) translateY(-24px) scale(0.96);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 9998;
+  width: min(calc(100vw - 24px), 380px);
+  border-radius: 18px;
+  padding: 10px 14px;
+  background: rgba(24, 24, 27, 0.94);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+  cursor: pointer;
+  user-select: none;
+}
+
+:root[data-theme="light"] .pulse-in-app-banner {
+  background: rgba(255, 255, 255, 0.96);
+  color: #18181b;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 14px 36px -8px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.pulse-in-app-banner.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+.pulse-banner-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pulse-banner-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.pulse-banner-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.pulse-banner-title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pulse-banner-body {
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
 }
 
 /* ── Mobile Safe Area Insets (iOS notch / home indicator) ── */

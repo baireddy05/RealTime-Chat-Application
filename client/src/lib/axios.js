@@ -27,7 +27,17 @@ let unauthorizedFallbackFired = false;
 
 // On 401 (expired/invalid token), clear auth so the app returns to login instead of looping
 axiosInstance.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    const reqUrl = res?.config?.url || "";
+    if (
+      reqUrl.includes("/auth/login") ||
+      reqUrl.includes("/auth/signup") ||
+      reqUrl.includes("/auth/check")
+    ) {
+      unauthorizedFallbackFired = false;
+    }
+    return res;
+  },
   (error) => {
     if (error?.response?.status === 401 && !error.config?._retryAuth) {
       const url = error.config?.url || "";

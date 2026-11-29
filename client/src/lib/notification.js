@@ -27,19 +27,41 @@ export function showInAppBanner({ title, body, icon, onClick }) {
       document.body.appendChild(banner);
     }
 
-    const safeTitle = (title || "Pulse Message").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const safeBody = (body || "New message").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const safeIcon = icon || "/favicon.png";
+    const safeIcon =
+      typeof icon === "string" &&
+      (icon.startsWith("/") || icon.startsWith("https://") || icon.startsWith("http://") || icon.startsWith("data:image/"))
+        ? icon
+        : "/favicon.png";
 
-    banner.innerHTML = `
-      <div class="pulse-banner-inner">
-        <img class="pulse-banner-avatar" src="${safeIcon}" onerror="this.src='/favicon.png'" />
-        <div class="pulse-banner-text">
-          <div class="pulse-banner-title">${safeTitle}</div>
-          <div class="pulse-banner-body">${safeBody}</div>
-        </div>
-      </div>
-    `;
+    banner.textContent = "";
+    const inner = document.createElement("div");
+    inner.className = "pulse-banner-inner";
+
+    const img = document.createElement("img");
+    img.className = "pulse-banner-avatar";
+    img.src = safeIcon;
+    img.alt = "";
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = "/favicon.png";
+    };
+
+    const textWrap = document.createElement("div");
+    textWrap.className = "pulse-banner-text";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "pulse-banner-title";
+    titleEl.textContent = title || "Pulse Message";
+
+    const bodyEl = document.createElement("div");
+    bodyEl.className = "pulse-banner-body";
+    bodyEl.textContent = body || "New message";
+
+    textWrap.appendChild(titleEl);
+    textWrap.appendChild(bodyEl);
+    inner.appendChild(img);
+    inner.appendChild(textWrap);
+    banner.appendChild(inner);
 
     banner.onclick = () => {
       banner.classList.remove("visible");
@@ -385,13 +407,21 @@ class UnifiedNotificationManager {
     try {
       const effectiveTag = tag || `pulse-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       if (this.swRegistration && "showNotification" in this.swRegistration) {
+        const defaultUrl =
+          data?.type === "message" && data?.chatId
+            ? `/?chat=${encodeURIComponent(`${data.chatType || "user"}:${data.chatId}`)}`
+            : data?.type === "call" && data?.callerId
+            ? `/?callFrom=${encodeURIComponent(data.callerId)}`
+            : typeof window !== "undefined"
+            ? window.location.href
+            : "/";
         await this.swRegistration.showNotification(title || "Pulse Message", {
           body: body || "New message received",
           icon: icon || "/favicon.png",
           badge: "/favicon.png",
           tag: effectiveTag,
           vibrate: [150, 80, 150],
-          data: { ...(data || { url: typeof window !== "undefined" ? window.location.href : "/" }), onClickId: effectiveTag },
+          data: { ...(data || {}), url: data?.url || defaultUrl, onClickId: effectiveTag },
         });
         return true;
       }
@@ -470,10 +500,11 @@ class UnifiedNotificationManager {
         console.warn("[LocalNotifications] clearNotification error:", e);
       }
       try {
-        const { registerPlugin } = await import("@capacitor/core");
-        const PulseBackground = registerPlugin("PulseBackground");
-        for (const k of matchedKeys) {
-          PulseBackground.clearNotificationStack({ chatId: k }).catch(() => {});
+        const { PulseBackground } = await import("./backgroundSync");
+        if (PulseBackground) {
+          for (const k of matchedKeys) {
+            PulseBackground.clearNotificationStack({ chatId: k }).catch(() => {});
+          }
         }
       } catch {}
     }

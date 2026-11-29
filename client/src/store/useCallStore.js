@@ -172,16 +172,33 @@ export const useCallStore = create((set, get) => ({
           video: { facingMode: { exact: nextFacing } },
         });
       } catch {
-        newStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: nextFacing },
-        });
+        try {
+          newStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: nextFacing },
+          });
+        } catch {
+          // Single-camera HAL on Android rejects concurrent streams until old track stops
+          const oldTrack = localStream?.getVideoTracks?.()?.[0];
+          if (oldTrack) {
+            try { oldTrack.stop(); } catch {}
+          }
+          try {
+            newStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { exact: nextFacing } },
+            });
+          } catch {
+            newStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: nextFacing },
+            });
+          }
+        }
       }
 
       const newVideoTrack = newStream?.getVideoTracks()?.[0];
       if (newVideoTrack) {
         if (localStream) {
           const oldVideoTrack = localStream.getVideoTracks()[0];
-          if (oldVideoTrack) {
+          if (oldVideoTrack && oldVideoTrack !== newVideoTrack) {
             try {
               oldVideoTrack.stop();
             } catch {}
@@ -228,6 +245,21 @@ export const useCallStore = create((set, get) => ({
   // Initialize Socket Listeners for incoming calls and signaling
   initSocketListeners: (socket) => {
     if (!socket) return;
+    const prevSocket = get().activeSocket;
+    if (prevSocket && prevSocket !== socket) {
+      try {
+        prevSocket.off("incomingCall");
+        prevSocket.off("callAccepted");
+        prevSocket.off("callRejected");
+        prevSocket.off("callEnded");
+        prevSocket.off("callHandledElsewhere");
+        prevSocket.off("callUnavailable");
+        prevSocket.off("iceCandidate");
+        prevSocket.off("peerToggleVideo");
+        prevSocket.off("peerToggleMute");
+        prevSocket.off("peerLayout");
+      } catch {}
+    }
     set({ activeSocket: socket });
 
     socket.off("incomingCall");
@@ -385,7 +417,9 @@ export const useCallStore = create((set, get) => ({
 
   // Start outgoing call
   startCall: async ({ targetUser, callType = "video" }) => {
+    if (get().callState !== "idle") return;
     await requestNativeCallPermissions();
+    if (get().callState !== "idle") return;
     const socket = get().activeSocket;
     if (!socket || !targetUser) return;
 
@@ -425,6 +459,13 @@ export const useCallStore = create((set, get) => ({
           return;
         }
       }
+    }
+
+    const currentSocket = get().activeSocket || socket;
+    if (get().callState !== "idle" || !currentSocket) {
+      stream?.getTracks().forEach((t) => t.stop());
+      soundManager.stopRinging();
+      return;
     }
 
     const pc = new RTCPeerConnection(ICE_SERVERS);
@@ -519,8 +560,10 @@ export const useCallStore = create((set, get) => ({
 
   // Answer incoming call
   answerCall: async () => {
+    if (get().callState !== "incoming") return;
     await requestNativeCallPermissions();
     soundManager.stopRinging();
+    if (get().callState !== "incoming") return;
     const { activeSocket, peerUser, incomingSignal, callType } = get();
     if (!activeSocket || !peerUser || !incomingSignal) return;
 
@@ -569,6 +612,11 @@ export const useCallStore = create((set, get) => ({
           }
         }
       }
+    }
+
+    if (get().callState !== "incoming" || !get().activeSocket) {
+      stream?.getTracks().forEach((t) => t.stop());
+      return;
     }
 
     const pc = new RTCPeerConnection(ICE_SERVERS);
@@ -633,7 +681,14 @@ export const useCallStore = create((set, get) => ({
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
 
-      activeSocket.emit("answerCall", {
+      const latestSocket = get().activeSocket;
+      if (get().callState !== "incoming" || !latestSocket) {
+        stream.getTracks().forEach((t) => t.stop());
+        try { pc.close(); } catch {}
+        return;
+      }
+
+      latestSocket.emit("answerCall", {
         to: peerUser._id,
         signal: answer,
         deviceInfo: getDeviceLayout(),

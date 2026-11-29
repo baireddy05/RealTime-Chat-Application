@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -10,10 +10,10 @@ import {
   Radio,
   Clock,
   AlertCircle,
-  Sparkles,
 } from "lucide-react";
 import MapTilePreview from "./MapTilePreview";
 import { reverseGeocode, formatCoordinatesPair } from "../utils/location";
+import { useBackHandler } from "../lib/backNavigation";
 
 const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare, isLiveSharingAlready }) => {
   const [loadingGps, setLoadingGps] = useState(true);
@@ -29,6 +29,8 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
   const [shareMode, setShareMode] = useState("static"); // "static" | "live"
   const [liveDuration, setLiveDuration] = useState(60); // minutes: 15, 60, 480
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const activeRef = useRef(false);
 
   // Acquire current GPS position
   const fetchPosition = () => {
@@ -43,6 +45,7 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!activeRef.current) return;
         const { latitude, longitude, accuracy } = pos.coords;
         setCoords({ lat: latitude, lng: longitude, accuracy });
         setLoadingGps(false);
@@ -51,6 +54,7 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
         setLoadingAddress(true);
         reverseGeocode(latitude, longitude)
           .then((res) => {
+            if (!activeRef.current) return;
             setAddressData({
               name: res.name || "Current Location",
               subtitle: res.subtitle,
@@ -59,10 +63,11 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
           })
           .catch(() => {})
           .finally(() => {
-            setLoadingAddress(false);
+            if (activeRef.current) setLoadingAddress(false);
           });
       },
       (err) => {
+        if (!activeRef.current) return;
         setLoadingGps(false);
         let msg = "Unable to retrieve your location.";
         if (err.code === 1) {
@@ -83,12 +88,19 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
   };
 
   useEffect(() => {
+    activeRef.current = isOpen;
     if (isOpen) {
-      fetchPosition();
-      setCaption("");
-      setShareMode("static");
-      setSending(false);
+      queueMicrotask(() => {
+        fetchPosition();
+        setCaption("");
+        setShareMode("static");
+        setSending(false);
+        setSendError("");
+      });
     }
+    return () => {
+      activeRef.current = false;
+    };
   }, [isOpen]);
 
   // Lock body scroll and handle Escape key
@@ -112,16 +124,19 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
     };
   }, [isOpen, onClose]);
 
+  useBackHandler(isOpen, onClose, "location-picker-modal");
+
   if (!isOpen) return null;
 
   const handleSend = async () => {
     if (!coords || sending) return;
+    setSendError("");
     setSending(true);
 
     try {
       if (shareMode === "live") {
         if (isLiveSharingAlready) {
-          alert("You are already sharing live location. Stop the current share first.");
+          setSendError("You are already sharing live location. Stop the current share first.");
           setSending(false);
           return;
         }
@@ -144,6 +159,7 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
       onClose();
     } catch (e) {
       console.error("Failed to share location:", e);
+      setSendError(e?.message || "Failed to share location.");
     } finally {
       setSending(false);
     }
@@ -157,13 +173,13 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
       }}
     >
       <div
-        className="w-full max-w-lg rounded-3xl bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-2xl overflow-hidden flex flex-col animate-scale-up"
+        className="w-full max-w-lg max-h-[92dvh] rounded-3xl bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-2xl overflow-hidden flex flex-col animate-scale-up"
         role="dialog"
         aria-modal="true"
         aria-label="Share Location"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-surface)]/50">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-surface)]/50 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-accent-primary/20 text-accent-primary flex items-center justify-center">
               <MapPin size={18} />
@@ -184,7 +200,7 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
         </div>
 
         {/* Content Body */}
-        <div className="p-5 flex flex-col gap-4">
+        <div className="p-5 flex-1 min-h-0 overflow-y-auto flex flex-col gap-4">
           {/* Map Preview Area */}
           <div className="relative w-full h-44 rounded-2xl overflow-hidden border border-[var(--glass-border)] bg-black/20 shadow-inner">
             {loadingGps ? (
@@ -353,10 +369,16 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
               className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--glass-surface)]/50 border border-[var(--glass-border)] text-xs text-theme-main placeholder-theme-muted focus:outline-none focus:border-accent-primary transition-colors"
             />
           </div>
+
+          {sendError && (
+            <div className="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-400">
+              {sendError}
+            </div>
+          )}
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-surface)]/40 flex items-center justify-end gap-2.5">
+        <div className="px-5 py-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-surface)]/40 flex items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}

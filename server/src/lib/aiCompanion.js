@@ -55,12 +55,21 @@ export const handleAiMention = async ({ text, roomId, receiverId, senderUser, pa
 
       // 1. Conversation summary
       if (lowerPrompt.includes("summarize") || lowerPrompt.includes("summary")) {
-        const recentMsgs = await Message.find({
-          roomId: roomId || undefined,
-          $or: roomId ? undefined : [{ senderId: senderUser._id }, { receiverId: senderUser._id }],
+        const msgQuery = {
           isDeleted: false,
           isScheduled: { $ne: true },
-        })
+          parentMessageId: null,
+          hiddenFor: { $ne: senderUser._id },
+        };
+        if (roomId) {
+          msgQuery.roomId = roomId;
+        } else {
+          msgQuery.$or = [
+            { senderId: senderUser._id, receiverId: aiUser._id },
+            { senderId: aiUser._id, receiverId: senderUser._id },
+          ];
+        }
+        const recentMsgs = await Message.find(msgQuery)
           .sort({ createdAt: -1 })
           .limit(8)
           .populate("senderId", "username");
@@ -113,6 +122,12 @@ export const handleAiMention = async ({ text, roomId, receiverId, senderUser, pa
       if (roomId) {
         io.to(roomId.toString()).emit("userStoppedTyping", {
           targetId: roomId,
+          username: aiUser.username,
+        });
+      } else {
+        io.to(senderUser._id.toString()).emit("userStoppedTyping", {
+          targetId: aiUser._id,
+          senderId: aiUser._id,
           username: aiUser.username,
         });
       }

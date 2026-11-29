@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Status from "../models/Status.model.js";
 import User from "../models/User.model.js";
 import { getReceiverSocketId, io } from "../lib/socket.js";
@@ -54,7 +55,8 @@ export const uploadStatus = async (req, res) => {
     // Populate user details before emitting
     await newStatus.populate("userId", "username profilePic");
 
-    // Emit to all friends
+    // Emit to self + all friends
+    io.to(userId.toString()).emit("newStatus", newStatus);
     const currentUser = await User.findById(userId).select("friends");
     if (currentUser && currentUser.friends) {
       currentUser.friends.forEach((friendId) => {
@@ -77,6 +79,7 @@ export const getStatuses = async (req, res) => {
 
     const statuses = await Status.find({
       userId: { $in: allowedUserIds },
+      expiresAt: { $gt: new Date() },
     })
       .populate("userId", "username profilePic")
       .sort({ createdAt: -1 });
@@ -102,6 +105,10 @@ export const deleteStatus = async (req, res) => {
     const { statusId } = req.params;
     const userId = req.user._id;
 
+    if (!mongoose.Types.ObjectId.isValid(statusId)) {
+      return res.status(400).json({ error: "Invalid status id" });
+    }
+
     const status = await Status.findById(statusId);
     if (!status) {
       return res.status(404).json({ error: "Status not found" });
@@ -113,7 +120,8 @@ export const deleteStatus = async (req, res) => {
 
     await Status.findByIdAndDelete(statusId);
 
-    // Notify friends about the deleted status so it disappears immediately
+    // Notify self + friends about the deleted status so it disappears immediately
+    io.to(userId.toString()).emit("deletedStatus", { statusId, userId });
     const currentUser = await User.findById(userId).select("friends");
     if (currentUser && currentUser.friends) {
       currentUser.friends.forEach((friendId) => {
@@ -135,6 +143,10 @@ export const viewStatus = async (req, res) => {
   try {
     const { statusId } = req.params;
     const userId = req.user._id;
+
+    if (!mongoose.Types.ObjectId.isValid(statusId)) {
+      return res.status(400).json({ error: "Invalid status id" });
+    }
 
     const status = await Status.findById(statusId).select("userId viewers");
     if (!status) return res.status(404).json({ error: "Status not found" });
@@ -170,6 +182,10 @@ export const getStatusViewers = async (req, res) => {
   try {
     const { statusId } = req.params;
     const userId = req.user._id;
+
+    if (!mongoose.Types.ObjectId.isValid(statusId)) {
+      return res.status(400).json({ error: "Invalid status id" });
+    }
 
     const status = await Status.findById(statusId)
       .select("userId viewers")

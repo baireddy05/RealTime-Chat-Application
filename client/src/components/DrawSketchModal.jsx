@@ -1,5 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
+import { useBackHandler } from "../lib/backNavigation";
 import { 
   X, 
   Send, 
@@ -73,6 +74,13 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     }
   }, [isOpen, setupCanvas]);
 
+  const saveHistorySnapshot = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    setHistory((prev) => [...prev.slice(-15), canvas.toDataURL()]);
+    setIsCanvasDirty(true);
+  }, []);
+
   // Window-level mouseup/touchend safety when drawing leaves canvas
   useEffect(() => {
     if (!isDrawing) return;
@@ -86,7 +94,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
       window.removeEventListener("mouseup", handleGlobalUp);
       window.removeEventListener("touchend", handleGlobalUp);
     };
-  }, [isDrawing]);
+  }, [isDrawing, saveHistorySnapshot]);
 
   // Handle window/device rotation resize without losing sketch
   useEffect(() => {
@@ -113,13 +121,6 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, [isOpen]);
-
-  const saveHistorySnapshot = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    setHistory((prev) => [...prev.slice(-15), canvas.toDataURL()]);
-    setIsCanvasDirty(true);
-  };
 
   const undo = () => {
     if (history.length <= 1) return;
@@ -228,6 +229,8 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
       }
     }, "image/png");
   };
+
+  useBackHandler(isOpen, onClose, "draw-sketch-modal");
 
   if (!isOpen) return null;
 

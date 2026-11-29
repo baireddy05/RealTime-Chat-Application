@@ -37,13 +37,15 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
   useEffect(() => {
     if (isOpen) {
       getFriends();
-      setSelectedContact(null);
-      setSearchQuery("");
-      setCustomName("");
-      setCustomPhone("");
-      setCustomEmail("");
-      setCustomAbout("");
-      setActiveTab("friends");
+      queueMicrotask(() => {
+        setSelectedContact(null);
+        setSearchQuery("");
+        setCustomName("");
+        setCustomPhone("");
+        setCustomEmail("");
+        setCustomAbout("");
+        setActiveTab("friends");
+      });
     }
   }, [isOpen, getFriends]);
 

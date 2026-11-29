@@ -698,12 +698,21 @@ export const useChatStore = create((set, get) => ({
         })
       );
 
+      // Ignore stale responses if the user switched to another chat mid-flight
+      const cur = get().selectedChat;
+      if (!cur || cur.id?.toString() !== chatId?.toString() || cur.type !== type) {
+        return;
+      }
+
       set({ messages: decryptedMessages });
       get().markMessagesAsRead(chatId, type);
     } catch (error) {
       console.error(error);
     } finally {
-      set({ isMessagesLoading: false });
+      const cur = get().selectedChat;
+      if (!cur || (cur.id?.toString() === chatId?.toString() && cur.type === type)) {
+        set({ isMessagesLoading: false });
+      }
     }
   },
 
@@ -1033,13 +1042,24 @@ export const useChatStore = create((set, get) => ({
       };
 
       if (res.data.isScheduled) {
-        set((state) => ({
-          messages: state.messages.filter((m) => m._id !== tempId),
-          scheduledMessages: [...state.scheduledMessages, msgDataWithDecrypted],
-          replyingTo: null,
-        }));
+        set((state) => {
+          const sameChat = state.selectedChat?.id?.toString() === selectedChat.id?.toString() && state.selectedChat?.type === selectedChat.type;
+          return {
+            messages: sameChat ? state.messages.filter((m) => m._id !== tempId) : state.messages,
+            scheduledMessages: sameChat ? [...state.scheduledMessages, msgDataWithDecrypted] : state.scheduledMessages,
+            replyingTo: sameChat ? null : state.replyingTo,
+          };
+        });
       } else {
         set((state) => {
+          const sameChat = state.selectedChat?.id?.toString() === selectedChat.id?.toString() && state.selectedChat?.type === selectedChat.type;
+          const nextLast = {
+            ...state.lastMessages,
+            [selectedChat.id]: msgDataWithDecrypted,
+          };
+          if (!sameChat) {
+            return { lastMessages: nextLast };
+          }
           // Remove the optimistic message completely
           const withoutOptimistic = state.messages.filter(
             (m) => m._id !== tempId && m.tempId !== tempId
@@ -1052,10 +1072,7 @@ export const useChatStore = create((set, get) => ({
             messages: alreadyExists
               ? withoutOptimistic
               : [...withoutOptimistic, msgDataWithDecrypted],
-            lastMessages: {
-              ...state.lastMessages,
-              [selectedChat.id]: msgDataWithDecrypted,
-            },
+            lastMessages: nextLast,
             replyingTo: null,
           };
         });
@@ -1066,14 +1083,15 @@ export const useChatStore = create((set, get) => ({
       // Remove optimistic placeholder, restore snapshotted last message AND
       // the reply context (a failed send must not eat the user's reply).
       set((state) => {
-        const remaining = state.messages.filter((m) => m._id !== tempId);
+        const sameChat = state.selectedChat?.id?.toString() === selectedChat.id?.toString() && state.selectedChat?.type === selectedChat.type;
+        const remaining = sameChat ? state.messages.filter((m) => m._id !== tempId) : state.messages;
         return {
           messages: remaining,
           lastMessages: {
             ...state.lastMessages,
             [selectedChat.id]: prevLastMessage,
           },
-          replyingTo: prevReplyingTo,
+          replyingTo: sameChat ? prevReplyingTo : state.replyingTo,
         };
       });
       return { success: false, error: error.message };
@@ -1287,7 +1305,6 @@ export const useChatStore = create((set, get) => ({
     } catch {}
 
     socket.on("newMessage", async (newMessage) => {
-      const { selectedChat } = get();
       const myId = useAuthStore.getState().authUser?._id;
       const myIdStr = myId?.toString();
       const senderIdStr = (newMessage.senderId?._id || newMessage.senderId)?.toString();
@@ -1329,9 +1346,16 @@ export const useChatStore = create((set, get) => ({
         };
       });
 
-      const isRoomMsg = selectedChat?.type === "room" && processedMessage.roomId?.toString() === selectedChat.id?.toString();
-      const isUserMsg = selectedChat?.type === "user" && 
-        (senderIdStr === selectedChat.id?.toString() || receiverIdStr === selectedChat.id?.toString());
+      const activeSelectedChat = get().selectedChat;
+      const activeChatIdStr = activeSelectedChat?.id?.toString();
+      const isRoomMsg = activeSelectedChat?.type === "room" && processedMessage.roomId?.toString() === activeChatIdStr;
+      const isUserMsg =
+        activeSelectedChat?.type === "user" &&
+        !processedMessage.roomId &&
+        (activeChatIdStr === myIdStr
+          ? senderIdStr === myIdStr && receiverIdStr === myIdStr
+          : (senderIdStr === activeChatIdStr && receiverIdStr === myIdStr) ||
+            (senderIdStr === myIdStr && receiverIdStr === activeChatIdStr));
 
       if (isRoomMsg || isUserMsg) {
         set((state) => {
@@ -1348,7 +1372,7 @@ export const useChatStore = create((set, get) => ({
             scheduledMessages: state.scheduledMessages.filter((m) => m._id !== processedMessage._id),
           };
         });
-        get().markMessagesAsRead(selectedChat.id, selectedChat.type);
+        get().markMessagesAsRead(activeSelectedChat.id, activeSelectedChat.type);
 
         if (!isMyMessage) {
           const socket = useAuthStore.getState().socket;
@@ -1359,33 +1383,33 @@ export const useChatStore = create((set, get) => ({
             });
           }
           soundManager.playReceiveSound(
-            useAuthStore.getState().authUser?.chatPreferences?.[selectedChat.id]?.tone
+            useAuthStore.getState().authUser?.chatPreferences?.[activeSelectedChat.id]?.tone
           );
           const senderName = processedMessage.senderId?.username || "Pulse User";
-          const title = selectedChat.type === "room"
-            ? `${selectedChat.name} • ${senderName}`
+          const title = activeSelectedChat.type === "room"
+            ? `${activeSelectedChat.name} • ${senderName}`
             : senderName;
           const body = processedMessage.decryptedText || processedMessage.text || (processedMessage.image ? imageSnippet(processedMessage) : processedMessage.file ? `📎️ ${processedMessage.file.name}` : processedMessage.audio ? "🎤 Voice Note" : "New message");
           const myUsername = useAuthStore.getState().authUser?.username || "";
           const mentioned =
-            selectedChat.type === "room" &&
+            activeSelectedChat.type === "room" &&
             !!myUsername &&
             new RegExp(`@${myUsername.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(
               typeof body === "string" ? body : ""
             );
-          const chatTitle = selectedChat.type === "room" ? selectedChat.name : senderName;
+          const chatTitle = activeSelectedChat.type === "room" ? activeSelectedChat.name : senderName;
           // When actively inside this chat, suppress notification banner/tray alert if window is visible
           if (typeof document !== "undefined" && document.hidden) {
             notificationManager.sendNotification({
-              title: mentioned ? `${senderName} mentioned you in ${selectedChat.name}` : title,
+              title: mentioned ? `${senderName} mentioned you in ${activeSelectedChat.name}` : title,
               chatTitle,
               body,
               icon: processedMessage.senderId?.profilePic || "/favicon.png",
               tag: chatId,
               data: {
                 type: "message",
-                chatType: selectedChat.type,
-                chatId: (selectedChat._id || selectedChat.id || chatId)?.toString(),
+                chatType: activeSelectedChat.type,
+                chatId: (activeSelectedChat._id || activeSelectedChat.id || chatId)?.toString(),
                 messageId: processedMessage._id,
                 senderName,
               },
@@ -1504,13 +1528,45 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time message expiration (self-destruct)
     socket.on("messageExpired", ({ messageId }) => {
-      const { messages } = get();
-      const updated = messages.map((m) =>
-        m._id === messageId
-          ? { ...m, isDeleted: true, text: "This message has expired and self-destructed", image: null, audio: null, file: null, reactions: [] }
-          : m
-      );
-      set({ messages: updated });
+      set((state) => {
+        const updated = state.messages.map((m) =>
+          m._id === messageId
+            ? {
+                ...m,
+                isDeleted: true,
+                text: "This message has expired and self-destructed",
+                decryptedText: "This message has expired and self-destructed",
+                image: null,
+                audio: null,
+                file: null,
+                videoNote: null,
+                location: null,
+                poll: null,
+                contact: null,
+                reactions: [],
+              }
+            : m
+        );
+        const nextLast = { ...state.lastMessages };
+        Object.keys(nextLast).forEach((key) => {
+          if (nextLast[key]?._id === messageId) {
+            nextLast[key] = {
+              ...nextLast[key],
+              isDeleted: true,
+              text: "This message has expired and self-destructed",
+              decryptedText: "This message has expired and self-destructed",
+              image: null,
+              audio: null,
+              file: null,
+              videoNote: null,
+              location: null,
+              poll: null,
+              contact: null,
+            };
+          }
+        });
+        return { messages: updated, lastMessages: nextLast };
+      });
     });
 
     // Real-time status updates
@@ -1589,26 +1645,32 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time message edited
     socket.on("messageEdited", async (payload) => {
-      const { selectedChat, messages, threadReplies, lastMessages, starredMessages } = get();
-      const myId = useAuthStore.getState().authUser?._id;
+      const myId = useAuthStore.getState().authUser?._id?.toString();
       let textDecrypted = payload.text;
       if (isEncryptedMessage(payload.text)) {
-        const key = getConversationKey(selectedChat, myId);
+        const msgSenderId = (payload.senderId?._id || payload.senderId)?.toString();
+        const msgReceiverId = (payload.receiverId?._id || payload.receiverId)?.toString();
+        const convTarget = payload.roomId
+          ? { id: payload.roomId, type: "room" }
+          : { id: msgSenderId === myId ? msgReceiverId : msgSenderId, type: "user" };
+        const key = getConversationKey(convTarget, myId);
         textDecrypted = await decryptMessage(payload.text, key);
       }
       const patch = (m) =>
         m._id === payload.messageId
           ? { ...m, text: payload.text, decryptedText: textDecrypted, isEdited: true, updatedAt: payload.updatedAt }
           : m;
-      const nextLast = { ...lastMessages };
-      Object.keys(nextLast).forEach((key) => {
-        if (nextLast[key]?._id === payload.messageId) nextLast[key] = patch(nextLast[key]);
-      });
-      set({
-        messages: messages.map(patch),
-        threadReplies: threadReplies.map(patch),
-        starredMessages: (starredMessages || []).map(patch),
-        lastMessages: nextLast,
+      set((state) => {
+        const nextLast = { ...state.lastMessages };
+        Object.keys(nextLast).forEach((key) => {
+          if (nextLast[key]?._id === payload.messageId) nextLast[key] = patch(nextLast[key]);
+        });
+        return {
+          messages: state.messages.map(patch),
+          threadReplies: state.threadReplies.map(patch),
+          starredMessages: (state.starredMessages || []).map(patch),
+          lastMessages: nextLast,
+        };
       });
     });
 
@@ -1873,27 +1935,45 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time message deletion
     socket.on("messageDeleted", ({ messageId }) => {
-      const { messages, lastMessages } = get();
-      const updated = messages.map((m) =>
-        m._id === messageId
-          ? { ...m, isDeleted: true, text: "This message was deleted", decryptedText: "This message was deleted", image: null, audio: null, file: null, reactions: [] }
-          : m
-      );
-      const newLastMessages = { ...lastMessages };
-      Object.keys(newLastMessages).forEach((key) => {
-        if (newLastMessages[key]?._id === messageId) {
-          newLastMessages[key] = {
-            ...newLastMessages[key],
-            isDeleted: true,
-            text: "This message was deleted",
-            decryptedText: "This message was deleted",
-            image: null,
-            audio: null,
-            file: null,
-          };
-        }
+      set((state) => {
+        const updated = state.messages.map((m) =>
+          m._id === messageId
+            ? {
+                ...m,
+                isDeleted: true,
+                text: "This message was deleted",
+                decryptedText: "This message was deleted",
+                image: null,
+                audio: null,
+                file: null,
+                videoNote: null,
+                location: null,
+                poll: null,
+                contact: null,
+                reactions: [],
+              }
+            : m
+        );
+        const newLastMessages = { ...state.lastMessages };
+        Object.keys(newLastMessages).forEach((key) => {
+          if (newLastMessages[key]?._id === messageId) {
+            newLastMessages[key] = {
+              ...newLastMessages[key],
+              isDeleted: true,
+              text: "This message was deleted",
+              decryptedText: "This message was deleted",
+              image: null,
+              audio: null,
+              file: null,
+              videoNote: null,
+              location: null,
+              poll: null,
+              contact: null,
+            };
+          }
+        });
+        return { messages: updated, lastMessages: newLastMessages };
       });
-      set({ messages: updated, lastMessages: newLastMessages });
     });
 
     // View-once media fully consumed: wipe the payload everywhere
@@ -2150,27 +2230,45 @@ export const useChatStore = create((set, get) => ({
   deleteMessage: async (messageId) => {
     try {
       await axiosInstance.delete(`/chat/message/${messageId}`);
-      const { messages, lastMessages } = get();
-      const updated = messages.map((m) =>
-        m._id === messageId
-          ? { ...m, isDeleted: true, text: "This message was deleted", decryptedText: "This message was deleted", image: null, audio: null, file: null, reactions: [] }
-          : m
-      );
-      const newLastMessages = { ...lastMessages };
-      Object.keys(newLastMessages).forEach((key) => {
-        if (newLastMessages[key]?._id === messageId) {
-          newLastMessages[key] = {
-            ...newLastMessages[key],
-            isDeleted: true,
-            text: "This message was deleted",
-            decryptedText: "This message was deleted",
-            image: null,
-            audio: null,
-            file: null,
-          };
-        }
+      set((state) => {
+        const updated = state.messages.map((m) =>
+          m._id === messageId
+            ? {
+                ...m,
+                isDeleted: true,
+                text: "This message was deleted",
+                decryptedText: "This message was deleted",
+                image: null,
+                audio: null,
+                file: null,
+                videoNote: null,
+                location: null,
+                poll: null,
+                contact: null,
+                reactions: [],
+              }
+            : m
+        );
+        const newLastMessages = { ...state.lastMessages };
+        Object.keys(newLastMessages).forEach((key) => {
+          if (newLastMessages[key]?._id === messageId) {
+            newLastMessages[key] = {
+              ...newLastMessages[key],
+              isDeleted: true,
+              text: "This message was deleted",
+              decryptedText: "This message was deleted",
+              image: null,
+              audio: null,
+              file: null,
+              videoNote: null,
+              location: null,
+              poll: null,
+              contact: null,
+            };
+          }
+        });
+        return { messages: updated, lastMessages: newLastMessages };
       });
-      set({ messages: updated, lastMessages: newLastMessages });
       return { success: true };
     } catch (error) {
       console.error("Error deleting message:", error);
@@ -2863,14 +2961,18 @@ export const useChatStore = create((set, get) => ({
         decryptedText: plainText,
       };
 
-      const { selectedChat, messages } = get();
-      if (
-        selectedChat &&
-        selectedChat.id?.toString() === targetChat.id?.toString() &&
-        (selectedChat.type || null) === (targetChat.type || null)
-      ) {
-        set({ messages: [...messages, returnedMessage] });
-      }
+      set((state) => {
+        const cur = state.selectedChat;
+        if (
+          cur &&
+          cur.id?.toString() === targetChat.id?.toString() &&
+          (cur.type || null) === (targetChat.type || null)
+        ) {
+          const exists = state.messages.some((m) => m._id === returnedMessage._id);
+          return exists ? state : { messages: [...state.messages, returnedMessage] };
+        }
+        return state;
+      });
       if (!silent) soundManager.playSendSound();
       return { success: true, data: returnedMessage };
     } catch (error) {

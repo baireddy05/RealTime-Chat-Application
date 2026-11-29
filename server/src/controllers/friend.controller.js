@@ -45,6 +45,8 @@ export const getFriends = async (req, res) => {
       return true;
     });
 
+    const now = new Date();
+    const notExpired = { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] };
     const friendsWithMeta = await Promise.all(
       uniqueFriends.map(async (f) => {
         const lastMsg = await Message.findOne({
@@ -53,9 +55,12 @@ export const getFriends = async (req, res) => {
             { senderId: f._id, receiverId: loggedInUserId },
           ],
           isScheduled: { $ne: true },
+          parentMessageId: null,
+          hiddenFor: { $ne: loggedInUserId },
+          ...notExpired,
         })
           .sort({ createdAt: -1 })
-          .select("text image file audio createdAt senderId isDeleted isEncrypted");
+          .select("text image file audio videoNote location poll contact createdAt senderId isDeleted isEncrypted");
 
         const unreadCount = await Message.countDocuments({
           senderId: f._id,
@@ -63,6 +68,9 @@ export const getFriends = async (req, res) => {
           readBy: { $ne: loggedInUserId },
           isDeleted: false,
           isScheduled: { $ne: true },
+          parentMessageId: null,
+          hiddenFor: { $ne: loggedInUserId },
+          ...notExpired,
         });
 
         return {
@@ -260,6 +268,10 @@ export const acceptFriendRequest = async (req, res) => {
     const currentUserId = req.user._id;
     const { requestId } = req.params;
 
+    if (!mongoose.Types.ObjectId.isValid(requestId)) {
+      return res.status(400).json({ message: "Invalid request id" });
+    }
+
     const friendRequest = await FriendRequest.findById(requestId);
     if (!friendRequest) {
       return res.status(404).json({ message: "Friend request not found" });
@@ -309,6 +321,10 @@ export const rejectFriendRequest = async (req, res) => {
     const currentUserId = req.user._id;
     const { requestId } = req.params;
 
+    if (!mongoose.Types.ObjectId.isValid(requestId)) {
+      return res.status(400).json({ message: "Invalid request id" });
+    }
+
     const friendRequest = await FriendRequest.findById(requestId);
     if (!friendRequest) {
       return res.status(404).json({ message: "Friend request not found" });
@@ -335,6 +351,10 @@ export const removeFriend = async (req, res) => {
   try {
     const currentUserId = req.user._id;
     const { userId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ message: "Invalid user id" });
+    }
 
     await User.findByIdAndUpdate(currentUserId, { $pull: { friends: userId } });
     await User.findByIdAndUpdate(userId, { $pull: { friends: currentUserId } });
@@ -398,6 +418,10 @@ export const unblockUser = async (req, res) => {
   try {
     const currentUserId = req.user._id;
     const { userId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ message: "Invalid user id" });
+    }
 
     await User.findByIdAndUpdate(currentUserId, { $pull: { blockedUsers: userId } });
 

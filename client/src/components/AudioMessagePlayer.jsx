@@ -68,7 +68,7 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
   const [duration, setDuration] = useState(() => (audioUrl ? audioDurationCache.get(audioUrl) || 0 : 0));
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [hoverIndex, setHoverIndex] = useState(null);
-  const [isSeeking, setIsSeeking] = useState(false);
+  const isSeekingRef = useRef(false);
 
   const audioRef = useRef(null);
   const animFrameRef = useRef(null);
@@ -101,7 +101,7 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
   useEffect(() => {
     let isMounted = true;
     const ctrl = new AbortController();
-    if (audioUrl && (!duration || duration === 0)) {
+    if (audioUrl && !audioDurationCache.get(audioUrl)) {
       fetchExactAudioDuration(audioUrl, ctrl.signal).then((dur) => {
         if (isMounted && dur > 0) {
           setDuration(dur);
@@ -136,7 +136,9 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
             setDuration(audio.duration);
             if (audioUrl) cacheAudioDuration(audioUrl, audio.duration);
           }
-          audio.currentTime = 0;
+          if (audio.paused) {
+            audio.currentTime = 0;
+          }
         };
         audio.addEventListener("seeked", onSeeked);
         audio.currentTime = 1e10;
@@ -155,7 +157,7 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
     };
 
     const onTimeUpdate = () => {
-      if (!isSeeking) {
+      if (!isSeekingRef.current) {
         setCurrentTime(audio.currentTime);
       }
     };
@@ -219,15 +221,15 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
   };
 
   const handleSeekStart = () => {
-    setIsSeeking(true);
+    isSeekingRef.current = true;
   };
 
   const handleSeekEnd = () => {
-    setIsSeeking(false);
+    isSeekingRef.current = false;
   };
 
   const handleBarClick = (index) => {
-    const totalDuration = duration || (audioRef.current?.duration && isFinite(audioRef.current.duration) ? audioRef.current.duration : 0);
+    const totalDuration = duration > 0 ? duration : 0;
     if (!totalDuration) return;
     const seekRatio = index / ACOUSTIC_WAVE_PROFILE.length;
     const seekTime = seekRatio * totalDuration;
@@ -244,7 +246,7 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
     return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
   };
 
-  const activeDuration = duration > 0 ? duration : (audioRef.current?.duration && isFinite(audioRef.current.duration) ? audioRef.current.duration : 0);
+  const activeDuration = duration > 0 ? duration : 0;
   const progressPercent = activeDuration > 0 ? Math.min(100, Math.max(0, (currentTime / activeDuration) * 100)) : 0;
 
   return (
@@ -305,6 +307,7 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
             max={activeDuration || 100}
             step="0.05"
             value={currentTime}
+            disabled={activeDuration <= 0}
             onMouseDown={handleSeekStart}
             onTouchStart={handleSeekStart}
             onMouseUp={handleSeekEnd}

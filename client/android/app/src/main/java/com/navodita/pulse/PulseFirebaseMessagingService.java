@@ -113,12 +113,18 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
     }
 }
 
+    private static int safeNotifId(String key) {
+        if (key == null) return 1;
+        int h = key.hashCode() & 0x7fffffff;
+        return h == 0 ? 1 : h;
+    }
+
     public static void clearStackForChat(Context ctx, String chatId) {
         if (chatId == null) return;
         final String trimmed = chatId.trim();
         if (trimmed.isEmpty()) return;
         try {
-            int notifId = Math.abs(trimmed.hashCode());
+            int notifId = safeNotifId(trimmed);
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
                 nm.cancel("chat_" + trimmed, notifId);
@@ -177,11 +183,12 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
             return;
         }
 
-        // Suppress tray notification if the app is currently open in the foreground
-        // and the user is actively viewing this exact chat!
+        // Suppress tray notification only when MainActivity is actively resumed in foreground
+        // and the user is currently viewing this exact chat. Rely on MainActivity.isAppInForeground
+        // rather than disk prefs so killed processes never suppress background notifications.
         String chatId = (data != null && data.containsKey("chatId")) ? data.get("chatId") : null;
         SharedPreferences activePrefs = getSharedPreferences("pulse_active_chat", Context.MODE_PRIVATE);
-        boolean isFg = MainActivity.isAppInForeground || activePrefs.getBoolean("is_foreground", false);
+        boolean isFg = MainActivity.isAppInForeground;
         String activeId = MainActivity.activeChatId != null ? MainActivity.activeChatId : activePrefs.getString("active_chat_id", null);
 
         if (isFg && chatId != null && activeId != null
@@ -210,9 +217,10 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
             if (title == null || title.trim().isEmpty()) title = "Pulse Chat";
             if (body == null || body.trim().isEmpty()) body = "New message";
 
-            String chatId = (data != null && data.containsKey("chatId")) ? data.get("chatId") : "default";
-            String chatType = (data != null && data.containsKey("chatType")) ? data.get("chatType") : "user";
-            String senderName = (data != null && data.containsKey("senderName")) ? data.get("senderName") : title;
+            String rawChatId = (data != null && data.containsKey("chatId")) ? data.get("chatId") : null;
+            String chatId = (rawChatId != null && !rawChatId.trim().isEmpty()) ? rawChatId.trim() : "default";
+            String chatType = (data != null && data.containsKey("chatType") && data.get("chatType") != null) ? data.get("chatType") : "user";
+            String senderName = (data != null && data.containsKey("senderName") && data.get("senderName") != null && !data.get("senderName").trim().isEmpty()) ? data.get("senderName") : title;
 
             // WhatsApp-style message stacking via SharedPreferences
             SharedPreferences stackPrefs = getSharedPreferences(PREF_STACKS, Context.MODE_PRIVATE);
@@ -260,7 +268,7 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
             }
 
             // Clicking notification launches MainActivity with chat details
-            int notifId = Math.abs(chatId.hashCode());
+            int notifId = safeNotifId(chatId);
             String safeSenderName = senderName != null ? senderName : "";
 
             Intent launchIntent = new Intent(this, MainActivity.class);
@@ -314,16 +322,19 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
         try {
             ensureNotificationChannel(this);
 
-            String callerName = data != null ? data.get("callerName") : "Someone";
-            String callerId = data != null ? data.get("callerId") : "";
-            String callType = data != null ? data.get("callType") : "video";
+            String rawCallerName = data != null ? data.get("callerName") : null;
+            String callerName = (rawCallerName != null && !rawCallerName.trim().isEmpty()) ? rawCallerName.trim() : "Someone";
+            String rawCallerId = data != null ? data.get("callerId") : null;
+            String callerId = (rawCallerId != null) ? rawCallerId.trim() : "";
+            String rawCallType = data != null ? data.get("callType") : null;
+            String callType = "audio".equalsIgnoreCase(rawCallType) ? "audio" : "video";
             String label = "audio".equals(callType) ? "Voice" : "Video";
 
-            int notifId = Math.abs(("call_" + callerId).hashCode());
+            int notifId = safeNotifId("call_" + callerId);
 
             Intent callIntent = new Intent(this, MainActivity.class);
             callIntent.setAction(Intent.ACTION_VIEW);
-            callIntent.setData(Uri.parse("pulse://call/" + callerId));
+            callIntent.setData(Uri.parse("pulse://call/" + Uri.encode(callerId) + "?callType=" + Uri.encode(callType) + "&callerName=" + Uri.encode(callerName)));
             callIntent.setPackage(getPackageName());
             callIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             callIntent.putExtra("callerId", callerId);

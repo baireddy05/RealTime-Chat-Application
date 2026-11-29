@@ -2,8 +2,10 @@ import { useState } from "react";
 import { X, Users, Loader, Check } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { useFriendStore } from "../store/useFriendStore";
+import { useBackHandler } from "../lib/backNavigation";
 
 const CreateGroupModal = ({ onClose }) => {
+  useBackHandler(true, onClose, "create-group-modal");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selectedMembers, setSelectedMembers] = useState([]);
@@ -66,7 +68,7 @@ const CreateGroupModal = ({ onClose }) => {
         className="bg-white/95 dark:bg-[#121117]/90 backdrop-blur-2xl border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-scaleIn text-zinc-900 dark:text-white flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-full max-md:max-h-full max-md:rounded-none max-md:border-0"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/5">
+        <div className="flex items-center justify-between px-6 py-4 max-md:pt-[max(1rem,env(safe-area-inset-top))] border-b border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/5">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center font-bold shadow-md">
               <Users size={20} />

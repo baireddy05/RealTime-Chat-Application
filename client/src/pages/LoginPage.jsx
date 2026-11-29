@@ -69,7 +69,7 @@ const LoginPage = () => {
   return (
     <div className="flex h-[100dvh] w-full bg-[rgb(var(--bg-app-rgb))] overflow-hidden select-none font-sans relative">
       {/* ── Top Header Navigation Bar (Back to Welcome on Both Mobile & Laptop, and Theme Toggle) ── */}
-      <div className="absolute top-4 left-4 right-4 sm:top-5 sm:left-6 sm:right-6 flex items-center justify-between z-50 pointer-events-none">
+      <div className="absolute top-[max(1rem,env(safe-area-inset-top))] left-4 right-4 sm:top-[max(1.25rem,env(safe-area-inset-top))] sm:left-6 sm:right-6 flex items-center justify-between z-50 pointer-events-none">
         <div className="pointer-events-auto">
           <button
             onClick={() => navigate("/welcome")}
@@ -175,7 +175,7 @@ const LoginPage = () => {
       {/* ── Right / Form Panel (Responsive across Mobile and Laptop) ── */}
       <div className="w-full lg:w-[45%] h-full flex flex-col z-20 glass-surface shadow-[-20px_0_40px_rgba(0,0,0,0.05)] border-l border-[var(--glass-border)] bg-[rgb(var(--bg-app-rgb))]">
         {/* Scrollable Form Container */}
-        <div className="flex-1 overflow-y-auto flex flex-col justify-center px-5 sm:px-10 md:px-14 lg:px-20 py-16 sm:py-12">
+        <div className="flex-1 overflow-y-auto flex flex-col justify-center px-5 sm:px-10 md:px-14 lg:px-20 pt-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] pb-[max(4rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:py-12">
           <div className="w-full max-w-[400px] mx-auto animate-slide-up">
             {/* Mobile Header with Logo */}
             <div className="flex items-center gap-3 mb-6 lg:hidden justify-center">

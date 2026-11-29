@@ -2,8 +2,10 @@ import { useState, useEffect } from "react";
 import { X, UserPlus, Search, Loader, Check, UserCheck, Inbox, Ban } from "lucide-react";
 import { useFriendStore } from "../store/useFriendStore";
 import { useAuthStore } from "../store/useAuthStore";
+import { useBackHandler } from "../lib/backNavigation";
 
 const AddFriendModal = ({ onClose }) => {
+  useBackHandler(true, onClose, "add-friend-modal");
   const [searchQuery, setSearchQuery] = useState("");
   const [actionLoadingId, setActionLoadingId] = useState(null);
 

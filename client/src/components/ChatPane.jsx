@@ -221,6 +221,8 @@ const ChatPane = ({ onBack }) => {
   useBackHandler(!!infoModalMessage, () => setInfoModalMessage(null), "chat-modal-message-info");
   useBackHandler(!!remindMessage, () => setRemindMessage(null), "chat-modal-remind");
   useBackHandler(isTasksOpen, () => setIsTasksOpen(false), "chat-drawer-tasks");
+  useBackHandler(isStarredOpen, () => setIsStarredOpen(false), "chat-drawer-starred");
+  useBackHandler(isChatThemeOpen, () => setIsChatThemeOpen(false), "chat-modal-theme");
   useBackHandler(isSearchOpen, () => setIsSearchOpen(false), "chat-search-bar");
   useBackHandler(showChatOptions, () => setShowChatOptions(false), "chat-dropdown-options");
   useBackHandler(!!openMenuMessageId, () => { setOpenMenuMessageId(null); setMenuAnchor(null); }, "chat-message-options");
@@ -291,20 +293,34 @@ const ChatPane = ({ onBack }) => {
   const initialPinUntilRef = useRef(0);
   const didInitialLockRef = useRef(false);
 
-  const getChatOptionsStyle = () => {
-    const rect = chatOptionsRef.current?.getBoundingClientRect();
+  const [chatOptionsStyle, setChatOptionsStyle] = useState({
+    position: "fixed",
+    top: "50px",
+    right: "12px",
+    width: "230px",
+    zIndex: 99999,
+  });
+
+  const openChatOptions = (e) => {
+    e.stopPropagation();
+    if (showChatOptions) {
+      setShowChatOptions(false);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
     const menuWidth = 230;
     const padding = 12;
     const winWidth = typeof window !== "undefined" ? window.innerWidth : 400;
     const right = rect ? Math.max(padding, winWidth - rect.right) : padding;
     const top = rect ? rect.bottom + 6 : 50;
-    return {
+    setChatOptionsStyle({
       position: "fixed",
       top: `${top}px`,
       right: `${right}px`,
       width: `${menuWidth}px`,
       zIndex: 99999,
-    };
+    });
+    setShowChatOptions(true);
   };
 
   const scrollToBottom = useCallback((behavior = "auto") => {
@@ -361,6 +377,7 @@ const ChatPane = ({ onBack }) => {
 
   const wasAtBottomOnFocusRef = useRef(true);
   const isUserTouchScrollingRef = useRef(false);
+  const touchStartYRef = useRef(0);
 
   useEffect(() => {
     const onFocusIn = (e) => {
@@ -686,18 +703,24 @@ const ChatPane = ({ onBack }) => {
   useEffect(() => {
     let active = true;
     if (!currentPinned) {
-      setPinnedDecryptedText(null);
-      return;
+      queueMicrotask(() => {
+        if (active) setPinnedDecryptedText(null);
+      });
+      return () => { active = false; };
     }
     if (currentPinned.decryptedText) {
-      setPinnedDecryptedText(currentPinned.decryptedText);
-      return;
+      queueMicrotask(() => {
+        if (active) setPinnedDecryptedText(currentPinned.decryptedText);
+      });
+      return () => { active = false; };
     }
     if (currentPinned.text && isEncryptedMessage(currentPinned.text)) {
       const key = selectedChat ? getConversationKey(selectedChat, authUser?._id) : null;
       if (!key) {
-        setPinnedDecryptedText("🔒 Encrypted Message");
-        return;
+        queueMicrotask(() => {
+          if (active) setPinnedDecryptedText("🔒 Encrypted Message");
+        });
+        return () => { active = false; };
       }
       decryptMessage(currentPinned.text, key)
         .then((dec) => {
@@ -707,7 +730,9 @@ const ChatPane = ({ onBack }) => {
           if (active) setPinnedDecryptedText("🔒 Encrypted Message");
         });
     } else {
-      setPinnedDecryptedText(currentPinned.text || "");
+      queueMicrotask(() => {
+        if (active) setPinnedDecryptedText(currentPinned.text || "");
+      });
     }
     return () => {
       active = false;
@@ -1262,10 +1287,7 @@ const ChatPane = ({ onBack }) => {
 
           <div className="relative" ref={chatOptionsRef}>
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowChatOptions((p) => !p);
-              }}
+              onClick={openChatOptions}
               className="p-1.5 sm:p-2 rounded-xl bg-black/[0.03] text-zinc-700 hover:text-zinc-950 hover:bg-black/[0.08] border border-black/5 dark:bg-white/5 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 dark:border-white/5 transition-all"
               title="Thread details"
               type="button"
@@ -1284,7 +1306,7 @@ const ChatPane = ({ onBack }) => {
                   <div
                     ref={chatOptionsMenuRef}
                     className="rounded-2xl bg-white dark:bg-[#0a1812] text-theme-main border border-black/10 dark:border-emerald-500/25 shadow-2xl py-1.5 animate-scaleIn smooth-gpu text-[13px] overflow-hidden"
-                    style={{ ...getChatOptionsStyle(), backgroundColor: "var(--glass-heavy-opaque, #0a1812)" }}
+                    style={{ ...chatOptionsStyle, backgroundColor: "var(--glass-heavy-opaque, #0a1812)" }}
                     onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => e.stopPropagation()}
                     onTouchStart={(e) => e.stopPropagation()}
@@ -1620,8 +1642,18 @@ const ChatPane = ({ onBack }) => {
         ) : (
           <div
             ref={scrollerElementRef}
-            onTouchStart={() => {
+            onTouchStart={(e) => {
               isUserTouchScrollingRef.current = true;
+              touchStartYRef.current = e.touches?.[0]?.clientY || 0;
+            }}
+            onTouchMove={(e) => {
+              const currentY = e.touches?.[0]?.clientY || 0;
+              if (Math.abs(currentY - touchStartYRef.current) > 20) {
+                const active = document.activeElement;
+                if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) {
+                  active.blur();
+                }
+              }
             }}
             onTouchEnd={() => {
               setTimeout(() => {
@@ -1780,8 +1812,8 @@ const ChatPane = ({ onBack }) => {
       {activeImage && (
         <ImageModal
           imageUrl={activeImage}
-          images={messages.filter(m => m.image && !m.isDeleted).map(m => m.image)}
-          initialIndex={messages.filter(m => m.image && !m.isDeleted).findIndex(m => m.image === activeImage)}
+          images={messages.filter(m => m.image && !m.isDeleted && !m.viewOnce).map(m => m.image)}
+          initialIndex={messages.filter(m => m.image && !m.isDeleted && !m.viewOnce).findIndex(m => m.image === activeImage)}
           onClose={() => setActiveImage(null)}
         />
       )}

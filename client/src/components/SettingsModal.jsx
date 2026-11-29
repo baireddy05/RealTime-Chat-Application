@@ -24,6 +24,16 @@ import { ensurePushTransports } from "../lib/push";
 import { hasChatPin, setChatPin, clearChatPin, verifyChatPin, getLockedChats } from "../lib/chatLock";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+import { useBackHandler } from "../lib/backNavigation";
+import { useThemeStore } from "../store/useThemeStore";
+import { useAuthStore } from "../store/useAuthStore";
+import { UI_THEMES } from "../lib/uiThemes";
+import {
+  CUSTOM_COLOR_GROUPS,
+  fieldCurrentHex,
+  fieldToVars,
+} from "../lib/uiCustomColors";
+import CustomColorsPreview from "./CustomColorsPreview";
 
 // Chat Lock PIN management (device-local, Privacy tab)
 const ChatLockSettings = () => {
@@ -145,15 +155,6 @@ const ChatLockSettings = () => {
     </div>
   );
 };
-import { useThemeStore } from "../store/useThemeStore";
-import { useAuthStore } from "../store/useAuthStore";
-import { UI_THEMES } from "../lib/uiThemes";
-import {
-  CUSTOM_COLOR_GROUPS,
-  fieldCurrentHex,
-  fieldToVars,
-} from "../lib/uiCustomColors";
-import CustomColorsPreview from "./CustomColorsPreview";
 
 // One custom-color row: live swatch (native picker) + field label + hex value.
 // Reads the live DOM value at render; SettingsModal re-renders on every
@@ -207,6 +208,9 @@ const SettingsModal = ({ isOpen, onClose }) => {
   const [previewVisible, setPreviewVisible] = useState(true);
   const [previewSide, setPreviewSide] = useState("right"); // "left" | "right"
   const [previewMobileOpen, setPreviewMobileOpen] = useState(false);
+
+  useBackHandler(isOpen && !previewMobileOpen, onClose, "settings-modal");
+  useBackHandler(previewMobileOpen, () => setPreviewMobileOpen(false), "settings-preview-mobile");
   const [notificationsAllowed, setNotificationsAllowed] = useState(
     typeof Notification !== "undefined" && Notification.permission === "granted"
   );
@@ -246,7 +250,9 @@ const SettingsModal = ({ isOpen, onClose }) => {
   };
 
   useEffect(() => {
-    if (isOpen) refreshPushStatus();
+    if (isOpen) {
+      queueMicrotask(() => refreshPushStatus());
+    }
   }, [isOpen]);
 
   if (!isOpen) return null;

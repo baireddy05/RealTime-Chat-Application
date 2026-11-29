@@ -163,7 +163,7 @@ self.addEventListener("notificationclick", (event) => {
     return;
   }
 
-  const targetUrl = event.notification?.data?.url || "/";
+  const targetUrl = pushTargetUrl(event.notification?.data);
 
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
@@ -179,15 +179,18 @@ self.addEventListener("notificationclick", (event) => {
             clientUrl.searchParams.get("chat") === targetChat &&
             "focus" in client
           ) {
+            if (client.postMessage) {
+              client.postMessage({ type: "pulse:push-open", url: targetUrl });
+            }
             return client.focus();
           }
         }
       } catch {}
       for (const client of windowClients) {
         if ("focus" in client) {
-          client.postMessage
-            ? client.postMessage({ type: "pulse:push-open", url: targetUrl })
-            : null;
+          if (client.postMessage) {
+            client.postMessage({ type: "pulse:push-open", url: targetUrl });
+          }
           return client.focus();
         }
       }

@@ -14,6 +14,8 @@ import java.util.List;
 public class PulseWebChromeClient extends BridgeWebChromeClient {
     private final Activity activity;
     private static volatile PermissionRequest pendingPermissionRequest = null;
+    private static volatile android.webkit.GeolocationPermissions.Callback pendingGeolocationCallback = null;
+    private static volatile String pendingGeolocationOrigin = null;
 
     public PulseWebChromeClient(Bridge bridge) {
         super(bridge);
@@ -21,12 +23,14 @@ public class PulseWebChromeClient extends BridgeWebChromeClient {
     }
 
     public static void handlePermissionsResult(Activity act, int requestCode, String[] permissions, int[] grantResults) {
-        if (pendingPermissionRequest == null) return;
-        act.runOnUiThread(() -> {
-            try {
-                if (pendingPermissionRequest != null) {
-                    boolean allGranted = true;
-                    if (grantResults != null && grantResults.length > 0) {
+        if (requestCode == 102) {
+            final PermissionRequest req = pendingPermissionRequest;
+            pendingPermissionRequest = null;
+            if (req == null) return;
+            act.runOnUiThread(() -> {
+                try {
+                    boolean allGranted = grantResults != null && grantResults.length > 0;
+                    if (allGranted) {
                         for (int res : grantResults) {
                             if (res != PackageManager.PERMISSION_GRANTED) {
                                 allGranted = false;
@@ -35,16 +39,33 @@ public class PulseWebChromeClient extends BridgeWebChromeClient {
                         }
                     }
                     if (allGranted) {
-                        pendingPermissionRequest.grant(pendingPermissionRequest.getResources());
+                        req.grant(req.getResources());
                     } else {
-                        pendingPermissionRequest.deny();
+                        req.deny();
                     }
-                    pendingPermissionRequest = null;
-                }
-            } catch (Exception ignored) {
-                pendingPermissionRequest = null;
-            }
-        });
+                } catch (Exception ignored) {}
+            });
+        } else if (requestCode == 103) {
+            final android.webkit.GeolocationPermissions.Callback cb = pendingGeolocationCallback;
+            final String origin = pendingGeolocationOrigin;
+            pendingGeolocationCallback = null;
+            pendingGeolocationOrigin = null;
+            if (cb == null) return;
+            act.runOnUiThread(() -> {
+                try {
+                    boolean anyGranted = false;
+                    if (grantResults != null) {
+                        for (int res : grantResults) {
+                            if (res == PackageManager.PERMISSION_GRANTED) {
+                                anyGranted = true;
+                                break;
+                            }
+                        }
+                    }
+                    cb.invoke(origin, anyGranted, false);
+                } catch (Exception ignored) {}
+            });
+        }
     }
 
     @Override
@@ -58,17 +79,25 @@ public class PulseWebChromeClient extends BridgeWebChromeClient {
                     if (hasFine || hasCoarse) {
                         callback.invoke(origin, true, false);
                     } else {
+                        if (pendingGeolocationCallback != null) {
+                            try {
+                                pendingGeolocationCallback.invoke(pendingGeolocationOrigin, false, false);
+                            } catch (Exception ignored) {}
+                        }
+                        pendingGeolocationCallback = callback;
+                        pendingGeolocationOrigin = origin;
                         activity.requestPermissions(new String[]{
                             Manifest.permission.ACCESS_FINE_LOCATION,
                             Manifest.permission.ACCESS_COARSE_LOCATION
                         }, 103);
-                        callback.invoke(origin, true, false);
                     }
                 } else {
                     callback.invoke(origin, true, false);
                 }
             } catch (Exception e) {
-                callback.invoke(origin, true, false);
+                try {
+                    callback.invoke(origin, false, false);
+                } catch (Exception ignored) {}
             }
         });
     }
@@ -105,6 +134,11 @@ public class PulseWebChromeClient extends BridgeWebChromeClient {
                     if (needCamera && !hasCamera) toRequest.add(Manifest.permission.CAMERA);
                     if (needAudio && !hasAudio) toRequest.add(Manifest.permission.RECORD_AUDIO);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !toRequest.isEmpty()) {
+                        if (pendingPermissionRequest != null) {
+                            try {
+                                pendingPermissionRequest.deny();
+                            } catch (Exception ignored) {}
+                        }
                         pendingPermissionRequest = request;
                         activity.requestPermissions(toRequest.toArray(new String[0]), 102);
                     } else {
@@ -113,7 +147,7 @@ public class PulseWebChromeClient extends BridgeWebChromeClient {
                 }
             } catch (Exception e) {
                 try {
-                    request.grant(request.getResources());
+                    request.deny();
                 } catch (Exception ignored) {}
             }
         });

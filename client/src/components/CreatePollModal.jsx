@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Plus, Trash2 } from "lucide-react";
+import { useBackHandler } from "../lib/backNavigation";
 
 const CreatePollModal = ({ isOpen, onClose, onSubmit }) => {
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState(["", ""]);
   const [multipleAnswers, setMultipleAnswers] = useState(false);
+
+  useBackHandler(isOpen, onClose, "create-poll-modal");
 
   if (!isOpen) return null;
 

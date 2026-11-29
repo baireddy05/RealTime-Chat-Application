@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, Suspense } from "react";
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor } from "@capacitor/core";
+import { PulseBackground } from "../lib/backgroundSync";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
@@ -90,6 +91,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
   const pulseTimeoutRef = useRef(null);
 
   // Mobile Back Navigation handlers for input popups and previews
+  useBackHandler(showLocationPickerModal, () => setShowLocationPickerModal(false), "input-location-modal");
+  useBackHandler(showContactModal, () => setShowContactModal(false), "input-contact-modal");
+  useBackHandler(showPollModal, () => setShowPollModal(false), "input-poll-modal");
   useBackHandler(showMediaPicker, () => setShowMediaPicker(false), "input-media-picker");
   useBackHandler(showAttachMenu, () => setShowAttachMenu(false), "input-attach-menu");
   useBackHandler(showTimerMenu, () => setShowTimerMenu(false), "input-timer-menu");
@@ -163,6 +167,14 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
     stopLiveLocation,
   } = useChatStore();
   const { authUser, socket } = useAuthStore();
+  const socketRef = useRef(socket);
+  useEffect(() => {
+    socketRef.current = socket;
+  }, [socket]);
+  const selectedChatRef = useRef(selectedChat);
+  useEffect(() => {
+    selectedChatRef.current = selectedChat;
+  }, [selectedChat]);
 
   // Live location sharing session (GPS watch pushing fixes to our live message)
   const [showLiveMenu, setShowLiveMenu] = useState(false);
@@ -327,9 +339,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
         try {
-          socket?.emit?.("stopTyping", {
-            targetId: selectedChat?.id,
-            targetType: selectedChat?.type,
+          socketRef.current?.emit?.("stopTyping", {
+            targetId: selectedChatRef.current?.id,
+            targetType: selectedChatRef.current?.type,
           });
         } catch {}
       }
@@ -795,8 +807,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
     if (Capacitor.isNativePlatform()) {
       try {
         setIsDictating(true);
-        const PulseBackground = registerPlugin("PulseBackground");
-        const res = await PulseBackground.startSpeechRecognition();
+        const res = await PulseBackground?.startSpeechRecognition();
         if (res && res.transcript) {
           setText((prev) => {
             const separator = prev && !prev.endsWith(" ") ? " " : "";

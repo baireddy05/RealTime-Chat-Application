@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { X, Camera, Mail, Loader2, Check, User, Info, Sparkles } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { axiosInstance } from "../lib/axios";
+import { useBackHandler } from "../lib/backNavigation";
 
 // Clean, sleek monochromatic avatar presets
 const AVATAR_PRESETS = [
@@ -53,6 +54,7 @@ const cleanInitialAvatar = (name) =>
   `https://ui-avatars.com/api/?name=${encodeURIComponent(name || "User")}&background=27272a&color=ffffff&bold=true&size=150`;
 
 const ProfileModal = ({ onClose }) => {
+  useBackHandler(true, onClose, "profile-modal");
   const { authUser, updateProfile } = useAuthStore();
   const [username, setUsername] = useState(authUser?.username || "");
   const [bio, setBio] = useState(authUser?.bio || "Hey there! I am using Pulse.");
@@ -80,9 +82,10 @@ const ProfileModal = ({ onClose }) => {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      alert("Please select an image file");
+      setErrorMessage("Please select an image file");
       return;
     }
+    setErrorMessage("");
 
     setSelectedFile(file);
     const reader = new FileReader();
@@ -121,6 +124,10 @@ const ProfileModal = ({ onClose }) => {
   const handleSave = async (e) => {
     e.preventDefault();
     setErrorMessage("");
+    if (!username.trim()) {
+      setErrorMessage("Display name is required");
+      return;
+    }
     setIsSaving(true);
 
     try {
@@ -128,9 +135,12 @@ const ProfileModal = ({ onClose }) => {
 
       if (selectedFile) {
         const uploadedUrl = await uploadToCloudinary(selectedFile);
-        if (uploadedUrl) {
-          finalPicUrl = uploadedUrl;
+        if (!uploadedUrl) {
+          setErrorMessage("Image upload failed. Please try another photo or choose a preset avatar.");
+          setIsSaving(false);
+          return;
         }
+        finalPicUrl = uploadedUrl;
       }
 
       const fullStatus = `${statusEmoji} ${statusTitle}: ${statusDetail.trim() || "Available"}`;

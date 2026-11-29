@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useGroupCallStore } from "../store/useGroupCallStore";
+import { useBackHandler } from "../lib/backNavigation";
 import { Mic, MicOff, Video, VideoOff, PhoneOff } from "lucide-react";
 
 export default function GroupCallModal() {
@@ -14,11 +15,13 @@ export default function GroupCallModal() {
     leaveGroupCall
   } = useGroupCallStore();
 
+  useBackHandler(groupCallState !== "idle", leaveGroupCall, "group-call-modal");
+
   if (groupCallState === "idle") return null;
 
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-black/95 backdrop-blur-md">
-      <div className="flex-1 p-4 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-center justify-center overflow-auto relative">
+      <div className="flex-1 p-4 pt-[max(1rem,env(safe-area-inset-top))] grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 items-center justify-center overflow-auto relative">
         {/* Local Stream */}
         <div className="relative aspect-video bg-zinc-900 rounded-2xl overflow-hidden shadow-lg border border-white/10 group">
           <VideoPlayer stream={localStream} muted />
@@ -39,7 +42,10 @@ export default function GroupCallModal() {
       </div>
 
       {/* Controls */}
-      <div className="h-24 bg-gradient-to-t from-black/80 to-transparent flex items-center justify-center gap-6 pb-4">
+      <div 
+        className="h-28 bg-gradient-to-t from-black/90 to-transparent flex items-center justify-center gap-6"
+        style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 16px)" }}
+      >
         <button
           onClick={toggleMute}
           className={`p-4 rounded-full transition-all ${

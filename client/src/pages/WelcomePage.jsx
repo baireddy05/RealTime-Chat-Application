@@ -23,12 +23,16 @@ const WelcomePage = () => {
     isHovering: false,
   });
   const containerRef = useRef(null);
-  const [isPointerDevice, setIsPointerDevice] = useState(false);
+  const [isPointerDevice, setIsPointerDevice] = useState(() => {
+    return typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  });
 
   useEffect(() => {
-    if (typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-      setIsPointerDevice(true);
-    }
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const handler = (e) => setIsPointerDevice(e.matches);
+    mq.addEventListener?.("change", handler);
+    return () => mq.removeEventListener?.("change", handler);
   }, []);
 
   const handleMouseMove = (e) => {
@@ -51,7 +55,7 @@ const WelcomePage = () => {
       ref={containerRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      className="flex flex-col min-h-[100dvh] w-full bg-[rgb(var(--bg-app-rgb))] overflow-x-hidden overflow-y-auto select-none font-sans relative apple-ambient-bg justify-between p-5 sm:p-8 md:p-10"
+      className="flex flex-col min-h-[100dvh] w-full bg-[rgb(var(--bg-app-rgb))] overflow-x-hidden overflow-y-auto select-none font-sans relative apple-ambient-bg justify-between p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-8 md:p-10"
       style={{ perspective: isPointerDevice ? "1200px" : "none" }}
     >
       {/* Dynamic Interactive Spotlight following Mouse Pointer on Desktop */}

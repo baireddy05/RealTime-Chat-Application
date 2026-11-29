@@ -1,20 +1,12 @@
-import { useState, useEffect, useCallback, useRef } from "react";
-import { X, Plus, Send, ChevronRight, ChevronLeft, Trash2, Image as ImageIcon, Video, MessageCircle, Eye, Loader } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { X, ChevronRight, ChevronLeft, Trash2, MessageCircle, Eye, Loader } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
-import { axiosInstance } from "../lib/axios";
-
-const STATUS_BG_COLORS = [
-  "bg-gradient-to-tr from-sky-500 to-indigo-600",
-  "bg-gradient-to-tr from-violet-500 to-fuchsia-600",
-  "bg-gradient-to-tr from-emerald-400 to-teal-600",
-  "bg-gradient-to-tr from-amber-400 to-orange-500",
-  "bg-gradient-to-tr from-cyan-500 to-blue-600",
-];
+import { useBackHandler } from "../lib/backNavigation";
 
 const StatusModal = ({ onClose, initialViewer = null }) => {
   const { authUser } = useAuthStore();
-  const { networkStatuses: networkPersons, myStatuses: myStories, uploadStatus, deleteStatus, getStatuses, viewStatus, getStatusViewers, setSelectedChat } = useChatStore();
+  const { networkStatuses: networkPersons, myStatuses: myStories, deleteStatus, getStatuses, viewStatus, getStatusViewers, setSelectedChat } = useChatStore();
 
   useEffect(() => {
     getStatuses();
@@ -23,49 +15,14 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
   const [activeViewer, setActiveViewer] = useState(initialViewer);
   const [storyProgress, setStoryProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [isCreatingStatus, setIsCreatingStatus] = useState(false);
-  const [newStatusText, setNewStatusText] = useState("");
-  const [selectedBg, setSelectedBg] = useState(STATUS_BG_COLORS[0]);
-
-  // If opened directly to view a story, closing or finishing the story closes the modal
-  useEffect(() => {
-    if (!activeViewer || !activeStory) {
-      onClose();
-    }
-  }, [activeViewer, activeStory, onClose]);
-
-  if (!activeViewer || !activePerson || !activeStory) {
-    return null;
-  }
-
-  // Photo/video status composer state
-  const [mediaFile, setMediaFile] = useState(null); // { file, preview, type: 'image'|'video' }
-  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
-  const mediaInputRef = useRef(null);
-  const [mediaPickerType, setMediaPickerType] = useState("image");
-
-  // Object URLs must be revoked or every picked photo leaks blob memory.
-  // All preview resets go through here (remove, replace, posted, unmount).
-  const mediaFileRef = useRef(null);
-  const clearMediaFile = () => {
-    try {
-      if (mediaFileRef.current?.preview) URL.revokeObjectURL(mediaFileRef.current.preview);
-    } catch {}
-    mediaFileRef.current = null;
-    setMediaFile(null);
-  };
-  useEffect(() => {
-    return () => {
-      try {
-        if (mediaFileRef.current?.preview) URL.revokeObjectURL(mediaFileRef.current.preview);
-      } catch {}
-    };
-  }, []);
 
   // Viewers panel state (own stories)
   const [showViewers, setShowViewers] = useState(false);
   const [viewersList, setViewersList] = useState([]);
   const [viewersLoading, setViewersLoading] = useState(false);
+
+  useBackHandler(!showViewers, onClose, "status-modal-main");
+  useBackHandler(showViewers, () => setShowViewers(false), "status-modal-viewers");
 
   const activePerson = activeViewer
     ? activeViewer.type === "my"
@@ -82,6 +39,13 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
 
   const personStories = Array.isArray(activePerson?.stories) ? activePerson.stories : [];
   const activeStory = personStories[activeViewer?.storyIndex] || null;
+
+  // If opened directly to view a story, closing or finishing the story closes the modal
+  useEffect(() => {
+    if (!activeViewer || !activeStory) {
+      onClose();
+    }
+  }, [activeViewer, activeStory, onClose]);
 
   const goToNextStory = useCallback(() => {
     if (!activeViewer) return;
@@ -191,22 +155,23 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
   }, [activeViewer, onClose, goToNextStory, goToPrevStory]);
 
   useEffect(() => {
+    if (activeViewer?.type !== "network" || !activeStory?.id) return;
+    try {
+      const viewed = JSON.parse(localStorage.getItem("viewedStories") || "[]");
+      if (!viewed.includes(activeStory.id)) {
+        viewed.push(activeStory.id);
+        localStorage.setItem("viewedStories", JSON.stringify(viewed));
+        window.dispatchEvent(new Event("pulse:story-viewed"));
+      }
+    } catch {}
+    // Record the view server-side for the owner's viewers list once per viewed story
+    viewStatus(activeStory.id);
+  }, [activeViewer?.type, activeStory?.id, viewStatus]);
+
+  useEffect(() => {
     // Paused while the viewers panel is open, so the story doesn't advance
     // underneath the "Viewed by" list.
     if (!activeViewer || !activeStory || isPaused || showViewers) return;
-
-    if (activeViewer.type === "network" && activeStory.id) {
-      try {
-        const viewed = JSON.parse(localStorage.getItem("viewedStories") || "[]");
-        if (!viewed.includes(activeStory.id)) {
-          viewed.push(activeStory.id);
-          localStorage.setItem("viewedStories", JSON.stringify(viewed));
-          window.dispatchEvent(new Event("pulse:story-viewed"));
-        }
-      } catch {}
-      // Record the view server-side for the owner's viewers list
-      viewStatus(activeStory.id);
-    }
 
     const timer = setInterval(() => {
       setStoryProgress((prev) => {
@@ -219,83 +184,15 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
     }, 100);
 
     return () => clearInterval(timer);
-  }, [activeViewer, activeStory, isPaused, showViewers, goToNextStory, viewStatus]);
+  }, [activeViewer, activeStory, isPaused, showViewers, goToNextStory]);
 
   // Reset the viewers panel whenever the viewed story changes
   useEffect(() => {
-    setShowViewers(false);
-    setViewersList([]);
+    queueMicrotask(() => {
+      setShowViewers(false);
+      setViewersList([]);
+    });
   }, [activeStory?.id]);
-
-  const handleCreateStatus = async (e) => {
-    e.preventDefault();
-    if (!newStatusText.trim() && !mediaFile) return;
-
-    setIsCreatingStatus(true);
-    try {
-      let media = null;
-      if (mediaFile) {
-        setIsUploadingMedia(true);
-        const mediaUrl = await uploadStatusMedia(mediaFile.file, mediaFile.type);
-        setIsUploadingMedia(false);
-        if (!mediaUrl) {
-          setIsCreatingStatus(false);
-          return;
-        }
-        media = { mediaUrl, mediaType: mediaFile.type };
-      }
-      await uploadStatus(newStatusText.trim(), selectedBg, media);
-      setNewStatusText("");
-      clearMediaFile();
-    } catch (error) {
-      console.error("Failed to upload status", error);
-    } finally {
-      setIsCreatingStatus(false);
-      setIsUploadingMedia(false);
-    }
-  };
-
-  const uploadStatusMedia = async (file, type) => {
-    try {
-      const { data } = await axiosInstance.get("/upload/signature");
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("api_key", data.apiKey);
-      formData.append("timestamp", data.timestamp);
-      formData.append("signature", data.signature);
-      const endpoint =
-        type === "video"
-          ? `https://api.cloudinary.com/v1_1/${data.cloudName}/video/upload`
-          : `https://api.cloudinary.com/v1_1/${data.cloudName}/image/upload`;
-      const res = await fetch(endpoint, { method: "POST", body: formData });
-      const uploadData = await res.json();
-      return uploadData.secure_url || null;
-    } catch (error) {
-      console.error("Status media upload failed", error);
-      return null;
-    }
-  };
-
-  const handleMediaPick = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const type = file.type.startsWith("video/") ? "video" : "image";
-    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
-      alert("Please select a photo or video file");
-      return;
-    }
-    if (file.size > 30 * 1024 * 1024) {
-      alert("Status media must be under 30MB");
-      return;
-    }
-    try {
-      if (mediaFileRef.current?.preview) URL.revokeObjectURL(mediaFileRef.current.preview);
-    } catch {}
-    const next = { file, preview: URL.createObjectURL(file), type };
-    mediaFileRef.current = next;
-    setMediaFile(next);
-    setIsCreatingStatus(true);
-  };
 
   const handleReplyToStory = () => {
     if (activeViewer?.type !== "network" || !activePerson) return;
@@ -348,7 +245,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
       {/* Story Viewer Overlay */}
       {activeViewer && activePerson && activeStory ? (
         <div
-          className="relative w-full max-w-sm h-[580px] max-h-[88vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between p-5 md:p-6 animate-scaleIn select-none max-md:max-w-none max-md:w-full max-md:h-full max-md:max-h-full max-md:rounded-none"
+          className="relative w-full max-w-sm h-[580px] max-h-[88vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between p-5 md:p-6 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-scaleIn select-none max-md:max-w-none max-md:w-full max-md:h-full max-md:max-h-full max-md:rounded-none"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={() => setIsPaused(true)}
           onMouseUp={() => setIsPaused(false)}

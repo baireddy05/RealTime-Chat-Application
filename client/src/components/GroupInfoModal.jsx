@@ -3,6 +3,7 @@ import { X, Users, Hash, Shield, ShieldCheck, UserMinus, UserPlus, Search, Edit2
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { useFriendStore } from "../store/useFriendStore";
+import { useBackHandler } from "../lib/backNavigation";
 
 const RSVP_OPTIONS = [
   { id: "going", label: "Going" },
@@ -19,6 +20,7 @@ const formatEventTime = (d) => {
 };
 
 const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
+  useBackHandler(true, onClose, "group-info-modal");
   const { authUser, onlineUsers } = useAuthStore();
   const {
     updateGroupInfo, kickGroupMember, toggleGroupAdmin, addGroupMembers,
@@ -131,12 +133,14 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
   const handleSaveInfo = async () => {
     if (!editedName.trim()) return;
     setIsSaving(true);
-    await updateGroupInfo(groupId, {
+    const res = await updateGroupInfo(groupId, {
       name: editedName.trim(),
       description: editedDesc.trim(),
     });
     setIsSaving(false);
-    setIsEditing(false);
+    if (res?.success !== false) {
+      setIsEditing(false);
+    }
   };
 
   const handleKickMember = async (memberId) => {

@@ -4,7 +4,6 @@
 // across releases, the browser never updates it, and a stale cached app shell
 // can load against new hashed chunks after a deploy.
 import { readFileSync, writeFileSync } from "node:fs";
-import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 

@@ -11,6 +11,9 @@ import { notifyNewMessage } from "../lib/notify.js";
 
 // Shared helper: room membership + admin checks for collaboration endpoints
 const getRoomRole = async (roomId, userId) => {
+  if (!roomId || !mongoose.Types.ObjectId.isValid(roomId)) {
+    return { room: null, isMember: false, isAdmin: false, isCreator: false };
+  }
   const room = await Room.findById(roomId).select("members admins createdBy").lean();
   if (!room) return { room: null, isMember: false, isAdmin: false, isCreator: false };
   const uid = userId.toString();
@@ -121,15 +124,24 @@ export const getUsersForSidebar = async (req, res) => {
     if (filteredUsers.length === 0) return res.status(200).json([]);
 
     const userIds = filteredUsers.map((u) => u._id);
+    const now = new Date();
+    const notExpired = { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] };
 
     // Single aggregation for the latest DM per conversation (replaces N findOne queries)
     const lastMsgs = await Message.aggregate([
       {
         $match: {
-          $or: [
-            { senderId: loggedInUserId, receiverId: { $in: userIds } },
-            { senderId: { $in: userIds }, receiverId: loggedInUserId },
+          $and: [
+            {
+              $or: [
+                { senderId: loggedInUserId, receiverId: { $in: userIds } },
+                { senderId: { $in: userIds }, receiverId: loggedInUserId },
+              ],
+            },
+            notExpired,
           ],
+          parentMessageId: null,
+          hiddenFor: { $ne: loggedInUserId },
           isScheduled: { $ne: true },
         },
       },
@@ -143,9 +155,14 @@ export const getUsersForSidebar = async (req, res) => {
           image: { $first: "$image" },
           file: { $first: "$file" },
           audio: { $first: "$audio" },
+          videoNote: { $first: "$videoNote" },
+          location: { $first: "$location" },
+          poll: { $first: "$poll" },
+          contact: { $first: "$contact" },
           createdAt: { $first: "$createdAt" },
           senderId: { $first: "$senderId" },
           isDeleted: { $first: "$isDeleted" },
+          isEncrypted: { $first: "$isEncrypted" },
         },
       },
       {
@@ -156,9 +173,14 @@ export const getUsersForSidebar = async (req, res) => {
           image: 1,
           file: 1,
           audio: 1,
+          videoNote: 1,
+          location: 1,
+          poll: 1,
+          contact: 1,
           createdAt: 1,
           senderId: 1,
           isDeleted: 1,
+          isEncrypted: 1,
         },
       },
     ]);
@@ -172,6 +194,9 @@ export const getUsersForSidebar = async (req, res) => {
           readBy: { $ne: loggedInUserId },
           isDeleted: false,
           isScheduled: { $ne: true },
+          parentMessageId: null,
+          hiddenFor: { $ne: loggedInUserId },
+          ...notExpired,
         },
       },
       { $group: { _id: "$senderId", count: { $sum: 1 } } },
@@ -203,10 +228,20 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
   if (rooms.length === 0) return [];
 
     const roomIds = rooms.map((r) => r._id);
+    const now = new Date();
+    const notExpired = { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] };
 
     // Single aggregation for the latest message per room (replaces N findOne queries)
     const lastMsgs = await Message.aggregate([
-      { $match: { roomId: { $in: roomIds }, isScheduled: { $ne: true } } },
+      {
+        $match: {
+          roomId: { $in: roomIds },
+          isScheduled: { $ne: true },
+          parentMessageId: null,
+          hiddenFor: { $ne: loggedInUserId },
+          ...notExpired,
+        },
+      },
       { $sort: { createdAt: -1 } },
       {
         $group: {
@@ -215,9 +250,14 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           image: { $first: "$image" },
           file: { $first: "$file" },
           audio: { $first: "$audio" },
+          videoNote: { $first: "$videoNote" },
+          location: { $first: "$location" },
+          poll: { $first: "$poll" },
+          contact: { $first: "$contact" },
           createdAt: { $first: "$createdAt" },
           senderId: { $first: "$senderId" },
           isDeleted: { $first: "$isDeleted" },
+          isEncrypted: { $first: "$isEncrypted" },
         },
       },
       {
@@ -237,8 +277,13 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           image: 1,
           file: 1,
           audio: 1,
+          videoNote: 1,
+          location: 1,
+          poll: 1,
+          contact: 1,
           createdAt: 1,
           isDeleted: 1,
+          isEncrypted: 1,
           senderId: {
             _id: "$sender._id",
             username: "$sender.username",
@@ -256,6 +301,9 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           readBy: { $ne: loggedInUserId },
           isDeleted: false,
           isScheduled: { $ne: true },
+          parentMessageId: null,
+          hiddenFor: { $ne: loggedInUserId },
+          ...notExpired,
         },
       },
       { $group: { _id: "$roomId", count: { $sum: 1 } } },
@@ -375,6 +423,10 @@ export const getMessages = async (req, res) => {
     const { type } = req.query; // 'user' or 'room'
     const myId = req.user._id;
     const now = new Date();
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid chat id" });
+    }
 
     // Paginated history: `limit` caps payload (default 100, max 200),
     // `before` (ISO date) pages backwards for "load earlier" flows.
@@ -760,6 +812,10 @@ export const deleteMessage = async (req, res) => {
     const { messageId } = req.params;
     const userId = req.user._id;
 
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
+
     const message = await Message.findById(messageId);
     if (!message) {
       return res.status(404).json({ error: "Message not found" });
@@ -786,6 +842,9 @@ export const deleteMessage = async (req, res) => {
     message.image = null;
     message.audio = null;
     message.file = null;
+    message.videoNote = null;
+    message.location = null;
+    message.liveUntil = null;
     message.contact = null;
     message.poll = null;
     message.linkPreview = null;
@@ -819,6 +878,9 @@ export const hideMessageForMe = async (req, res) => {
   try {
     const { messageId } = req.params;
     const userId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
 
     const message = await Message.findById(messageId)
       .select("senderId receiverId roomId")
@@ -851,6 +913,9 @@ export const hideMessageForMe = async (req, res) => {
 export const togglePinMessage = async (req, res) => {
   try {
     const { messageId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
 
     const message = await Message.findById(messageId);
     if (!message) {
@@ -902,6 +967,9 @@ export const reactToMessage = async (req, res) => {
     const userId = req.user._id;
     const username = req.user.username;
 
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
     if (!emoji || typeof emoji !== "string" || emoji.length > 16) {
       return res.status(400).json({ error: "Emoji is required" });
     }
@@ -1019,6 +1087,9 @@ export const votePoll = async (req, res) => {
     const { messageId } = req.params;
     const { optionIndex } = req.body;
     const userId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
 
     const message = await Message.findById(messageId);
     if (!message || !message.poll) {
@@ -1091,6 +1162,10 @@ export const viewWhisper = async (req, res) => {
     const { messageId } = req.params;
     const userId = req.user._id;
 
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
+
     const message = await Message.findById(messageId);
     if (!message || !message.isWhisper) {
       return res.status(404).json({ error: "Whisper not found" });
@@ -1110,6 +1185,11 @@ export const viewWhisper = async (req, res) => {
     message.image = null;
     message.audio = null;
     message.file = null;
+    message.videoNote = null;
+    message.poll = null;
+    message.contact = null;
+    message.location = null;
+    message.liveUntil = null;
     
     await message.save();
 
@@ -1145,6 +1225,10 @@ export const viewOnceMedia = async (req, res) => {
     const { messageId } = req.params;
     const userId = req.user._id;
 
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
+
     const message = await Message.findById(messageId);
     if (!message || !message.viewOnce) {
       return res.status(404).json({ error: "View-once media not found" });
@@ -1169,6 +1253,7 @@ export const viewOnceMedia = async (req, res) => {
     }
 
     const mediaUrl = message.image || message.audio || null;
+    const mediaType = message.image ? "image" : "audio";
     const isSender = message.senderId.toString() === userId.toString();
     // The sender can always re-view what they sent without consuming it
     if (isSender) {
@@ -1176,7 +1261,7 @@ export const viewOnceMedia = async (req, res) => {
       return res.status(200).json({
         success: true,
         url: mediaUrl,
-        type: message.image ? "image" : "audio",
+        type: mediaType,
         consumed: false,
       });
     }
@@ -1211,7 +1296,7 @@ export const viewOnceMedia = async (req, res) => {
     res.status(200).json({
       success: true,
       url: mediaUrl,
-      type: message.image ? "image" : "audio",
+      type: mediaType,
       consumed: fullyViewed,
     });
   } catch (error) {
@@ -1240,6 +1325,9 @@ export const editMessage = async (req, res) => {
     const { messageId } = req.params;
     const { text } = req.body;
     const userId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
 
     if (!text || typeof text !== "string" || !text.trim()) {
       return res.status(400).json({ error: "Text is required to edit message" });
@@ -1294,6 +1382,9 @@ export const toggleStarMessage = async (req, res) => {
   try {
     const { messageId } = req.params;
     const userId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
 
     const message = await Message.findById(messageId);
     if (!message) {
@@ -1448,6 +1539,9 @@ export const getScheduledMessages = async (req, res) => {
     const { id } = req.params;
     const { type } = req.query;
     const myId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid chat id" });
+    }
 
     let filter = {
       senderId: myId,
@@ -1473,6 +1567,9 @@ export const cancelScheduledMessage = async (req, res) => {
   try {
     const { messageId } = req.params;
     const myId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
 
     const message = await Message.findOne({
       _id: messageId,
@@ -1497,6 +1594,9 @@ export const updateRoom = async (req, res) => {
     const { roomId } = req.params;
     const { name, description, avatar } = req.body;
     const myId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(roomId)) {
+      return res.status(400).json({ error: "Invalid room id" });
+    }
 
     const room = await Room.findById(roomId);
     if (!room) return res.status(404).json({ error: "Room not found" });
@@ -1580,6 +1680,7 @@ export const kickRoomMember = async (req, res) => {
 
     // The removed member is passed explicitly so their other tabs/devices
     // drop the group too (they are no longer in room.members).
+    io.in(userId.toString()).socketsLeave(roomId.toString());
     emitRoomUpdated(room, [userId]);
 
     res.status(200).json({ success: true, room });
@@ -1594,6 +1695,9 @@ export const addRoomMembers = async (req, res) => {
     const { roomId } = req.params;
     const { memberIds } = req.body;
     const myId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(roomId)) {
+      return res.status(400).json({ error: "Invalid room id" });
+    }
 
     if (!Array.isArray(memberIds) || memberIds.length === 0) {
       return res.status(400).json({ error: "memberIds must be a non-empty array" });
@@ -1667,6 +1771,14 @@ export const toggleRoomAdmin = async (req, res) => {
     const isCreator = room.createdBy?.toString() === myId.toString();
     if (!isCreator) {
       return res.status(403).json({ error: "Only the room creator can assign or revoke admin status" });
+    }
+
+    if (room.createdBy?.toString() === userId.toString()) {
+      return res.status(400).json({ error: "Room creator cannot lose admin status" });
+    }
+    const isTargetMember = (room.members || []).some((m) => m.toString() === userId.toString());
+    if (!isTargetMember) {
+      return res.status(400).json({ error: "User must be a member of the group" });
     }
 
     if (!room.admins) room.admins = [room.createdBy];
@@ -1818,6 +1930,7 @@ export const leaveRoom = async (req, res) => {
       await Event.deleteMany({ roomId });
       await Task.deleteMany({ roomId });
       await Room.findByIdAndDelete(roomId);
+      io.in(myId.toString()).socketsLeave(roomId.toString());
       io.to(roomId.toString()).emit("roomDeleted", { roomId });
       io.to(myId.toString()).emit("roomDeleted", { roomId });
       return res.status(200).json({ success: true, deleted: true, roomId });
@@ -1847,6 +1960,7 @@ export const leaveRoom = async (req, res) => {
     await updated.populate("createdBy", "username profilePic");
     await updated.populate("admins", "username profilePic");
 
+    io.in(myId.toString()).socketsLeave(roomId.toString());
     emitRoomUpdated(updated, [myId]);
 
     res.status(200).json({ success: true, room: updated, transferredTo: newCreator });
@@ -1890,10 +2004,17 @@ export const createChannel = async (req, res) => {
     const { name, description, avatar } = req.body;
     const userId = req.user._id;
 
-    if (!name || !name.trim()) {
-      return res.status(400).json({ error: "Channel name is required" });
+    if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
+      return res.status(400).json({ error: "Channel name is required (1-100 chars)" });
     }
-    const formattedName = name.startsWith("#") ? name.trim() : `#${name.trim()}`;
+    if (description !== undefined && (typeof description !== "string" || description.length > 500)) {
+      return res.status(400).json({ error: "Description too long (max 500 chars)" });
+    }
+    if (avatar !== undefined && (typeof avatar !== "string" || avatar.length > 2048)) {
+      return res.status(400).json({ error: "Invalid avatar URL" });
+    }
+    const trimmed = name.trim();
+    const formattedName = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
     const existingRoom = await Room.findOne({ name: formattedName });
     if (existingRoom) {
       return res.status(400).json({ error: "A group or channel with this name already exists" });
@@ -1901,8 +2022,8 @@ export const createChannel = async (req, res) => {
 
     const newRoom = new Room({
       name: formattedName,
-      description: description || "",
-      avatar: avatar || "",
+      description: typeof description === "string" ? description.trim() : "",
+      avatar: typeof avatar === "string" ? avatar : "",
       members: [userId],
       followers: [userId],
       createdBy: userId,
@@ -1965,6 +2086,9 @@ export const followChannel = async (req, res) => {
   try {
     const { roomId } = req.params;
     const myId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(roomId)) {
+      return res.status(400).json({ error: "Invalid channel id" });
+    }
 
     const room = await Room.findById(roomId);
     if (!room || !room.isChannel) {
@@ -1995,6 +2119,9 @@ export const unfollowChannel = async (req, res) => {
   try {
     const { roomId } = req.params;
     const myId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(roomId)) {
+      return res.status(400).json({ error: "Invalid channel id" });
+    }
 
     const room = await Room.findById(roomId).select("isChannel admins createdBy").lean();
     if (!room || !room.isChannel) {
@@ -2150,6 +2277,9 @@ export const updateLiveLocation = async (req, res) => {
     const { messageId } = req.params;
     const { lat, lng } = req.body || {};
     const myId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
 
     if (typeof lat !== "number" || typeof lng !== "number" || !isFinite(lat) || !isFinite(lng)) {
       return res.status(400).json({ error: "Valid lat/lng numbers are required" });
@@ -2190,6 +2320,9 @@ export const stopLiveLocation = async (req, res) => {
   try {
     const { messageId } = req.params;
     const myId = req.user._id;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
 
     const msg = await Message.findById(messageId).select("senderId roomId receiverId location liveUntil");
     if (!msg || !msg.location) {
@@ -2212,6 +2345,9 @@ export const stopLiveLocation = async (req, res) => {
 export const getThreadReplies = async (req, res) => {
   try {
     const { messageId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
     const parent = await Message.findById(messageId).select("senderId receiverId roomId");
     if (!parent) {
       return res.status(404).json({ error: "Message not found" });
@@ -2237,6 +2373,9 @@ export const getThreadReplies = async (req, res) => {
 export const getMessageReceipts = async (req, res) => {
   try {
     const { messageId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid message id" });
+    }
     const message = await Message.findById(messageId)
       .populate("readBy", "username profilePic status")
       .populate("senderId", "username profilePic");
@@ -2627,6 +2766,9 @@ export const translateMessage = async (req, res) => {
     let textToTranslate = typeof clientText === "string" && clientText.trim() ? clientText.trim().slice(0, 2000) : null;
 
     if (!textToTranslate) {
+      if (!mongoose.Types.ObjectId.isValid(messageId)) {
+        return res.status(400).json({ error: "Invalid message id" });
+      }
       const message = await Message.findById(messageId);
       if (!message) {
         return res.status(404).json({ error: "Message not found" });
@@ -2636,6 +2778,9 @@ export const translateMessage = async (req, res) => {
       }
       textToTranslate = message.decryptedText || message.text;
     } else if (messageId && messageId !== "client") {
+      if (!mongoose.Types.ObjectId.isValid(messageId)) {
+        return res.status(400).json({ error: "Invalid message id" });
+      }
       // Client-supplied text for a known message still requires membership.
       const message = await Message.findById(messageId);
       if (message && !(await canAccessMessage(message, req.user._id))) {
@@ -2768,6 +2913,8 @@ export const getAnnouncements = async (req, res) => {
       roomId,
       isAnnouncement: true,
       isDeleted: false,
+      hiddenFor: { $ne: myId },
+      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
     })
       .populate("senderId", "username profilePic")
       .sort({ createdAt: -1 })
@@ -3328,7 +3475,13 @@ export const searchMessages = async (req, res) => {
       { receiverId: myId },
     ];
 
-    const and = [{ $or: scopeOr }, { isDeleted: false }, { isScheduled: { $ne: true } }, { hiddenFor: { $ne: myId } }];
+    const and = [
+      { $or: scopeOr },
+      { isDeleted: false },
+      { isScheduled: { $ne: true } },
+      { hiddenFor: { $ne: myId } },
+      { $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] },
+    ];
     // Hide 1-to-1 history with blocked contacts (group messages still show)
     const meForBlock = await User.findById(myId).select("blockedUsers").lean();
     const blockedIds = [
@@ -3386,7 +3539,7 @@ export const searchMessages = async (req, res) => {
       .sort({ createdAt: -1 })
       .limit(lim)
       .lean();
-    res.status(200).json(results);
+    res.status(200).json(scrubViewOnce(results, myId));
   } catch (error) {
     console.error("Error in searchMessages: ", error.message);
     res.status(500).json({ error: "Internal server error" });

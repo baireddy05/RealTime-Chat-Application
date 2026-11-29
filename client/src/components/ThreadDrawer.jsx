@@ -13,8 +13,10 @@ import AudioMessagePlayer from "./AudioMessagePlayer";
 import FormattedMessageText from "./FormattedMessageText";
 import ContactCard from "./ContactCard";
 import { downloadFile } from "../lib/download";
+import { useBackHandler } from "../lib/backNavigation";
 
 const ThreadDrawer = ({ onClose }) => {
+  useBackHandler(true, onClose, "thread-drawer");
   const {
     activeThreadMessage,
     threadReplies,
@@ -78,7 +80,7 @@ const ThreadDrawer = ({ onClose }) => {
         className="w-full max-w-sm sm:max-w-md md:max-w-lg bg-[var(--glass-heavy)] backdrop-blur-2xl h-full shadow-glass border-l border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main"
       >
         {/* Drawer Header */}
-        <div className="h-16 px-5 border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)] flex-shrink-0">
+        <div className="min-h-16 px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)] flex-shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-accent-primary/15 text-accent-primary border border-accent-primary/25">
               <MessageSquare size={16} />
@@ -222,7 +224,7 @@ const ThreadDrawer = ({ onClose }) => {
           ) : (
             threadReplies.map((reply) => {
               const replySender = reply.senderId?.username || "Pulse User";
-              const isMe = (reply.senderId?._id || reply.senderId) === authUser?._id;
+              const isMe = (reply.senderId?._id || reply.senderId)?.toString() === authUser?._id?.toString();
               const avatar =
                 reply.senderId?.profilePic ||
                 "https://api.dicebear.com/7.x/bottts/svg?seed=" + encodeURIComponent(replySender);
@@ -346,7 +348,7 @@ const ThreadDrawer = ({ onClose }) => {
         </div>
 
         {/* Thread Reply Composer */}
-        <div className="p-3 border-t border-[var(--glass-border)] bg-[var(--glass-surface)]/90 backdrop-blur-xl flex-shrink-0">
+        <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-border)] bg-[var(--glass-surface)]/90 backdrop-blur-xl flex-shrink-0">
           <form onSubmit={handleSend} className="flex items-center gap-2">
             <div className="flex-1 relative flex items-center">
               <input

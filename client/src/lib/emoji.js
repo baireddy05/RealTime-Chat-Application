@@ -44,17 +44,3 @@ export function isOnlyEmojis(str) {
   }
 }
 
-/**
- * React Component to render any emoji or emoji-containing string as crisp vector SVGs
- */
-export const EmojiSpan = ({ text, className = "", style = {} }) => {
-  if (!text) return null;
-  const html = parseEmojiToHtml(text, true);
-  return (
-    <span
-      className={`inline-emoji-container ${className}`}
-      style={style}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
-  );
-};

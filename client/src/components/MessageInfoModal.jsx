@@ -2,8 +2,10 @@ import { useState, useEffect } from "react";
 import { axiosInstance } from "../lib/axios";
 import { imageKind } from "../lib/attachments";
 import MessageTicks from "./MessageTicks";
+import { useBackHandler } from "../lib/backNavigation";
 
 const MessageInfoModal = ({ message, onClose }) => {
+  useBackHandler(true, onClose, "message-info-modal");
   const [receipts, setReceipts] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 

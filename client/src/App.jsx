@@ -32,14 +32,6 @@ function App() {
         notificationManager.requestPermission().catch(() => {});
       }).catch(() => {});
 
-      // Check cold-start pending notification chats immediately
-      getPendingNativeChat().then((pending) => {
-        if (pending && pending.chatId) {
-          useChatStore.getState().openChatById(pending.chatId, pending.chatType || "user", pending);
-          clearPendingNativeChat().catch(() => {});
-        }
-      }).catch(() => {});
-
       const sub = CapApp.addListener("appStateChange", ({ isActive }) => {
         if (isActive) {
           useAuthStore.getState().connectSocket();

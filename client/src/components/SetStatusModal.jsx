@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
+import { useBackHandler } from "../lib/backNavigation";
 
 const STATUS_PRESETS = [
   { emoji: "💻", title: "Coding", desc: "Building cool things" },
@@ -12,11 +13,40 @@ const STATUS_PRESETS = [
   { emoji: "😴", title: "Do Not Disturb", desc: "Notifications muted" },
 ];
 
+const parseStatus = (raw) => {
+  if (!raw) return { emoji: "💻", title: "Coding", detail: "Available" };
+  if (raw.includes(":")) {
+    const parts = raw.split(":");
+    const prefix = parts[0].trim();
+    const detail = parts.slice(1).join(":").trim();
+    const emojiMatch = prefix.match(/\p{Extended_Pictographic}/u);
+    if (emojiMatch) {
+      return {
+        emoji: emojiMatch[0],
+        title: prefix.replace(emojiMatch[0], "").trim() || "Status",
+        detail: detail || "Available",
+      };
+    }
+    return { emoji: "⚡", title: prefix || "Status", detail: detail || "Available" };
+  }
+  const emojiMatch = raw.match(/\p{Extended_Pictographic}/u);
+  if (emojiMatch) {
+    return {
+      emoji: emojiMatch[0],
+      title: "Status",
+      detail: raw.replace(emojiMatch[0], "").trim() || "Available",
+    };
+  }
+  return { emoji: "⚡", title: "Status", detail: raw || "Available" };
+};
+
 const SetStatusModal = ({ onClose }) => {
+  useBackHandler(true, onClose, "set-status-modal");
   const { authUser, updateProfile } = useAuthStore();
-  const [statusText, setStatusText] = useState(authUser?.status || "Available");
-  const [selectedEmoji, setSelectedEmoji] = useState("💻");
-  const [selectedTitle, setSelectedTitle] = useState("Coding");
+  const initial = parseStatus(authUser?.status);
+  const [statusText, setStatusText] = useState(initial.detail);
+  const [selectedEmoji, setSelectedEmoji] = useState(initial.emoji);
+  const [selectedTitle, setSelectedTitle] = useState(initial.title);
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSelectPreset = (preset) => {

@@ -10,6 +10,7 @@ import {
   Edit2, 
 } from "lucide-react";
 import { soundManager } from "../lib/sound";
+import { useBackHandler } from "../lib/backNavigation";
 
 const STORAGE_KEY = "pulse_quick_notes";
 
@@ -23,6 +24,7 @@ const DEFAULT_NOTES = [
 ];
 
 const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
+  useBackHandler(isOpen, onClose, "quick-notes-drawer");
   const [notes, setNotes] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -100,7 +102,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
 
   const handleCopyNote = () => {
     if (!activeNote?.content) return;
-    navigator.clipboard.writeText(activeNote.content);
+    navigator.clipboard?.writeText(activeNote.content)?.catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -123,7 +125,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}
-        <div className="p-4 border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)]">
+        <div className="p-4 pt-[max(1rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)] shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center">
               <StickyNote size={16} />
@@ -246,7 +248,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
         )}
 
         {/* Footer Actions */}
-        <div className="p-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-hover)] flex items-center justify-between">
+        <div className="p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-border)] bg-[var(--glass-hover)] flex items-center justify-between shrink-0">
           <div className="text-[11px] text-theme-muted">
             {activeNote?.content ? `${activeNote.content.length} chars` : "Empty note"}
           </div>

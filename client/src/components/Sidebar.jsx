@@ -1,6 +1,6 @@
 import { memo, useEffect, useState, useRef, useMemo, useCallback, Suspense } from "react";
 import { Capacitor } from "@capacitor/core";
-import { Ticket, X, Plus, Image as ImageIcon, Video, Send, Loader } from "lucide-react";
+import { Ticket, X, Image as ImageIcon, Video, Send, Loader } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
@@ -320,7 +320,7 @@ const Sidebar = ({
       // Otherwise React re-renders with dragging=false and the CSS transition
       // animates the track back to the current page (snap-back).
     },
-    [mobileTabIndex, viewportW]
+    [mobileTabIndex, viewportW, setMobileTab]
   );
 
   // Inline data for Updates / Calls tabs (no modals on mobile)
@@ -1713,32 +1713,34 @@ const Sidebar = ({
         </div>
 
         {/* Search Bar with ⌘K — Chats tab only on mobile */}
-        <div className={`relative items-center w-full px-3 sm:px-4 mt-1 ${mobileTab === "chats" ? "flex" : "hidden"}`}>
-          <span className="material-symbols-outlined absolute left-3 text-zinc-400 dark:text-zinc-500 pointer-events-none text-base">
-            search
-          </span>
-          <input
-            ref={searchInputRef}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-9 sm:pr-11 py-2 rounded-full text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-400/50 dark:focus:ring-white/40 transition-all bg-black/[0.04] dark:bg-white/5 border border-black/10 dark:border-white/10"
-            placeholder="Search or start new chat..."
-            type="text"
-          />
-          {searchQuery ? (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="absolute right-3 p-0.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white transition-colors"
-              title="Clear search"
-            >
-              <span className="material-symbols-outlined text-sm">close</span>
-            </button>
-          ) : (
-            <kbd className="hidden sm:inline-block absolute right-3 px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-zinc-500 dark:text-zinc-400 font-mono text-[9px] pointer-events-none">
-              ⌘K
-            </kbd>
-          )}
+        <div className={`w-full px-3 sm:px-4 mt-1 ${mobileTab === "chats" ? "block" : "hidden"}`}>
+          <div className="relative flex items-center w-full">
+            <span className="material-symbols-outlined absolute left-3 text-zinc-400 dark:text-zinc-500 pointer-events-none text-base">
+              search
+            </span>
+            <input
+              ref={searchInputRef}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-9 sm:pr-11 py-2 rounded-full text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-400/50 dark:focus:ring-white/40 transition-all bg-black/[0.04] dark:bg-white/5 border border-black/10 dark:border-white/10"
+              placeholder="Search or start new chat..."
+              type="text"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-3 p-0.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white transition-colors"
+                title="Clear search"
+              >
+                <span className="material-symbols-outlined text-sm">close</span>
+              </button>
+            ) : (
+              <kbd className="hidden sm:inline-block absolute right-3 px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-zinc-500 dark:text-zinc-400 font-mono text-[9px] pointer-events-none">
+                ⌘K
+              </kbd>
+            )}
+          </div>
         </div>
 
         {/* Category Filter Tabs: All, Unread, Requests, Groups, Direct — Chats tab only on mobile */}
@@ -2088,7 +2090,7 @@ const Sidebar = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const req = incomingRequests.find((r) => (r.sender?._id || r.sender) === user._id);
+                        const req = incomingRequests.find((r) => (r.sender?._id || r.sender)?.toString() === user._id?.toString());
                         if (req) handleAcceptRequest(req._id);
                       }}
                       disabled={isLoading}

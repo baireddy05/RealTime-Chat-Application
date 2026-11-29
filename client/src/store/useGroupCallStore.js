@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { soundManager } from "../lib/sound";
+import { requestNativeCallPermissions } from "../lib/backgroundSync";
 
 const ICE_SERVERS = {
   iceServers: [
@@ -120,6 +121,19 @@ export const useGroupCallStore = create((set, get) => ({
             }
           } else if (signal?.sdp || signal?.type) {
             await peer.setRemoteDescription(new RTCSessionDescription(signal.sdp || signal));
+            try {
+              const q = get()._iceQueue || {};
+              const pending = q[id] || [];
+              if (pending.length) {
+                delete q[id];
+                set({ _iceQueue: q });
+                for (const c of pending) {
+                  try {
+                    await peer.addIceCandidate(c);
+                  } catch {}
+                }
+              }
+            } catch {}
           }
         } catch (err) {
           console.error("Error setting remote description for returning signal:", err);
@@ -224,6 +238,7 @@ export const useGroupCallStore = create((set, get) => ({
     }
     let stream = null;
     try {
+      await requestNativeCallPermissions().catch(() => {});
       stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },

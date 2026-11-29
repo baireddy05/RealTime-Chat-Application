@@ -82,6 +82,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
       admins: room.admins,
       avatar: room.avatar,
       profilePic: room.profilePic,
+      isChannel: !!room.isChannel,
     });
     onClose();
   };

@@ -6,7 +6,7 @@ test.describe('Chat & Messaging Features', () => {
     await signupUser(page);
   });
 
-  test('should load the chat interface and search', async ({ page, isMobile }) => {
+  test('should load the chat interface and search', async ({ page, isMobile: _isMobile }) => {
     // On Desktop nav is visible, on mobile it might be hidden. 
     // We can verify the root layout container or the Pulse header instead.
     await expect(page.getByPlaceholder('Search or start new chat...')).toBeVisible();

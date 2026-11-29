@@ -207,7 +207,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-sm sm:max-w-md bg-[var(--glass-heavy)] backdrop-blur-2xl h-full shadow-glass border-l border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main"
       >
-        <div className="h-16 px-5 border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)] flex-shrink-0">
+        <div className="min-h-16 px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)] flex-shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
               <span className="material-symbols-outlined text-[17px]">task_alt</span>

@@ -19,15 +19,27 @@ import {
   RefreshCw,
   Sparkles,
   Copy,
-  Check,
 } from "lucide-react";
 
 const ForgotPasswordPage = () => {
-  const [step, setStep] = useState(1); // 1: Email, 2: OTP, 3: New Password, 4: Success
-  const [identifier, setIdentifier] = useState("");
-  const [resolvedEmail, setResolvedEmail] = useState("");
-  const [maskedEmail, setMaskedEmail] = useState("");
-  const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
+  const [searchParams] = useSearchParams();
+  const emailParam = searchParams.get("email");
+  const otpParam = searchParams.get("otp");
+
+  const [step, setStep] = useState(() => (otpParam && /^\d{6}$/.test(otpParam) ? 2 : 1));
+  const [identifier, setIdentifier] = useState(() => emailParam || "");
+  const [resolvedEmail, setResolvedEmail] = useState(() => emailParam || "");
+  const [maskedEmail, setMaskedEmail] = useState(() => {
+    if (!emailParam) return "";
+    const [localPart, domain] = emailParam.split("@");
+    const masked = localPart
+      ? localPart.length <= 2
+        ? localPart[0] + "*"
+        : localPart[0] + "*".repeat(Math.max(1, localPart.length - 2)) + localPart[localPart.length - 1]
+      : emailParam;
+    return `${masked}@${domain || ""}`;
+  });
+  const [otpDigits, setOtpDigits] = useState(() => (otpParam && /^\d{6}$/.test(otpParam) ? otpParam.split("") : ["", "", "", "", "", ""]));
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -43,30 +55,18 @@ const ForgotPasswordPage = () => {
   const { requestPasswordResetOtp, verifyPasswordResetOtp, resetPasswordWithOtp } = useAuthStore();
   const { theme, toggleTheme } = useThemeStore();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
 
-  // Handle 1-click Auto-fill and Copy Code from email links
+  // Handle 1-click clipboard copy from email link
   useEffect(() => {
-    const emailParam = searchParams.get("email");
-    const otpParam = searchParams.get("otp");
-    if (emailParam) {
-      setIdentifier(emailParam);
-      setResolvedEmail(emailParam);
-      const [localPart, domain] = emailParam.split("@");
-      const masked = localPart
-        ? localPart.length <= 2
-          ? localPart[0] + "*"
-          : localPart[0] + "*".repeat(Math.max(1, localPart.length - 2)) + localPart[localPart.length - 1]
-        : emailParam;
-      setMaskedEmail(`${masked}@${domain || ""}`);
-    }
-    if (otpParam && /^\d{6}$/.test(otpParam)) {
-      setOtpDigits(otpParam.split(""));
-      setStep(2);
+    const otp = searchParams.get("otp");
+    if (otp && /^\d{6}$/.test(otp)) {
       try {
-        navigator.clipboard?.writeText(otpParam);
-        setCopiedToast("Code copied to clipboard & auto-filled!");
-        setTimeout(() => setCopiedToast(""), 4000);
+        navigator.clipboard?.writeText(otp);
+        queueMicrotask(() => {
+          setCopiedToast("Code copied to clipboard & auto-filled!");
+        });
+        const timer = setTimeout(() => setCopiedToast(""), 4000);
+        return () => clearTimeout(timer);
       } catch {}
     }
   }, [searchParams]);
@@ -236,7 +236,7 @@ const ForgotPasswordPage = () => {
   return (
     <div className="flex h-[100dvh] w-full bg-[rgb(var(--bg-app-rgb))] overflow-hidden select-none font-sans relative">
       {/* ── Top Header Navigation Bar ── */}
-      <div className="absolute top-4 left-4 right-4 sm:top-5 sm:left-6 sm:right-6 flex items-center justify-between z-50 pointer-events-none">
+      <div className="absolute top-[max(1rem,env(safe-area-inset-top))] left-4 right-4 sm:top-[max(1.25rem,env(safe-area-inset-top))] sm:left-6 sm:right-6 flex items-center justify-between z-50 pointer-events-none">
         <div className="pointer-events-auto">
           <Link
             to="/login"
@@ -332,7 +332,7 @@ const ForgotPasswordPage = () => {
 
       {/* ── Right Panel: Recovery Steps Form ── */}
       <div className="w-full lg:w-[45%] h-full flex flex-col z-20 glass-surface shadow-[-20px_0_40px_rgba(0,0,0,0.05)] border-l border-[var(--glass-border)] bg-[rgb(var(--bg-app-rgb))]">
-        <div className="flex-1 overflow-y-auto flex flex-col justify-center px-5 sm:px-10 md:px-14 lg:px-20 py-16 sm:py-12">
+        <div className="flex-1 overflow-y-auto flex flex-col justify-center px-5 sm:px-10 md:px-14 lg:px-20 pt-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] pb-[max(4rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:py-12">
           <div className="w-full max-w-[420px] mx-auto animate-slide-up">
             
             {/* Mobile Header with Logo */}
@@ -498,7 +498,7 @@ const ForgotPasswordPage = () => {
                         ref={(el) => (otpInputRefs.current[idx] = el)}
                         type="text"
                         inputMode="numeric"
-                        maxLength={1}
+                        maxLength={6}
                         value={digit}
                         onChange={(e) => handleOtpChange(idx, e.target.value)}
                         onKeyDown={(e) => handleOtpKeyDown(idx, e)}

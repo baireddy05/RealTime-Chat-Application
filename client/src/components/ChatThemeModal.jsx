@@ -22,6 +22,7 @@ import {
   getThemeById,
   resolveThemeStyles,
 } from "../lib/chatThemes";
+import { useBackHandler } from "../lib/backNavigation";
 
 const CURATED_WALLPAPERS = [
   {
@@ -161,25 +162,29 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
   const [urlInput, setUrlInput] = useState("");
   const [activeTab, setActiveTab] = useState("presets"); // 'presets' | 'wallpaper' | 'bubbles'
   const [showMobilePreview, setShowMobilePreview] = useState(true);
+  const [fileError, setFileError] = useState("");
 
   const fileInputRef = useRef(null);
+  useBackHandler(isOpen, onClose, "chat-theme-modal");
 
   useEffect(() => {
     if (isOpen) {
-      const current = chatThemes[chatId] || globalChatTheme || "default";
-      if (typeof current === "string") {
-        setActivePresetId(current);
-        setCustomWallpaper(null);
-        setCustomBubbleColor(null);
-        setWallpaperOpacity(0.35);
-        setHasDoodles(getThemeById(current).hasDoodles);
-      } else if (current && typeof current === "object") {
-        setActivePresetId(current.presetId || "default");
-        setCustomWallpaper(current.customWallpaperUrl || null);
-        setCustomBubbleColor(current.customBubbleColor || null);
-        setWallpaperOpacity(current.wallpaperOpacity ?? 0.35);
-        setHasDoodles(current.hasDoodles ?? true);
-      }
+      queueMicrotask(() => {
+        const current = chatThemes[chatId] || globalChatTheme || "default";
+        if (typeof current === "string") {
+          setActivePresetId(current);
+          setCustomWallpaper(null);
+          setCustomBubbleColor(null);
+          setWallpaperOpacity(0.35);
+          setHasDoodles(getThemeById(current).hasDoodles);
+        } else if (current && typeof current === "object") {
+          setActivePresetId(current.presetId || "default");
+          setCustomWallpaper(current.customWallpaperUrl || null);
+          setCustomBubbleColor(current.customBubbleColor || null);
+          setWallpaperOpacity(current.wallpaperOpacity ?? 0.35);
+          setHasDoodles(current.hasDoodles ?? true);
+        }
+      });
     }
   }, [isOpen, chatId, chatThemes, globalChatTheme]);
 
@@ -207,9 +212,10 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      alert("Please upload an image file (JPG, PNG, WebP).");
+      setFileError("Please upload an image file (JPG, PNG, WebP).");
       return;
     }
+    setFileError("");
     const reader = new FileReader();
     reader.onload = (event) => {
       setCustomWallpaper(event.target.result);
@@ -261,7 +267,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
       <div className="fixed inset-0" onClick={onClose} />
 
       {/* Main Container Card */}
-      <div className="relative w-full max-w-4xl bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl z-10 overflow-hidden flex flex-col md:flex-row max-h-[92vh] animate-scaleIn text-zinc-900 dark:text-white">
+      <div className="relative w-full max-w-4xl bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl z-10 overflow-hidden flex flex-col md:flex-row max-h-[92dvh] animate-scaleIn text-zinc-900 dark:text-white">
         
         {/* LEFT COLUMN: Controls & Presets */}
         <div className="w-full md:w-[54%] flex flex-col border-b md:border-b-0 md:border-r border-black/10 dark:border-white/10 min-h-0 flex-1 md:flex-none md:max-h-full overflow-hidden">
@@ -412,6 +418,9 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                     <Upload size={15} />
                     <span>Select Image from Computer / Phone</span>
                   </button>
+                  {fileError && (
+                    <p className="text-[11px] text-red-500 mt-1.5 font-medium">{fileError}</p>
+                  )}
                 </div>
 
                 {/* Or Paste Direct Image URL */}
@@ -451,7 +460,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                         <div
                           key={item.id}
                           onClick={() => setCustomWallpaper(item.url)}
-                          className={`relative h-18 rounded-2xl overflow-hidden border cursor-pointer group transition-all ${
+                          className={`relative h-[72px] rounded-2xl overflow-hidden border cursor-pointer group transition-all ${
                             isSelected
                               ? "ring-2 ring-zinc-900 dark:ring-white border-transparent scale-95 shadow-md"
                               : "border-black/10 dark:border-white/10 hover:border-black/30 dark:hover:border-white/30 opacity-85 hover:opacity-100"

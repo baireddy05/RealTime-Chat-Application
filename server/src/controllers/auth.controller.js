@@ -204,7 +204,8 @@ export const updateProfile = async (req, res) => {
         return res.status(400).json({ message: "Invalid username" });
       }
       cleanUsername = username.trim();
-      const existingUser = await User.findOne({ username: cleanUsername, _id: { $ne: userId } }).select("_id").lean();
+      const escapedUsername = cleanUsername.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const existingUser = await User.findOne({ username: new RegExp(`^${escapedUsername}$`, "i"), _id: { $ne: userId } }).select("_id").lean();
       if (existingUser) {
         return res.status(400).json({ message: "Username is already taken" });
       }

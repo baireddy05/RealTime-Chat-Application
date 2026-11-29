@@ -9,7 +9,7 @@ export const CodeSnippetBlock = memo(({ code, language }) => {
   const [isWrapped, setIsWrapped] = useState(false);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(code);
+    navigator.clipboard?.writeText(code)?.catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

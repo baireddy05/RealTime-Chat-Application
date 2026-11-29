@@ -44,8 +44,6 @@ const LinkPreview = ({ url }) => {
   useEffect(() => {
     if (!isVisible) return;
     if (previewCache.has(url)) {
-      setPreview(previewCache.get(url));
-      setLoading(false);
       return;
     }
     let isMounted = true;

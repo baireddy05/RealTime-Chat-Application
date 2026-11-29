@@ -1,7 +1,6 @@
 import { axiosInstance } from "./axios";
-import { Capacitor, registerPlugin } from "@capacitor/core";
-
-const PulseBackground = registerPlugin("PulseBackground");
+import { Capacitor } from "@capacitor/core";
+import { PulseBackground } from "./backgroundSync";
 
 const blobToBase64 = (blob) => {
   return new Promise((resolve, reject) => {
@@ -109,6 +108,14 @@ export const downloadFile = async (url, filename = "document.pdf") => {
 
   // 2. Blob URLs
   if (url.startsWith("blob:")) {
+    if (Capacitor.isNativePlatform()) {
+      const res = await fetch(url);
+      if (res.ok) {
+        const blob = await res.blob();
+        await triggerBlobDownload(blob, cleanFilename);
+        return;
+      }
+    }
     const a = document.createElement("a");
     a.style.display = "none";
     a.href = url;

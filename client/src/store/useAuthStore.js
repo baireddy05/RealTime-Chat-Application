@@ -6,7 +6,7 @@ import { syncNativeBackgroundService, stopNativeBackgroundService } from "../lib
 
 const stripToken = (data) => {
   if (!data || typeof data !== "object") return data;
-  const { token, ...user } = data;
+  const { token: _token, ...user } = data;
   return user;
 };
 

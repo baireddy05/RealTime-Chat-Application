@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { X, Clock, BellRing, Loader } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { isEncryptedMessage } from "../lib/crypto";
 import { imageSnippet } from "../lib/attachments";
+import { useBackHandler } from "../lib/backNavigation";
 
 const PRESETS = [
   {
@@ -36,28 +37,32 @@ const RemindModal = ({ message, onClose }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
 
-  if (!message) return null;
+  useBackHandler(Boolean(message), onClose, "remind-modal");
 
-  const preview =
-    message.decryptedText ||
-    (isEncryptedMessage(message.text) ? "🔒 Encrypted message" : message.text) ||
-    (message.image ? imageSnippet(message) : message.file ? `📎️ ${message.file.name}` : message.audio ? "🎤 Voice note" : "Message");
-
-  const submit = async (date) => {
+  const msgId = message?._id;
+  const submit = useCallback(async (date) => {
     if (!date || date.getTime() <= Date.now()) {
       setError("Pick a time in the future");
       return;
     }
+    if (!msgId) return;
     setIsSaving(true);
     setError("");
-    const res = await createReminder(message._id, date.toISOString());
+    const res = await createReminder(msgId, date.toISOString());
     setIsSaving(false);
     if (res.success) {
       onClose();
     } else {
       setError(res.error || "Could not set reminder");
     }
-  };
+  }, [createReminder, msgId, onClose]);
+
+  if (!message) return null;
+
+  const preview =
+    message.decryptedText ||
+    (isEncryptedMessage(message.text) ? "🔒 Encrypted message" : message.text) ||
+    (message.image ? imageSnippet(message) : message.file ? `📎️ ${message.file.name}` : message.audio ? "🎤 Voice note" : "Message");
 
   return (
     <div

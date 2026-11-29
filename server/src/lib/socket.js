@@ -492,11 +492,11 @@ io.on("connection", (socket) => {
       ).exec();
       const senderId = msg.senderId?.toString();
       if (!senderId) return;
-      io.to(senderId.toString()).emit("messageDelivered", { 
-        messageId, 
+      io.to(senderId.toString()).emit("messageDelivered", {
+        messageId,
         delivererId: userId,
-        chatId: userId,
-        type: "user" 
+        chatId: msg.roomId ? msg.roomId.toString() : userId,
+        type: msg.roomId ? "room" : "user",
       });
     } catch (err) {
       console.error("Error in messageDelivered event:", err);
@@ -516,43 +516,44 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     console.log("A user disconnected:", socket.id);
-    if (userId) {
-      for (const key of lastTypingForwardedAt.keys()) {
-        if (key.startsWith(`${userId}:`)) lastTypingForwardedAt.delete(key);
-      }
-      // Settle any in-flight call the disconnecting user was part of
-      for (const [key, pending] of pendingCalls.entries()) {
-        if (key.split(":").includes(userId)) {
-          if (pending?.timer) clearTimeout(pending.timer);
-          pendingCalls.delete(key);
-          if (pending?.logId) {
-            CallLog.findByIdAndUpdate(pending.logId, {
-              $set: { status: "cancelled", endedAt: new Date() },
-            }).exec().catch(() => {});
-          }
-        }
-      }
-    }
     if (userId && userSocketMap[userId]) {
       userSocketMap[userId].delete(socket.id);
       if (userSocketMap[userId].size === 0) {
         delete userSocketMap[userId];
         hiddenUsers.delete(userId);
-      }
-      const getVisibleUsers = () => Object.keys(userSocketMap).filter(id => !hiddenUsers.has(id));
-      io.emit("getOnlineUsers", getVisibleUsers());
 
-      // Clean up group calls
-      for (const roomId in groupCalls) {
-        if (groupCalls[roomId].has(userId)) {
-          groupCalls[roomId].delete(userId);
-          io.to(`call_${roomId}`).emit("userLeftGroupCall", { userId });
-          if (groupCalls[roomId].size === 0) {
-            delete groupCalls[roomId];
-            io.to(roomId).emit("groupCallEnded", { roomId });
+        for (const key of lastTypingForwardedAt.keys()) {
+          if (key.startsWith(`${userId}:`)) lastTypingForwardedAt.delete(key);
+        }
+        // Settle any in-flight call only once the user's last active socket disconnects
+        for (const [key, pending] of pendingCalls.entries()) {
+          const participants = key.split(":");
+          if (participants.includes(userId)) {
+            if (pending?.timer) clearTimeout(pending.timer);
+            pendingCalls.delete(key);
+            if (pending?.logId) {
+              CallLog.findByIdAndUpdate(pending.logId, {
+                $set: { status: "cancelled", endedAt: new Date() },
+              }).exec().catch(() => {});
+            }
+            const peerId = participants.find((id) => id !== userId);
+            if (peerId) io.to(peerId).emit("callEnded");
+          }
+        }
+        // Clean up group calls only when all tabs/sockets for user are gone
+        for (const roomId in groupCalls) {
+          if (groupCalls[roomId].has(userId)) {
+            groupCalls[roomId].delete(userId);
+            io.to(`call_${roomId}`).emit("userLeftGroupCall", { userId });
+            if (groupCalls[roomId].size === 0) {
+              delete groupCalls[roomId];
+              io.to(roomId).emit("groupCallEnded", { roomId });
+            }
           }
         }
       }
+      const getVisibleUsers = () => Object.keys(userSocketMap).filter(id => !hiddenUsers.has(id));
+      io.emit("getOnlineUsers", getVisibleUsers());
     }
   });
 });

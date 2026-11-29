@@ -5,12 +5,16 @@ import { useFriendStore } from "../store/useFriendStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { isEncryptedMessage } from "../lib/crypto";
 import { imageSnippet } from "../lib/attachments";
+import { useBackHandler } from "../lib/backNavigation";
 
 const ForwardModal = ({ message, messages, onClose }) => {
   const [search, setSearch] = useState("");
   const [selectedTarget, setSelectedTarget] = useState(null);
   const [isSending, setIsSending] = useState(false);
   const [successText, setSuccessText] = useState("");
+  const [forwardError, setForwardError] = useState("");
+
+  useBackHandler(true, onClose, "forward-modal");
 
   const { rooms, forwardMessage, forwardMessages } = useChatStore();
   const { friends } = useFriendStore();
@@ -50,6 +54,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
   const handleForward = async () => {
     if (!selectedTarget || messageList.length === 0) return;
 
+    setForwardError("");
     setIsSending(true);
     const res = isBulk
       ? await forwardMessages({ messages: messageList, targetChat: selectedTarget })
@@ -67,6 +72,8 @@ const ForwardModal = ({ message, messages, onClose }) => {
       setTimeout(() => {
         onClose();
       }, 900);
+    } else {
+      setForwardError(res.error || "Could not forward message(s)");
     }
   };
 
@@ -290,6 +297,11 @@ const ForwardModal = ({ message, messages, onClose }) => {
         </div>
 
         {/* Footer */}
+        {forwardError && (
+          <div className="mx-6 mb-2 px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-400">
+            {forwardError}
+          </div>
+        )}
         <div className="flex items-center justify-between px-6 py-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-hover)]">
           <span className="text-xs text-theme-muted">
             {selectedTarget ? (

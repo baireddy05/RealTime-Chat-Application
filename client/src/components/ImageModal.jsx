@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -21,6 +21,7 @@ import { useChatStore } from "../store/useChatStore";
 import { useFriendStore } from "../store/useFriendStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { downloadFile } from "../lib/download";
+import { useBackHandler } from "../lib/backNavigation";
 
 const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
   const isGallery = images.length > 0;
@@ -28,7 +29,7 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
   const mountedRef = useRef(true);
   // Resync when the parent opens a different image/message with the same mount.
   useEffect(() => {
-    setCurrentIndex(initialIndex);
+    queueMicrotask(() => setCurrentIndex(initialIndex));
   }, [initialIndex, imageUrl]);
   useEffect(() => {
     mountedRef.current = true;
@@ -52,6 +53,12 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
 
   const [scale, setScale] = useState(1);
   const [rotation, setRotation] = useState(0);
+
+  const handleReset = useCallback(() => {
+    setScale(1);
+    setRotation(0);
+  }, []);
+
   const [isForwardOpen, setIsForwardOpen] = useState(false);
   const [forwardSearch, setForwardSearch] = useState("");
   const [selectedTarget, setSelectedTarget] = useState(null);
@@ -59,6 +66,10 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
   const [isForwarding, setIsForwarding] = useState(false);
   const [forwardSuccess, setForwardSuccess] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+
+  // Mobile Back Navigation handlers
+  useBackHandler(isForwardOpen, () => setIsForwardOpen(false), "image-modal-forward");
+  useBackHandler(!isForwardOpen, onClose, "image-modal-main");
 
   const { rooms, forwardMessage } = useChatStore();
   const { friends } = useFriendStore();
@@ -87,12 +98,7 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, isForwardOpen, isGallery, images.length]);
-
-  const handleReset = () => {
-    setScale(1);
-    setRotation(0);
-  };
+  }, [onClose, isForwardOpen, isGallery, images.length, handleReset]);
 
   const handleZoomIn = () => setScale((prev) => Math.min(prev + 0.25, 3));
   const handleZoomOut = () => setScale((prev) => Math.max(prev - 0.25, 0.5));
@@ -155,7 +161,7 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--modal-backdrop)] backdrop-blur-md animate-fadeIn">
       {/* Top Floating Controls */}
-      <div className="absolute top-4 inset-x-3 md:inset-x-8 z-20 pointer-events-none flex flex-col items-center gap-2 md:flex-row md:justify-between">
+      <div className="absolute top-[max(1rem,env(safe-area-inset-top))] inset-x-3 md:inset-x-8 z-20 pointer-events-none flex flex-col items-center gap-2 md:flex-row md:justify-between">
         <div className="bg-[var(--glass-heavy)] backdrop-blur-xl border border-[var(--glass-border)] rounded-full px-4 py-1.5 text-xs text-theme-muted pointer-events-auto flex items-center gap-2 shadow-glass">
           <span className="w-1.5 h-1.5 rounded-full bg-status-online" />
           <span className="font-medium text-theme-main">Photos</span>

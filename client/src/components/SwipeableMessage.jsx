@@ -25,6 +25,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
   const isHorizontalRef = useRef(null);
   const hasVibratedRef = useRef(false);
   const isPointerDownRef = useRef(false);
+  const pointerCleanupRef = useRef(null);
   // True while the active gesture started inside horizontally scrollable
   // content (e.g. a code block). Such gestures belong to that content —
   // the browser scrolls it natively and reply stays out of the way.
@@ -256,12 +257,27 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       window.removeEventListener("pointermove", onWindowPointerMove);
       window.removeEventListener("pointerup", onWindowPointerUp);
       window.removeEventListener("pointercancel", onWindowPointerUp);
+      pointerCleanupRef.current = null;
+    };
+
+    pointerCleanupRef.current?.();
+    pointerCleanupRef.current = () => {
+      window.removeEventListener("pointermove", onWindowPointerMove);
+      window.removeEventListener("pointerup", onWindowPointerUp);
+      window.removeEventListener("pointercancel", onWindowPointerUp);
     };
 
     window.addEventListener("pointermove", onWindowPointerMove);
     window.addEventListener("pointerup", onWindowPointerUp);
     window.addEventListener("pointercancel", onWindowPointerUp);
   };
+
+  useEffect(() => {
+    return () => {
+      pointerCleanupRef.current?.();
+      pointerCleanupRef.current = null;
+    };
+  }, []);
 
   return (
     <div 

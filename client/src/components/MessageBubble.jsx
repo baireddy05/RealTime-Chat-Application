@@ -10,7 +10,8 @@ import MessageTicks from "./MessageTicks";
 import MapTilePreview from "./MapTilePreview";
 import LocationModal from "./LocationModal";
 import { reverseGeocode, formatCoordinatesPair, getGoogleDirectionsUrl } from "../utils/location";
-import { isOnlyEmojis, EmojiSpan } from "../lib/emoji";
+import { isOnlyEmojis } from "../lib/emoji";
+import EmojiSpan from "./EmojiSpan";
 import { isGifUrl, isStickerUrl, imageSnippet } from "../lib/attachments";
 import { useChatStore } from "../store/useChatStore";
 
@@ -89,7 +90,7 @@ const formatDateDivider = (dateStr) => {
 // Live/static shared location card with real map tiles, reverse-geocoded place names,
 // directions button, and interactive in-app modal.
 const LiveLocationCard = memo(({ message, isMine }) => {
-  const [, forceTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const [stopping, setStopping] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [geoData, setGeoData] = useState({
@@ -105,22 +106,14 @@ const LiveLocationCard = memo(({ message, isMine }) => {
     if (!message.liveUntil) return;
     const remaining = new Date(message.liveUntil).getTime() - Date.now();
     if (!isFinite(remaining) || remaining <= 0) {
-      forceTick((x) => x + 1);
       return;
     }
-    const t = setTimeout(() => forceTick((x) => x + 1), Math.min(remaining + 500, 8 * 3600 * 1000));
+    const t = setTimeout(() => setNow(Date.now()), Math.min(remaining + 500, 8 * 3600 * 1000));
     return () => clearTimeout(t);
   }, [message.liveUntil, message._id]);
 
   useEffect(() => {
-    if (!hasValidLoc) return;
-    if (message.location?.name) {
-      setGeoData({
-        name: message.location.name,
-        subtitle: message.location.address || "",
-      });
-      return;
-    }
+    if (!hasValidLoc || message.location?.name) return;
     let active = true;
     reverseGeocode(locLat, locLng).then((res) => {
       if (active) {
@@ -133,9 +126,9 @@ const LiveLocationCard = memo(({ message, isMine }) => {
     return () => {
       active = false;
     };
-  }, [locLat, locLng, hasValidLoc, message.location?.name, message.location?.address]);
+  }, [locLat, locLng, hasValidLoc, message.location?.name]);
 
-  const live = message.liveUntil && !isNaN(new Date(message.liveUntil).getTime()) && new Date(message.liveUntil).getTime() > Date.now();
+  const live = message.liveUntil && !isNaN(new Date(message.liveUntil).getTime()) && new Date(message.liveUntil).getTime() > now;
 
   const handleStop = async (e) => {
     e.stopPropagation();
@@ -147,7 +140,7 @@ const LiveLocationCard = memo(({ message, isMine }) => {
   };
 
   const remainingMinutes = live
-    ? Math.max(1, Math.round((new Date(message.liveUntil).getTime() - Date.now()) / (60 * 1000)))
+    ? Math.max(1, Math.round((new Date(message.liveUntil).getTime() - now) / (60 * 1000)))
     : 0;
 
   return (
@@ -406,6 +399,7 @@ const MessageBubble = memo(({
   const myId = authUser?._id;
   const senderRaw = message.senderId?._id || message.senderId;
   const isMine = myId != null && senderRaw != null && String(senderRaw) === String(myId);
+  const isFreshlySent = Boolean(message.isOptimistic);
   const sender = message.senderId || {};
 
   // @mention highlight names for group chats (render-time only, E2EE-safe)
@@ -493,12 +487,12 @@ const MessageBubble = memo(({
     }
   };
 
-  const openOptionsMenuAtElement = (element) => {
+  const handleOpenOptionsMenu = (element, openTime = 0) => {
     if (message.isDeleted) return;
     const targetEl = element || bubbleRef.current;
     if (!targetEl) return;
     const rect = targetEl.getBoundingClientRect();
-    menuOpenedTimeRef.current = Date.now();
+    menuOpenedTimeRef.current = openTime;
     isLongPressTriggeredRef.current = true;
     setOpenMenuMessageId(message._id);
     setMenuAnchor({
@@ -562,7 +556,7 @@ const MessageBubble = memo(({
         }
       } catch {}
 
-      openOptionsMenuAtElement(bubbleRef.current || e.currentTarget);
+      handleOpenOptionsMenu(bubbleRef.current || e.currentTarget, e.timeStamp || 0);
     }, 400);
   };
 
@@ -603,7 +597,7 @@ const MessageBubble = memo(({
       longPressTimerRef.current = null;
     }
     isLongPressTriggeredRef.current = true;
-    openOptionsMenuAtElement(bubbleRef.current || e.currentTarget);
+    handleOpenOptionsMenu(bubbleRef.current || e.currentTarget, e.timeStamp || 0);
     if (wasInputFocusedRef.current && activeInputRef.current) {
       try {
         activeInputRef.current.focus({ preventScroll: true });
@@ -749,7 +743,7 @@ const MessageBubble = memo(({
                 onDoubleClick={handleDoubleClick}
                 title="Double-click to reply"
                 onClickCapture={(e) => {
-                  if (isLongPressTriggeredRef.current || Date.now() - menuOpenedTimeRef.current < 500) {
+                  if (isLongPressTriggeredRef.current || (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 500)) {
                     e.preventDefault();
                     e.stopPropagation();
                     return;
@@ -787,7 +781,7 @@ const MessageBubble = memo(({
                     ? "border border-black/10 dark:border-white/40 shadow-sm"
                     : ""
                 } ${
-                  message.isOptimistic || (isMine && index === currentList.length - 1 && (Date.now() - new Date(message.createdAt).getTime() < 3500))
+                  isFreshlySent
                     ? "animate-outgoing-glide"
                     : ""
                 }`}
@@ -1273,7 +1267,7 @@ const MessageBubble = memo(({
                         <div
                           className="fixed inset-0 z-[9998] bg-black/20 dark:bg-black/40 backdrop-blur-[0.5px] transition-opacity"
                           onTouchStart={(e) => {
-                            if (Date.now() - menuOpenedTimeRef.current < 200) {
+                            if (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 200) {
                               if (e.cancelable) e.preventDefault();
                               return;
                             }
@@ -1282,7 +1276,7 @@ const MessageBubble = memo(({
                             closeMenu();
                           }}
                           onTouchEnd={(e) => {
-                            if (Date.now() - menuOpenedTimeRef.current < 200) {
+                            if (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 200) {
                               return;
                             }
                             e.preventDefault();
@@ -1290,7 +1284,7 @@ const MessageBubble = memo(({
                             closeMenu();
                           }}
                           onPointerDown={(e) => {
-                            if (Date.now() - menuOpenedTimeRef.current < 200) {
+                            if (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 200) {
                               if (e.cancelable) e.preventDefault();
                               return;
                             }
@@ -1301,7 +1295,7 @@ const MessageBubble = memo(({
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            if (Date.now() - menuOpenedTimeRef.current < 200) {
+                            if (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 200) {
                               return;
                             }
                             closeMenu();
@@ -1460,7 +1454,7 @@ const MessageBubble = memo(({
                               </button>
                             )}
 
-                            {isMine && !message.image && !message.audio && !message.file && !message.contact && (
+                            {isMine && !message.image && !message.audio && !message.file && !message.contact && !message.videoNote && !message.poll && !message.location && (
                               <button
                                 type="button"
                                 onClick={() => {

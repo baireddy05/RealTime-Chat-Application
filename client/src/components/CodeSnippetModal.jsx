@@ -2,6 +2,7 @@ import { useState, useRef, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X, Code2, Send, Terminal, FileCode } from "lucide-react";
 import { soundManager } from "../lib/sound";
+import { useBackHandler } from "../lib/backNavigation";
 
 const LANGUAGES = [
   { id: "javascript", label: "JavaScript (.js)" },
@@ -30,7 +31,7 @@ const detectLanguage = (src) => {
   if (/<\s*!doctype|<\s*html[\s>]|<\s*div[\s>]/i.test(t)) return "html";
   if (/\bSELECT\b[\s\S]*\bFROM\b|\bCREATE\s+TABLE\b/i.test(t)) return "sql";
   try {
-    if (/^[\[{]/.test(t)) {
+    if (/^[{[]/.test(t)) {
       JSON.parse(t);
       return "json";
     }
@@ -67,8 +68,12 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
   useEffect(() => {
     if (!isOpen || languageTouched) return;
     const guessed = detectLanguage(code);
-    if (guessed && guessed !== language) setLanguage(guessed);
+    if (guessed && guessed !== language) {
+      queueMicrotask(() => setLanguage(guessed));
+    }
   }, [isOpen, code, languageTouched, language]);
+
+  useBackHandler(isOpen, onClose, "code-snippet-modal");
 
   if (!isOpen) return null;
 
