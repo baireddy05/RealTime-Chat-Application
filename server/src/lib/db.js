@@ -1,8 +1,23 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
-import User from "../models/User.model.js";
+import User, { DEFAULT_USER_BIO, LEGACY_DEFAULT_BIOS } from "../models/User.model.js";
 import Room from "../models/Room.model.js";
 import Message from "../models/Message.model.js";
+
+/**
+ * Updates stored user accounts that still carry older brand default bios so
+ * existing profiles match the current PulseChat branding.
+ */
+const migrateLegacyDefaultBios = async () => {
+  try {
+    await User.updateMany(
+      { bio: { $in: LEGACY_DEFAULT_BIOS } },
+      { $set: { bio: DEFAULT_USER_BIO } }
+    );
+  } catch (err) {
+    console.warn("[Database] Bio migration warning:", err.message);
+  }
+};
 
 const seedInitialData = async () => {
   try {
@@ -19,7 +34,7 @@ const seedInitialData = async () => {
           email: `user${i}@example.com`,
           password: hashedPassword,
           profilePic: `https://api.dicebear.com/7.x/avataaars/svg?seed=User${i}`,
-          bio: "Hey there! I am using Pulse.",
+          bio: DEFAULT_USER_BIO,
           status: "Available",
         });
       }
@@ -60,6 +75,7 @@ export const connectDB = async () => {
       socketTimeoutMS: 30000,
     });
     console.log(`MongoDB Connected: ${conn.connection.host}`);
+    await migrateLegacyDefaultBios();
     await seedInitialData();
   } catch (error) {
     // Never fall back to an ephemeral in-memory DB in production — that would
@@ -76,6 +92,7 @@ export const connectDB = async () => {
       const uri = mongod.getUri();
       await mongoose.connect(uri);
       console.log(`[Database] Embedded resilient database active on ${uri}`);
+      await migrateLegacyDefaultBios();
       await seedInitialData();
     } catch (fallbackError) {
       console.error("[Database] Fallback database failed:", fallbackError.message);

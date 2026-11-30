@@ -163,6 +163,8 @@ export const getUsersForSidebar = async (req, res) => {
           senderId: { $first: "$senderId" },
           isDeleted: { $first: "$isDeleted" },
           isEncrypted: { $first: "$isEncrypted" },
+          viewOnce: { $first: "$viewOnce" },
+          viewedOnceBy: { $first: "$viewedOnceBy" },
         },
       },
       {
@@ -181,6 +183,8 @@ export const getUsersForSidebar = async (req, res) => {
           senderId: 1,
           isDeleted: 1,
           isEncrypted: 1,
+          viewOnce: 1,
+          viewedOnceBy: 1,
         },
       },
     ]);
@@ -202,7 +206,8 @@ export const getUsersForSidebar = async (req, res) => {
       { $group: { _id: "$senderId", count: { $sum: 1 } } },
     ]);
 
-    const lastByUser = new Map(lastMsgs.map((m) => [m.otherId.toString(), m]));
+    const scrubbedLast = scrubViewOnce(lastMsgs, loggedInUserId);
+    const lastByUser = new Map(scrubbedLast.map((m) => [m.otherId.toString(), m]));
     const unreadByUser = new Map(unreadAgg.map((u) => [u._id.toString(), u.count]));
 
     const usersWithMeta = filteredUsers.map((u) => ({
@@ -258,6 +263,8 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           senderId: { $first: "$senderId" },
           isDeleted: { $first: "$isDeleted" },
           isEncrypted: { $first: "$isEncrypted" },
+          viewOnce: { $first: "$viewOnce" },
+          viewedOnceBy: { $first: "$viewedOnceBy" },
         },
       },
       {
@@ -284,6 +291,8 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           createdAt: 1,
           isDeleted: 1,
           isEncrypted: 1,
+          viewOnce: 1,
+          viewedOnceBy: 1,
           senderId: {
             _id: "$sender._id",
             username: "$sender.username",
@@ -309,7 +318,8 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
       { $group: { _id: "$roomId", count: { $sum: 1 } } },
     ]);
 
-    const lastByRoom = new Map(lastMsgs.map((m) => [m.roomId.toString(), m]));
+    const scrubbedLast = scrubViewOnce(lastMsgs, loggedInUserId);
+    const lastByRoom = new Map(scrubbedLast.map((m) => [m.roomId.toString(), m]));
     const unreadByRoom = new Map(unreadAgg.map((u) => [u._id.toString(), u.count]));
 
     const uid = loggedInUserId.toString();
@@ -1444,6 +1454,9 @@ export const getStarredMessages = async (req, res) => {
     };
 
     if (id && id !== "all" && id !== "undefined") {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ error: "Invalid chat id" });
+      }
       if (type === "room") {
         filter.roomId = id;
       } else {
@@ -1458,7 +1471,7 @@ export const getStarredMessages = async (req, res) => {
       .populate("senderId", "username profilePic")
       .sort({ createdAt: -1 })
       .lean();
-    res.status(200).json(starredMessages);
+    res.status(200).json(scrubViewOnce(starredMessages, myId));
   } catch (error) {
     console.error("Error in getStarredMessages controller:", error.message);
     res.status(500).json({ error: "Internal server error" });
@@ -2361,9 +2374,10 @@ export const getThreadReplies = async (req, res) => {
       hiddenFor: { $ne: req.user._id },
     })
       .sort({ createdAt: 1 })
-      .populate("senderId", "username profilePic");
+      .populate("senderId", "username profilePic")
+      .lean();
 
-    res.status(200).json(replies);
+    res.status(200).json(scrubViewOnce(replies, req.user._id));
   } catch (error) {
     console.error("Error in getThreadReplies:", error.message);
     res.status(500).json({ error: "Internal server error" });

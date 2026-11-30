@@ -16,6 +16,7 @@ import {
 import { useAuthStore } from "../store/useAuthStore";
 import { useFriendStore } from "../store/useFriendStore";
 import { useBackHandler } from "../lib/backNavigation";
+import { normalizeLegacyBio } from "../lib/bio";
 
 const ContactModal = ({ isOpen, onClose, onSendContact }) => {
   const { authUser, onlineUsers } = useAuthStore();
@@ -89,7 +90,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
       username: user.username,
       fullName: user.fullName || user.username,
       profilePic: user.profilePic || "",
-      about: user.bio || user.status || "Pulse Messenger Contact",
+      about: normalizeLegacyBio(user.bio) || user.status || "Pulse Messenger Contact",
       email: user.email || "",
       phone: user.phone || "",
     });
@@ -101,7 +102,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
       username: authUser?.username,
       fullName: authUser?.username,
       profilePic: authUser?.profilePic || "",
-      about: authUser?.bio || "Pulse User",
+      about: normalizeLegacyBio(authUser?.bio) || "Pulse User",
       email: authUser?.email || "",
       phone: authUser?.phone || "",
     });
@@ -277,7 +278,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
 
                           <div className="min-w-0 flex flex-col">
                             <span className="text-xs font-semibold text-theme-main truncate">{friend.username}</span>
-                            <span className="text-[11px] text-theme-muted truncate">{friend.bio || "Available"}</span>
+                            <span className="text-[11px] text-theme-muted truncate">{normalizeLegacyBio(friend.bio) || "Available"}</span>
                           </div>
                         </div>
 
@@ -333,7 +334,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                           />
                           <div className="min-w-0 flex flex-col">
                             <span className="text-xs font-semibold text-theme-main truncate">{user.username}</span>
-                            <span className="text-[11px] text-theme-muted truncate">{user.bio || user.email || "Pulse User"}</span>
+                            <span className="text-[11px] text-theme-muted truncate">{normalizeLegacyBio(user.bio) || user.email || "Pulse User"}</span>
                           </div>
                         </div>
 
@@ -377,7 +378,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                 </div>
 
                 <h3 className="text-base font-bold text-theme-main">{authUser?.username}</h3>
-                <p className="text-xs text-theme-muted mt-0.5 max-w-xs">{authUser?.bio || "Available on Pulse"}</p>
+                <p className="text-xs text-theme-muted mt-0.5 max-w-xs">{normalizeLegacyBio(authUser?.bio) || "Available on PulseChat"}</p>
 
                 <div className="flex flex-wrap items-center justify-center gap-2 mt-3 pt-3 border-t border-[var(--glass-border)] w-full text-xs text-theme-muted">
                   {authUser?.email && (

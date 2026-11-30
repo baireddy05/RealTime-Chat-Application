@@ -13,6 +13,7 @@ import { downloadVCard } from "../lib/vcard";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useFriendStore } from "../store/useFriendStore";
+import { normalizeLegacyBio } from "../lib/bio";
 
 const ContactCard = ({ contact, isMine = false }) => {
   const { setSelectedChat } = useChatStore();
@@ -29,7 +30,7 @@ const ContactCard = ({ contact, isMine = false }) => {
   const username = contact.username || "";
   const phone = contact.phone || "";
   const email = contact.email || "";
-  const about = contact.about || contact.bio || "Pulse Contact";
+  const about = normalizeLegacyBio(contact.about || contact.bio) || "PulseChat Contact";
   const profilePic = contact.profilePic || "";
   const contactUserId = contact.userId || contact._id;
 

@@ -3,6 +3,7 @@ import { X, Camera, Mail, Loader2, Check, User, Info, Sparkles } from "lucide-re
 import { useAuthStore } from "../store/useAuthStore";
 import { axiosInstance } from "../lib/axios";
 import { useBackHandler } from "../lib/backNavigation";
+import { DEFAULT_BIO, getBioOrDefault } from "../lib/bio";
 
 // Clean, sleek monochromatic avatar presets
 const AVATAR_PRESETS = [
@@ -57,7 +58,7 @@ const ProfileModal = ({ onClose }) => {
   useBackHandler(true, onClose, "profile-modal");
   const { authUser, updateProfile } = useAuthStore();
   const [username, setUsername] = useState(authUser?.username || "");
-  const [bio, setBio] = useState(authUser?.bio || "Hey there! I am using Pulse.");
+  const [bio, setBio] = useState(getBioOrDefault(authUser?.bio));
   
   const initialStatus = parseStatus(authUser?.status);
   const [statusEmoji, setStatusEmoji] = useState(initialStatus.emoji);
@@ -308,7 +309,7 @@ const ProfileModal = ({ onClose }) => {
                 onChange={(e) => setBio(e.target.value)}
                 maxLength={300}
                 className="w-full bg-transparent px-3 py-2.5 text-xs text-theme-main placeholder:text-theme-muted focus:outline-none"
-                placeholder="Hey there! I am using Pulse."
+                placeholder={DEFAULT_BIO}
               />
             </div>
           </div>

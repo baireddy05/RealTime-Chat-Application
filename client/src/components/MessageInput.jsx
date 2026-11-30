@@ -348,6 +348,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
       }
+      if (speechRecognitionRef.current) {
+        try { speechRecognitionRef.current.stop(); } catch {}
+      }
     };
   }, []);
 
@@ -877,11 +880,16 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
   };
 
   const stopAndSendRecording = () => {
-    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
 
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.onstop = async () => {
-        const mimeType = mediaRecorderRef.current?.mimeType || (isRecordingVideo ? "video/webm" : "audio/webm");
+    const recorder = mediaRecorderRef.current;
+    const isVideo = isRecordingVideo;
+    if (recorder && isRecording) {
+      recorder.onstop = async () => {
+        const mimeType = recorder.mimeType || (isVideo ? "video/webm" : "audio/webm");
         const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
         if (audioBlob.size > 0) {
           setIsUploading(true);
@@ -891,7 +899,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
           if (mediaUrl) {
             window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
             const payload = { text: "" };
-            if (isRecordingVideo) {
+            if (isVideo) {
               payload.videoNote = mediaUrl;
             } else {
               payload.audio = mediaUrl;
@@ -900,6 +908,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
             window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
           }
         }
+        try {
+          recorder.stream?.getTracks()?.forEach((track) => track.stop());
+        } catch {}
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((track) => track.stop());
         }
@@ -909,7 +920,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
         setRecordingSeconds(0);
       };
 
-      mediaRecorderRef.current.stop();
+      recorder.stop();
     }
   };
 
@@ -946,13 +957,28 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
     let imageUrl = null;
     let filePayload = null;
     
-    // Save current values and clear UI synchronously to prevent race conditions during rapid typing
+    // Save current values and validate schedule before clearing UI
     // A presetText (smart quick reply) always wins over attachments/drafts.
     const currentText = (presetText || text).trim();
     const currentImage = presetText ? null : imagePreview;
     const currentDoc = presetText ? null : documentFile;
     const currentSchedule = scheduledFor;
     const currentReply = replyingTo;
+    const currentViewOnce = !!currentImage && isViewOnce;
+
+    let scheduledDateIso = null;
+    if (currentSchedule) {
+      const d = new Date(currentSchedule);
+      if (isNaN(d.getTime())) {
+        alert("Invalid scheduled time.");
+        return;
+      }
+      if (d.getTime() <= Date.now()) {
+        alert("Scheduled time must be in the future.");
+        return;
+      }
+      scheduledDateIso = d.toISOString();
+    }
 
     if (sendBtnRef.current) {
       emitPulseShockwave(sendBtnRef.current);
@@ -985,6 +1011,13 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
       const finalFile = await compressImage(currentImage.file, isHD);
       imageUrl = await uploadToCloudinary(finalFile);
       setIsUploading(false);
+      if (!imageUrl) {
+        if (currentText) setText(currentText);
+        setImagePreview(currentImage);
+        if (currentReply) setReplyingTo(currentReply);
+        alert("Couldn't upload the photo. Please check your connection and retry.");
+        return;
+      }
     }
 
     if (currentDoc) {
@@ -1003,6 +1036,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
         };
       } catch (err) {
         setIsUploading(false);
+        if (currentText) setText(currentText);
+        setDocumentFile(currentDoc);
+        if (currentReply) setReplyingTo(currentReply);
         alert(`Couldn't send "${currentDoc.name || "document"}": ${err?.message || "upload failed"}`);
         return;
       }
@@ -1010,23 +1046,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
     }
 
     window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
-    let scheduledDateIso = null;
-    if (currentSchedule) {
-      const d = new Date(currentSchedule);
-      if (isNaN(d.getTime())) {
-        alert("Invalid scheduled time.");
-        return;
-      }
-      if (d.getTime() <= Date.now()) {
-        alert("Scheduled time must be in the future.");
-        return;
-      }
-      scheduledDateIso = d.toISOString();
-    }
     await sendMessage({
       text: currentText,
       image: imageUrl,
-      viewOnce: !!currentImage && isViewOnce,
+      viewOnce: currentViewOnce,
       file: filePayload,
       scheduledFor: scheduledDateIso,
       replyTo: currentReply ? {

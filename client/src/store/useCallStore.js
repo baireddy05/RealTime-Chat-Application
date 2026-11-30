@@ -504,8 +504,9 @@ export const useCallStore = create((set, get) => ({
 
     // Handle ICE candidates
     pc.onicecandidate = (event) => {
-      if (event.candidate && socket) {
-        socket.emit("iceCandidate", {
+      const activeSock = get().activeSocket || socket;
+      if (event.candidate && activeSock) {
+        activeSock.emit("iceCandidate", {
           to: targetUser._id || targetUser.id,
           candidate: event.candidate,
         });
@@ -655,8 +656,9 @@ export const useCallStore = create((set, get) => ({
     };
 
     pc.onicecandidate = (event) => {
-      if (event.candidate && activeSocket) {
-        activeSocket.emit("iceCandidate", {
+      const activeSock = get().activeSocket || activeSocket;
+      if (event.candidate && activeSock) {
+        activeSock.emit("iceCandidate", {
           to: peerUser._id,
           candidate: event.candidate,
         });
@@ -794,6 +796,10 @@ export const useCallStore = create((set, get) => ({
           video: true,
           audio: true,
         });
+        if (get().callState === "idle" || !get().peerConnection) {
+          displayStream.getTracks().forEach((t) => t.stop());
+          return;
+        }
         const screenTrack = displayStream.getVideoTracks()[0];
 
         if (peerConnection) {

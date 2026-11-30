@@ -1505,6 +1505,7 @@ export const useChatStore = create((set, get) => ({
           const dec = await decryptMessage(processedReply.text, key);
           processedReply = { ...processedReply, decryptedText: dec };
         }
+        if (get().activeThreadMessage?._id !== parentMessageId) return;
 
         set((state) => {
           const exists = processedReply && state.threadReplies.some((r) => r._id === processedReply._id);
@@ -2562,9 +2563,10 @@ export const useChatStore = create((set, get) => ({
     try {
       const res = await axiosInstance.put(`/chat/rooms/${roomId}`, data);
       const updatedRoom = res.data;
-      const { rooms, selectedChat } = get();
+      const { rooms, channels, selectedChat } = get();
       set({
-        rooms: rooms.map((r) => (r._id === roomId ? updatedRoom : r)),
+        rooms: (rooms || []).map((r) => (r._id === roomId ? updatedRoom : r)),
+        channels: (channels || []).map((c) => (c._id === roomId ? updatedRoom : c)),
         selectedChat: selectedChat?.id === roomId ? { ...selectedChat, ...updatedRoom } : selectedChat,
       });
       return { success: true, room: updatedRoom };
@@ -2578,9 +2580,10 @@ export const useChatStore = create((set, get) => ({
     try {
       const res = await axiosInstance.delete(`/chat/rooms/${roomId}/members/${userId}`);
       const updatedRoom = res.data.room;
-      const { rooms, selectedChat } = get();
+      const { rooms, channels, selectedChat } = get();
       set({
-        rooms: rooms.map((r) => (r._id === roomId ? updatedRoom : r)),
+        rooms: (rooms || []).map((r) => (r._id === roomId ? updatedRoom : r)),
+        channels: (channels || []).map((c) => (c._id === roomId ? updatedRoom : c)),
         selectedChat: selectedChat?.id === roomId ? { ...selectedChat, ...updatedRoom } : selectedChat,
       });
       return { success: true };
@@ -2594,9 +2597,10 @@ export const useChatStore = create((set, get) => ({
     try {
       const res = await axiosInstance.post(`/chat/rooms/${roomId}/members`, { memberIds });
       const updatedRoom = res.data.room;
-      const { rooms, selectedChat } = get();
+      const { rooms, channels, selectedChat } = get();
       set({
-        rooms: rooms.map((r) => (r._id === roomId ? updatedRoom : r)),
+        rooms: (rooms || []).map((r) => (r._id === roomId ? updatedRoom : r)),
+        channels: (channels || []).map((c) => (c._id === roomId ? updatedRoom : c)),
         selectedChat: selectedChat?.id === roomId ? { ...selectedChat, ...updatedRoom } : selectedChat,
       });
       return { success: true, room: updatedRoom };
@@ -2610,9 +2614,10 @@ export const useChatStore = create((set, get) => ({
     try {
       const res = await axiosInstance.post(`/chat/rooms/${roomId}/admins`, { userId });
       const updatedRoom = res.data.room;
-      const { rooms, selectedChat } = get();
+      const { rooms, channels, selectedChat } = get();
       set({
-        rooms: rooms.map((r) => (r._id === roomId ? updatedRoom : r)),
+        rooms: (rooms || []).map((r) => (r._id === roomId ? updatedRoom : r)),
+        channels: (channels || []).map((c) => (c._id === roomId ? updatedRoom : c)),
         selectedChat: selectedChat?.id === roomId ? { ...selectedChat, ...updatedRoom } : selectedChat,
       });
       return { success: true, room: updatedRoom };
@@ -2663,17 +2668,19 @@ export const useChatStore = create((set, get) => ({
   leaveGroup: async (roomId) => {
     try {
       const res = await axiosInstance.post(`/chat/rooms/${roomId}/leave`);
-      const { rooms, selectedChat } = get();
+      const { rooms, channels, selectedChat } = get();
       const idStr = roomId?.toString();
       if (res.data?.deleted || !res.data?.room) {
         set({
           rooms: (rooms || []).filter((r) => (r._id || r.id)?.toString() !== idStr),
+          channels: (channels || []).filter((c) => (c._id || c.id)?.toString() !== idStr),
           selectedChat: selectedChat?.id?.toString() === idStr ? null : selectedChat,
         });
       } else {
         const updatedRoom = res.data.room;
         set({
-          rooms: rooms.map((r) => ((r._id || r.id)?.toString() === idStr ? updatedRoom : r)),
+          rooms: (rooms || []).map((r) => ((r._id || r.id)?.toString() === idStr ? updatedRoom : r)),
+          channels: (channels || []).map((c) => ((c._id || c.id)?.toString() === idStr ? updatedRoom : c)),
           selectedChat: selectedChat?.id?.toString() === idStr ? null : selectedChat,
         });
       }
@@ -2687,10 +2694,11 @@ export const useChatStore = create((set, get) => ({
   deleteGroup: async (roomId) => {
     try {
       await axiosInstance.delete(`/chat/rooms/${roomId}`);
-      const { rooms, selectedChat } = get();
+      const { rooms, channels, selectedChat } = get();
       const idStr = roomId?.toString();
       set({
         rooms: (rooms || []).filter((r) => (r._id || r.id)?.toString() !== idStr),
+        channels: (channels || []).filter((c) => (c._id || c.id)?.toString() !== idStr),
         selectedChat: selectedChat?.id?.toString() === idStr ? null : selectedChat,
       });
       return { success: true };

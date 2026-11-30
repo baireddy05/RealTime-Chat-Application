@@ -713,7 +713,7 @@ const HomePage = () => {
       {/* 3. Zone 3: Master Active Chat Workstation or Command Center */}
       <main
         className={`flex-1 min-w-0 h-full z-20 overflow-hidden flex flex-col glass-panel sm:rounded-2xl md:rounded-3xl border-x-0 sm:border-x border-y-0 sm:border-y border-[var(--glass-border)] sm:border-t-[var(--glass-border-top)] shadow-none sm:shadow-glass transition-colors duration-200 ${
-          !selectedChat ? "hidden md:flex" : "flex"
+          !selectedChat ? "hidden md:flex" : "flex animate-chat-enter md:animate-none"
         }`}
       >
         {selectedChat ? (

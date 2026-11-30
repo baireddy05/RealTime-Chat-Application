@@ -3,6 +3,7 @@ import { axiosInstance } from "../lib/axios";
 import { useAuthStore } from "./useAuthStore";
 import { useChatStore } from "./useChatStore";
 import { getConversationKey, decryptMessage, isEncryptedMessage } from "../lib/crypto";
+import { normalizeLegacyBio } from "../lib/bio";
 
 export const useFriendStore = create((set, get) => ({
   friends: [],
@@ -315,13 +316,17 @@ export const useFriendStore = create((set, get) => ({
 
     socket.on("userUpdated", (updatedUser) => {
       if (!updatedUser?._id) return;
+      const normalizedUpdate =
+        typeof updatedUser.bio === "string"
+          ? { ...updatedUser, bio: normalizeLegacyBio(updatedUser.bio) }
+          : updatedUser;
       const { friends } = get();
       set({
-        friends: friends.map((f) => (f._id?.toString() === updatedUser._id?.toString() ? { ...f, ...updatedUser } : f)),
+        friends: friends.map((f) => (f._id?.toString() === normalizedUpdate._id?.toString() ? { ...f, ...normalizedUpdate } : f)),
       });
       const authUser = useAuthStore.getState().authUser;
-      if (authUser && authUser._id?.toString() === updatedUser._id?.toString()) {
-        useAuthStore.setState({ authUser: { ...authUser, ...updatedUser } });
+      if (authUser && authUser._id?.toString() === normalizedUpdate._id?.toString()) {
+        useAuthStore.setState({ authUser: { ...authUser, ...normalizedUpdate } });
       }
     });
   },

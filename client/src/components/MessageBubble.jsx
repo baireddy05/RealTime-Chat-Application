@@ -610,11 +610,13 @@ const MessageBubble = memo(({
   const prevMessage = index > 0 ? currentList[index - 1] : null;
   const prevSenderId = prevMessage ? (prevMessage.senderId?._id || prevMessage.senderId) : null;
   const currentSenderId = message.senderId?._id || message.senderId;
-  const isSameSenderAsPrev = prevSenderId === currentSenderId;
+  const isSameSenderAsPrev =
+    prevSenderId != null && currentSenderId != null && String(prevSenderId) === String(currentSenderId);
 
   const nextMessage = index < currentList.length - 1 ? currentList[index + 1] : null;
   const nextSenderId = nextMessage ? (nextMessage.senderId?._id || nextMessage.senderId) : null;
-  const isSameSenderAsNext = nextSenderId === currentSenderId;
+  const isSameSenderAsNext =
+    nextSenderId != null && currentSenderId != null && String(nextSenderId) === String(currentSenderId);
 
   const showDateDivider = !prevMessage || isDifferentDay(prevMessage.createdAt, message.createdAt);
 
@@ -635,9 +637,13 @@ const MessageBubble = memo(({
     return acc;
   }, {});
 
-  const readObj = (message.reads || []).find(r => r.userId === selectedChat?.id);
-  const isReadByRecipient = selectedChat?.type === "user" && authUser?.readReceipts !== false && (readObj || (message.readBy || []).includes(selectedChat?.id));
-  const deliveryObj = (message.deliveries || []).find(d => d.userId === selectedChat?.id);
+  const chatTargetIdStr = selectedChat?.id != null ? String(selectedChat.id) : null;
+  const readObj = (message.reads || []).find((r) => chatTargetIdStr && String(r?.userId?._id || r?.userId) === chatTargetIdStr);
+  const isReadByRecipient =
+    selectedChat?.type === "user" &&
+    authUser?.readReceipts !== false &&
+    Boolean(readObj || (chatTargetIdStr && (message.readBy || []).some((id) => String(id?._id || id) === chatTargetIdStr)));
+  const deliveryObj = (message.deliveries || []).find((d) => chatTargetIdStr && String(d?.userId?._id || d?.userId) === chatTargetIdStr);
   const isDeliveredToRecipient = selectedChat?.type === "user" && !!deliveryObj;
   
   let statusTitle = `Sent: ${new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
@@ -768,13 +774,12 @@ const MessageBubble = memo(({
                         : {
                             background: 'var(--bubble-incoming-surface)',
                             color: 'var(--bubble-incoming-text)',
-                            backdropFilter: 'blur(24px)',
                             border: '1px solid var(--bubble-incoming-border)',
                             boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.12)',
                           }
                     : {}
                 }
-                className={`message-bubble-touch ${isTransparentBubble ? "py-0 px-0" : "py-2 px-3.5"} ${bubbleRadius} relative group/bubble transition-all w-fit max-w-full min-w-0 ${
+                className={`message-bubble-touch ${isTransparentBubble ? "py-0 px-0" : "py-2 px-3.5"} ${bubbleRadius} relative group/bubble transition-[box-shadow,border-color,opacity] duration-150 w-fit max-w-full min-w-0 ${
                   message.isDeleted
                     ? "bg-surface-container/40 text-outline italic"
                     : isMine && !isTransparentBubble
@@ -857,6 +862,11 @@ const MessageBubble = memo(({
                         useChatStore.getState().viewWhisper(msgProp._id);
                       }}
                       onPointerUp={(e) => {
+                        e.stopPropagation();
+                        setIsViewingWhisper(false);
+                        setWhisperContent(null);
+                      }}
+                      onPointerLeave={(e) => {
                         e.stopPropagation();
                         setIsViewingWhisper(false);
                         setWhisperContent(null);
@@ -1216,9 +1226,6 @@ const MessageBubble = memo(({
                                 size={14}
                               />
                             )
-                          )}
-                          {message.isEdited && (
-                            <span className="text-[10px] italic opacity-60 ml-1 select-none">(edited)</span>
                           )}
                         </div>
                       )}

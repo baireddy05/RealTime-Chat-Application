@@ -631,46 +631,41 @@ img.emoji {
   @keyframes outgoingBubbleGlide {
     0% {
       opacity: 0;
-      transform: translateY(28px) scale(0.92);
-      filter: blur(2px);
+      transform: translate3d(0, 22px, 0) scale(0.94);
     }
-    60% {
-      opacity: 0.95;
-      transform: translateY(-2px) scale(1.01);
-      filter: blur(0px);
+    65% {
+      opacity: 1;
+      transform: translate3d(0, -1px, 0) scale(1.008);
     }
     100% {
       opacity: 1;
-      transform: translateY(0) scale(1);
-      filter: blur(0px);
+      transform: none;
     }
   }
 
   @keyframes incomingBubbleGlide {
     0% {
       opacity: 0;
-      transform: translateY(14px) scale(0.96);
+      transform: translate3d(0, 14px, 0) scale(0.96);
     }
     100% {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: none;
     }
   }
 
   .animate-outgoing-glide {
-    animation: outgoingBubbleGlide 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: outgoingBubbleGlide 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
     transform-origin: right bottom;
-    will-change: transform, opacity;
   }
 
   .animate-incoming-glide {
-    animation: incomingBubbleGlide 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: incomingBubbleGlide 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
     transform-origin: left bottom;
-    will-change: transform, opacity;
   }
 
   .interactive-btn {
-    transition: all 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease, background-color 0.16s ease;
   }
 
   .interactive-btn:active {
@@ -682,7 +677,91 @@ img.emoji {
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
   .transition-spring {
-    transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* ── GPU-Composited Drawer, Modal, Popover & Mobile Route Transitions ── */
+  @keyframes slideLeftDrawer {
+    from {
+      opacity: 0;
+      transform: translate3d(28px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes slideInRightPanel {
+    from {
+      opacity: 0.6;
+      transform: translate3d(100%, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes slideDownBar {
+    from {
+      opacity: 0;
+      transform: translate3d(0, -14px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes scaleUpDialog {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0) scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes chatPaneEnter {
+    from {
+      opacity: 0.72;
+      transform: translate3d(18px, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .animate-slideLeft {
+    animation: slideLeftDrawer 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .animate-slideInRight {
+    animation: slideInRightPanel 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .animate-slideDown {
+    animation: slideDownBar 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .animate-scale-up {
+    animation: scaleUpDialog 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .animate-chat-enter {
+    animation: chatPaneEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .animate-spin-slow {
+    animation: spin 6s linear infinite;
+  }
+
+  .custom-scrollbar {
+    -webkit-overflow-scrolling: touch;
   }
 }
 
@@ -1039,6 +1118,17 @@ img.emoji {
   .animate-typing-dot-3,
   .animate-outgoing-glide,
   .animate-incoming-glide,
+  .animate-slideLeft,
+  .animate-slideInRight,
+  .animate-slideDown,
+  .animate-scale-up,
+  .animate-chat-enter,
+  .animate-spin-slow,
+  .animate-fadeIn,
+  .animate-scaleIn,
+  .animate-slideUp,
+  .animate-messageIn,
+  .animate-modalIn,
   .tick-pop {
     animation: none !important;
   }

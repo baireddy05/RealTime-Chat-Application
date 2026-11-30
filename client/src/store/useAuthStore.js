@@ -3,10 +3,14 @@ import { axiosInstance } from "../lib/axios";
 import { io } from "socket.io-client";
 import { getSocketBaseUrl } from "../lib/apiConfig";
 import { syncNativeBackgroundService, stopNativeBackgroundService } from "../lib/backgroundSync";
+import { normalizeLegacyBio } from "../lib/bio";
 
 const stripToken = (data) => {
   if (!data || typeof data !== "object") return data;
   const { token: _token, ...user } = data;
+  if (typeof user.bio === "string") {
+    user.bio = normalizeLegacyBio(user.bio);
+  }
   return user;
 };
 

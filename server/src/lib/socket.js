@@ -3,6 +3,7 @@ import http from "http";
 import express from "express";
 import jwt from "jsonwebtoken";
 import cookie from "cookie";
+import mongoose from "mongoose";
 import Room from "../models/Room.model.js";
 import Message from "../models/Message.model.js";
 import CallLog from "../models/CallLog.model.js";
@@ -171,11 +172,14 @@ io.on("connection", (socket) => {
     }
   }
 
+  const isValidId = (v) => Boolean(v && mongoose.Types.ObjectId.isValid(String(v)));
+
   // Room logic
   socket.on("joinRoom", async (roomId) => {
     try {
-      if (!roomId || !userId) return;
-      const room = await Room.findById(roomId).select("members").lean();
+      if (!isValidId(roomId) || !userId) return;
+      const roomStr = String(roomId);
+      const room = await Room.findById(roomStr).select("members").lean();
       if (!room) return;
       const isMember = (room.members || []).some(
         (m) => m.toString() === userId.toString()
@@ -183,46 +187,52 @@ io.on("connection", (socket) => {
       // Do NOT auto-add non-members — joining is allowed only for members.
       // This prevents privilege escalation by guessing room ids.
       if (!isMember) return;
-      socket.join(roomId.toString());
-      console.log(`User ${userId} joined room ${roomId}`);
+      socket.join(roomStr);
+      console.log(`User ${userId} joined room ${roomStr}`);
     } catch (err) {
       console.error("Error in socket joinRoom:", err.message);
     }
   });
 
   socket.on("leaveRoom", (roomId) => {
-    socket.leave(roomId);
-    console.log(`User ${userId} left room ${roomId}`);
+    if (!roomId) return;
+    const roomStr = String(roomId);
+    socket.leave(roomStr);
+    console.log(`User ${userId} left room ${roomStr}`);
   });
 
   // Typing indicators (throttled server-side: at most 1 forward per target per 900ms)
   // Membership-checked + server-side username (no client impersonation).
-  socket.on("typing", async ({ targetId, targetType }) => {
-    if (!targetId || !userId) return;
+  socket.on("typing", async (payload = {}) => {
+    const { targetId, targetType } = payload || {};
+    if (!isValidId(targetId) || !userId) return;
+    const targetStr = String(targetId);
     try {
       let username = "User";
       try {
         const me = await User.findById(userId).select("username").lean();
         if (me?.username) username = me.username;
       } catch {}
-      const key = `${userId}:${targetId}`;
+      const key = `${userId}:${targetStr}`;
       const now = Date.now();
       if (now - (lastTypingForwardedAt.get(key) || 0) < TYPING_THROTTLE_MS) return;
       if (targetType === "room") {
-        const room = await Room.findById(targetId).select("members").lean();
+        const room = await Room.findById(targetStr).select("members").lean();
         if (!room) return;
         if (!(room.members || []).some((m) => m.toString() === userId.toString())) return;
         lastTypingForwardedAt.set(key, now);
-        socket.to(targetId.toString()).emit("userTyping", { userId, username, targetId, targetType });
+        socket.to(targetStr).emit("userTyping", { userId, username, targetId: targetStr, targetType });
       } else {
         lastTypingForwardedAt.set(key, now);
-        io.to(targetId.toString()).emit("userTyping", { userId, username, targetId: userId, targetType: "user" });
+        io.to(targetStr).emit("userTyping", { userId, username, targetId: userId, targetType: "user" });
       }
     } catch {}
   });
 
-  socket.on("stopTyping", async ({ targetId, targetType }) => {
-    if (!targetId || !userId) return;
+  socket.on("stopTyping", async (payload = {}) => {
+    const { targetId, targetType } = payload || {};
+    if (!isValidId(targetId) || !userId) return;
+    const targetStr = String(targetId);
     try {
       let username = "User";
       try {
@@ -230,12 +240,12 @@ io.on("connection", (socket) => {
         if (me?.username) username = me.username;
       } catch {}
       if (targetType === "room") {
-        const room = await Room.findById(targetId).select("members").lean();
+        const room = await Room.findById(targetStr).select("members").lean();
         if (!room) return;
         if (!(room.members || []).some((m) => m.toString() === userId.toString())) return;
-        socket.to(targetId.toString()).emit("userStoppedTyping", { userId, username, targetId, targetType });
+        socket.to(targetStr).emit("userStoppedTyping", { userId, username, targetId: targetStr, targetType });
       } else {
-        io.to(targetId.toString()).emit("userStoppedTyping", { userId, username, targetId: userId, targetType: "user" });
+        io.to(targetStr).emit("userStoppedTyping", { userId, username, targetId: userId, targetType: "user" });
       }
     } catch {}
   });
@@ -243,7 +253,8 @@ io.on("connection", (socket) => {
   // Cross-device draft relay: typing on the laptop mirrors the draft to the
   // phone (and vice versa). Ephemeral — never persisted. socket.to(userId)
   // reaches all of this user's OTHER sockets, never the sender (no echo loop).
-  socket.on("draftSync", ({ chatId, text }) => {
+  socket.on("draftSync", (payload = {}) => {
+    const { chatId, text } = payload || {};
     if (!chatId || !userId) return;
     try {
       const id = String(chatId).slice(0, 64);
@@ -254,8 +265,9 @@ io.on("connection", (socket) => {
   });
 
   // WebRTC Audio/Video Calling Signaling (with call-history logging)
-  socket.on("callUser", async ({ userToCall, signalData, callType, callerInfo, deviceInfo }) => {
-    if (!userToCall) return;
+  socket.on("callUser", async (payload = {}) => {
+    const { userToCall, signalData, callType, callerInfo, deviceInfo } = payload || {};
+    if (!isValidId(userToCall)) return;
     // Blocked contacts cannot call each other either
     try {
       const blocked = await User.findOne({
@@ -331,7 +343,8 @@ io.on("connection", (socket) => {
     });
   });
 
-  socket.on("answerCall", async ({ to, signal, deviceInfo }) => {
+  socket.on("answerCall", async (payload = {}) => {
+    const { to, signal, deviceInfo } = payload || {};
     if (!to || !userId) return;
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("callAccepted", { signal, deviceInfo });
@@ -349,7 +362,8 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("rejectCall", async ({ to }) => {
+  socket.on("rejectCall", async (payload = {}) => {
+    const { to } = payload || {};
     if (!to || !userId) return;
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("callRejected");
@@ -359,7 +373,8 @@ io.on("connection", (socket) => {
     await settlePendingCall(pendingCallKey(userId, to), { status: "rejected", endedAt: new Date() });
   });
 
-  socket.on("endCall", async ({ to }) => {
+  socket.on("endCall", async (payload = {}) => {
+    const { to } = payload || {};
     if (!to || !userId) return;
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("callEnded");
@@ -390,91 +405,104 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("iceCandidate", ({ to, candidate }) => {
+  socket.on("iceCandidate", (payload = {}) => {
+    const { to, candidate } = payload || {};
     if (!to || !candidate || !userId) return;
     // Only forward within an active pending 1:1 call.
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("iceCandidate", { candidate });
   });
 
-  socket.on("peerToggleVideo", ({ to, isVideoOff }) => {
+  socket.on("peerToggleVideo", (payload = {}) => {
+    const { to, isVideoOff } = payload || {};
     if (!to || !userId) return;
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("peerToggleVideo", { isVideoOff });
   });
 
-  socket.on("peerToggleMute", ({ to, isMuted }) => {
+  socket.on("peerToggleMute", (payload = {}) => {
+    const { to, isMuted } = payload || {};
     if (!to || !userId) return;
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("peerToggleMute", { isMuted });
   });
 
   // Live device-orientation sync so a portrait phone stays portrait on the laptop
-  socket.on("peerLayout", ({ to, isPortrait, isMobile }) => {
+  socket.on("peerLayout", (payload = {}) => {
+    const { to, isPortrait, isMobile } = payload || {};
     if (!to || !userId) return;
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("peerLayout", { isPortrait, isMobile });
   });
 
   // Mesh Network Group Calls
-  socket.on("joinGroupCall", async ({ roomId }) => {
-    if (!roomId || !userId) return;
+  socket.on("joinGroupCall", async (payload = {}) => {
+    const { roomId } = payload || {};
+    if (!isValidId(roomId) || !userId) return;
+    const roomStr = String(roomId);
     try {
-      const room = await Room.findById(roomId).select("members").lean();
+      const room = await Room.findById(roomStr).select("members").lean();
       if (!room) return;
       if (!(room.members || []).some((m) => m.toString() === userId.toString())) return;
     } catch {
       return;
     }
-    if (!groupCalls[roomId]) {
-      groupCalls[roomId] = new Set();
+    if (!groupCalls[roomStr]) {
+      groupCalls[roomStr] = new Set();
     }
-    const currentUsersInCall = Array.from(groupCalls[roomId]);
-    groupCalls[roomId].add(userId);
-    socket.join(`call_${roomId}`);
+    const currentUsersInCall = Array.from(groupCalls[roomStr]);
+    groupCalls[roomStr].add(userId);
+    socket.join(`call_${roomStr}`);
     
     // Send existing users in the call to the newly joined user so they can initiate peer connections
     socket.emit("allUsersInCall", { users: currentUsersInCall });
     
     // Broadcast to other users in the room that someone started/joined a call
-    socket.to(roomId).emit("groupCallStarted", { roomId, startedBy: userId });
+    socket.to(roomStr).emit("groupCallStarted", { roomId: roomStr, startedBy: userId });
   });
 
-  socket.on("signalGroupUser", async ({ userToSignal, signal, roomId }) => {
+  socket.on("signalGroupUser", async (payload = {}) => {
+    const { userToSignal, signal, roomId } = payload || {};
     if (!userToSignal || !signal || !userId) return;
+    const roomStr = roomId ? String(roomId) : "";
     // Require shared group call membership when roomId is known.
     try {
-      if (roomId && groupCalls[roomId]) {
-        if (!groupCalls[roomId].has(userId)) return;
-        if (!groupCalls[roomId].has(userToSignal.toString())) return;
+      if (roomStr && groupCalls[roomStr]) {
+        if (!groupCalls[roomStr].has(userId)) return;
+        if (!groupCalls[roomStr].has(userToSignal.toString())) return;
       }
     } catch {}
     // Send a WebRTC signal to a specific user in the group call with authenticated userId as callerId
     io.to(userToSignal.toString()).emit("userJoinedGroupCall", { signal, callerId: userId });
   });
 
-  socket.on("returnGroupSignal", ({ callerId, signal }) => {
+  socket.on("returnGroupSignal", (payload = {}) => {
+    const { callerId, signal } = payload || {};
     if (!callerId || !signal || !userId) return;
     // Return a WebRTC signal back to the initiator with authenticated userId as id
     io.to(callerId.toString()).emit("receivingReturnedGroupSignal", { signal, id: userId });
   });
 
-  socket.on("leaveGroupCall", ({ roomId }) => {
-    if (!roomId || !groupCalls[roomId]) return;
-    groupCalls[roomId].delete(userId);
-    socket.leave(`call_${roomId}`);
-    io.to(`call_${roomId}`).emit("userLeftGroupCall", { userId });
+  socket.on("leaveGroupCall", (payload = {}) => {
+    const { roomId } = payload || {};
+    if (!roomId) return;
+    const roomStr = String(roomId);
+    if (!groupCalls[roomStr]) return;
+    groupCalls[roomStr].delete(userId);
+    socket.leave(`call_${roomStr}`);
+    io.to(`call_${roomStr}`).emit("userLeftGroupCall", { userId });
     
-    if (groupCalls[roomId].size === 0) {
-      delete groupCalls[roomId];
-      io.to(roomId).emit("groupCallEnded", { roomId });
+    if (groupCalls[roomStr].size === 0) {
+      delete groupCalls[roomStr];
+      io.to(roomStr).emit("groupCallEnded", { roomId: roomStr });
     }
   });
 
   // Message Delivery Receipt
-  socket.on("messageDelivered", async ({ messageId }) => {
+  socket.on("messageDelivered", async (payload = {}) => {
+    const { messageId } = payload || {};
     try {
-      if (!messageId || !userId) return;
+      if (!isValidId(messageId) || !userId) return;
       const msg = await Message.findById(messageId).select("senderId receiverId roomId").lean();
       if (!msg) return;
       // Only participants may ack delivery.
@@ -503,7 +531,8 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("userVisibilityChange", ({ isHidden }) => {
+  socket.on("userVisibilityChange", (payload = {}) => {
+    const { isHidden } = payload || {};
     console.log(`Visibility changed for ${userId}: hidden = ${isHidden}`);
     if (isHidden) {
       hiddenUsers.add(userId);
@@ -532,9 +561,23 @@ io.on("connection", (socket) => {
             if (pending?.timer) clearTimeout(pending.timer);
             pendingCalls.delete(key);
             if (pending?.logId) {
-              CallLog.findByIdAndUpdate(pending.logId, {
-                $set: { status: "cancelled", endedAt: new Date() },
-              }).exec().catch(() => {});
+              const logId = pending.logId;
+              const now = new Date();
+              CallLog.findById(logId)
+                .select("answeredAt")
+                .lean()
+                .then((log) => {
+                  if (log?.answeredAt) {
+                    const durationSec = Math.max(0, Math.round((now.getTime() - new Date(log.answeredAt).getTime()) / 1000));
+                    return CallLog.findByIdAndUpdate(logId, {
+                      $set: { status: "completed", endedAt: now, durationSec },
+                    }).exec();
+                  }
+                  return CallLog.findByIdAndUpdate(logId, {
+                    $set: { status: "cancelled", endedAt: now },
+                  }).exec();
+                })
+                .catch(() => {});
             }
             const peerId = participants.find((id) => id !== userId);
             if (peerId) io.to(peerId).emit("callEnded");

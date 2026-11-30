@@ -7,6 +7,7 @@ import { useCallStore } from "../store/useCallStore";
 import { useFriendStore } from "../store/useFriendStore";
 import { soundManager } from "../lib/sound";
 import { useBackHandler } from "../lib/backNavigation";
+import { normalizeLegacyBio } from "../lib/bio";
 
 // WhatsApp-style contact details: identity, presence, shared groups and
 // quick actions. Opened by tapping a person's name/avatar in the chat header.
@@ -202,7 +203,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
                     <MessageCircle size={15} className="text-accent-primary shrink-0" />
                     <div className="min-w-0">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-theme-muted">About</p>
-                      <p className="text-xs text-theme-main break-words">{profile.bio}</p>
+                      <p className="text-xs text-theme-main break-words">{normalizeLegacyBio(profile.bio)}</p>
                     </div>
                   </div>
                 )}

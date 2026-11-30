@@ -81,18 +81,18 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     setIsCanvasDirty(true);
   }, []);
 
-  // Window-level mouseup/touchend safety when drawing leaves canvas
+  // Window-level pointerup safety when drawing leaves canvas
   useEffect(() => {
     if (!isDrawing) return;
     const handleGlobalUp = () => {
       setIsDrawing(false);
       saveHistorySnapshot();
     };
-    window.addEventListener("mouseup", handleGlobalUp);
-    window.addEventListener("touchend", handleGlobalUp);
+    window.addEventListener("pointerup", handleGlobalUp);
+    window.addEventListener("pointercancel", handleGlobalUp);
     return () => {
-      window.removeEventListener("mouseup", handleGlobalUp);
-      window.removeEventListener("touchend", handleGlobalUp);
+      window.removeEventListener("pointerup", handleGlobalUp);
+      window.removeEventListener("pointercancel", handleGlobalUp);
     };
   }, [isDrawing, saveHistorySnapshot]);
 
@@ -169,9 +169,12 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
   };
 
   const startDrawing = (e) => {
-    e.preventDefault();
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
     const canvas = canvasRef.current;
     if (!canvas) return;
+    try {
+      e.currentTarget?.setPointerCapture?.(e.pointerId);
+    } catch {}
     const ctx = canvas.getContext("2d");
     const { x, y } = getCanvasCoords(e);
 
@@ -194,7 +197,6 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
 
   const draw = (e) => {
     if (!isDrawing) return;
-    e.preventDefault();
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -206,7 +208,9 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
 
   const stopDrawing = (e) => {
     if (!isDrawing) return;
-    e.preventDefault();
+    try {
+      e?.currentTarget?.releasePointerCapture?.(e.pointerId);
+    } catch {}
     setIsDrawing(false);
     saveHistorySnapshot();
   };
@@ -386,14 +390,10 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
         <div className="relative w-full flex-1 min-h-[220px] max-h-[420px] bg-slate-900 overflow-hidden cursor-crosshair">
           <canvas
             ref={canvasRef}
-            onMouseDown={startDrawing}
-            onMouseMove={draw}
-            onMouseUp={stopDrawing}
-            onMouseLeave={stopDrawing}
-            onTouchStart={startDrawing}
-            onTouchMove={draw}
-            onTouchEnd={stopDrawing}
-            onTouchCancel={stopDrawing}
+            onPointerDown={startDrawing}
+            onPointerMove={draw}
+            onPointerUp={stopDrawing}
+            onPointerCancel={stopDrawing}
             className="w-full h-full block touch-none"
           />
 

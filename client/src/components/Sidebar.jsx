@@ -292,7 +292,8 @@ const Sidebar = ({
       g.dx = rdx;
       const w = viewportW || pagerViewportRef.current?.clientWidth || 0;
       track.style.transition = "none";
-      track.style.transform = `translateX(${-mobileTabIndex * w + rdx}px)`;
+      track.style.willChange = "transform";
+      track.style.transform = `translate3d(${-mobileTabIndex * w + rdx}px, 0, 0)`;
     },
     [mobileTabIndex, viewportW]
   );
@@ -2242,8 +2243,9 @@ const Sidebar = ({
           ref={pagerTrackRef}
           className="flex h-full"
           style={{
-            transform: `translateX(${-mobileTabIndex * viewportW + (isPagerDragging ? gestureRef.current?.dx || 0 : 0)}px)`,
-            transition: isPagerDragging ? "none" : "transform 280ms cubic-bezier(0.2, 0.8, 0.25, 1)",
+            transform: `translate3d(${-mobileTabIndex * viewportW + (isPagerDragging ? gestureRef.current?.dx || 0 : 0)}px, 0, 0)`,
+            transition: isPagerDragging ? "none" : "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)",
+            willChange: isPagerDragging ? "transform" : "auto",
           }}
         >
           {/* Page: Chats */}

@@ -176,7 +176,10 @@ public class PulseNativePlugin extends Plugin {
     @PluginMethod
     public void saveFile(PluginCall call) {
         String data = call.getString("data");
-        String filename = call.getString("filename", "downloaded_file");
+        String rawFilename = call.getString("filename", "downloaded_file");
+        String stripped = rawFilename != null ? new java.io.File(rawFilename).getName() : "downloaded_file";
+        String sanitized = stripped.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1F]", "_").replaceAll("^\\.+", "");
+        String filename = sanitized.isEmpty() ? "downloaded_file" : sanitized;
         String mimeType = call.getString("mimeType", "application/octet-stream");
 
         if (data == null || data.isEmpty()) {
@@ -221,9 +224,12 @@ public class PulseNativePlugin extends Plugin {
                 android.media.MediaScannerConnection.scanFile(ctx, new String[]{destFile.getAbsolutePath()}, null, null);
             }
 
-            getActivity().runOnUiThread(() -> {
-                android.widget.Toast.makeText(ctx, "Saved " + filename + " to Downloads", android.widget.Toast.LENGTH_SHORT).show();
-            });
+            android.app.Activity act = getActivity();
+            if (act != null && !act.isFinishing()) {
+                act.runOnUiThread(() -> {
+                    android.widget.Toast.makeText(ctx, "Saved " + filename + " to Downloads", android.widget.Toast.LENGTH_SHORT).show();
+                });
+            }
 
             JSObject ret = new JSObject();
             ret.put("success", true);

@@ -174,17 +174,20 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
     if (!activeViewer || !activeStory || isPaused || showViewers) return;
 
     const timer = setInterval(() => {
-      setStoryProgress((prev) => {
-        if (prev >= 100) {
-          goToNextStory();
-          return 0;
-        }
-        return prev + 2;
-      });
+      setStoryProgress((prev) => Math.min(100, prev + 2));
     }, 100);
 
     return () => clearInterval(timer);
-  }, [activeViewer, activeStory, isPaused, showViewers, goToNextStory]);
+  }, [activeViewer, activeStory, isPaused, showViewers]);
+
+  useEffect(() => {
+    if (storyProgress >= 100 && activeViewer && activeStory && !isPaused && !showViewers) {
+      queueMicrotask(() => {
+        setStoryProgress(0);
+        goToNextStory();
+      });
+    }
+  }, [storyProgress, activeViewer, activeStory, isPaused, showViewers, goToNextStory]);
 
   // Reset the viewers panel whenever the viewed story changes
   useEffect(() => {
@@ -283,14 +286,15 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
             {activePerson.stories.map((s, idx) => (
               <div key={s.id} className="flex-1 h-1 bg-white/25 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-white transition-[width] duration-100 ease-linear"
+                  className="h-full w-full bg-white origin-left transition-transform duration-100 ease-linear"
                   style={{
-                    width:
+                    transform: `scaleX(${
                       idx < activeViewer.storyIndex
-                        ? "100%"
+                        ? 1
                         : idx === activeViewer.storyIndex
-                        ? `${storyProgress}%`
-                        : "0%",
+                        ? Math.max(0, Math.min(1, storyProgress / 100))
+                        : 0
+                    })`,
                   }}
                 />
               </div>

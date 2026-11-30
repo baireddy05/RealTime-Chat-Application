@@ -176,12 +176,18 @@ export const useGroupCallStore = create((set, get) => ({
     } catch {}
 
     peer.ontrack = (e) => {
-      const newStream = e.streams[0];
+      const newStream = e.streams?.[0] || (e.track ? new MediaStream([e.track]) : null);
+      if (!newStream) return;
       set(state => {
         const prev = state.remoteStreams[userToSignal];
-        // Stop replaced tracks to avoid decoder leak on renegotiation.
+        // Stop replaced tracks not present in the new stream to avoid decoder leaks.
         try {
-          if (prev && prev !== newStream) prev.getTracks().forEach((t) => t.stop());
+          if (prev && prev !== newStream) {
+            const nextIds = new Set(newStream.getTracks().map((t) => t.id));
+            prev.getTracks().forEach((t) => {
+              if (!nextIds.has(t.id)) t.stop();
+            });
+          }
         } catch {}
         return {
           remoteStreams: { ...state.remoteStreams, [userToSignal]: newStream }

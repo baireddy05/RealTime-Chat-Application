@@ -88,7 +88,7 @@ public class MainActivity extends BridgeActivity {
             android.webkit.WebView webView = getBridge().getWebView();
             webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
             webView.setWebChromeClient(new PulseWebChromeClient(getBridge()));
-            webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null);
+            webView.setLayerType(android.view.View.LAYER_TYPE_NONE, null);
             webView.setOverScrollMode(android.view.View.OVER_SCROLL_NEVER);
             webView.setVerticalScrollBarEnabled(false);
             webView.setHorizontalScrollBarEnabled(false);
@@ -286,6 +286,13 @@ public class MainActivity extends BridgeActivity {
 
         final String js = "(function() {" +
             "var d = " + jsonPayload + ";" +
+            "var k = String((d && d.callerId) || '') + '::' + String((d && d.callType) || '');" +
+            "var now = Date.now();" +
+            "if (window.__PULSE_ACTIVE_CALL_KEY__ === k && (now - (window.__PULSE_ACTIVE_CALL_TIME__ || 0)) < 3000) return;" +
+            "if (typeof window.pulseOpenChat === 'function') {" +
+            "  window.__PULSE_ACTIVE_CALL_KEY__ = k;" +
+            "  window.__PULSE_ACTIVE_CALL_TIME__ = now;" +
+            "}" +
             "window.dispatchEvent(new CustomEvent('pulse:open-call-from', { detail: d }));" +
             "})();";
 

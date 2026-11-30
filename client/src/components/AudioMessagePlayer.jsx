@@ -72,17 +72,21 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
 
   const audioRef = useRef(null);
   const animFrameRef = useRef(null);
+  const lastUiSyncRef = useRef(0);
 
-  // Update time smoothly with requestAnimationFrame while audio is playing
+  // Update time smoothly with throttled requestAnimationFrame (~25Hz UI sync) while playing
   const startProgressTracking = useCallback(() => {
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-    const track = () => {
+    const track = (now) => {
       const audio = audioRef.current;
       if (audio && !audio.paused && !audio.ended) {
-        setCurrentTime(audio.currentTime);
-        if (audio.duration && isFinite(audio.duration) && audio.duration > 0) {
-          setDuration(audio.duration);
-          if (audioUrl) cacheAudioDuration(audioUrl, audio.duration);
+        if (!isSeekingRef.current && now - lastUiSyncRef.current >= 40) {
+          lastUiSyncRef.current = now;
+          setCurrentTime(audio.currentTime);
+          if (audio.duration && isFinite(audio.duration) && audio.duration > 0) {
+            setDuration((prev) => (prev === audio.duration ? prev : audio.duration));
+            if (audioUrl) cacheAudioDuration(audioUrl, audio.duration);
+          }
         }
         animFrameRef.current = requestAnimationFrame(track);
       }
@@ -157,7 +161,8 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
     };
 
     const onTimeUpdate = () => {
-      if (!isSeekingRef.current) {
+      // RAF loop updates playback UI smoothly while playing; only sync on manual/paused updates.
+      if (!isSeekingRef.current && audio.paused) {
         setCurrentTime(audio.currentTime);
       }
     };
@@ -291,9 +296,9 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
                 onMouseEnter={() => setHoverIndex(idx)}
                 onClick={() => handleBarClick(idx)}
                 style={{ height: `${height}%` }}
-                className={`w-[3px] rounded-full transition-all duration-75 flex-shrink-0 ${
+                className={`w-[3px] rounded-full transition-opacity duration-100 flex-shrink-0 ${
                   isPlayed || isHovered
-                    ? "bg-current opacity-100 scale-y-105"
+                    ? "bg-current opacity-100"
                     : "bg-current opacity-25 group-hover:opacity-40"
                 }`}
               />

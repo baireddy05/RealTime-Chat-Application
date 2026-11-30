@@ -1,5 +1,13 @@
 import mongoose from "mongoose";
 
+export const DEFAULT_USER_BIO = "Hey there! I am using PulseChat.";
+export const LEGACY_DEFAULT_BIOS = [
+  "Hey there! I am using RealTime Chat.",
+  "Hey there! I am using RealTime Chat",
+  "Hey there! I am using Pulse.",
+  "Hey there! I am using Pulse",
+];
+
 const userSchema = new mongoose.Schema(
   {
     username: {
@@ -23,7 +31,7 @@ const userSchema = new mongoose.Schema(
     },
     bio: {
       type: String,
-      default: "Hey there! I am using RealTime Chat.",
+      default: DEFAULT_USER_BIO,
     },
     status: {
       type: String,

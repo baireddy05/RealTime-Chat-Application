@@ -14,18 +14,22 @@ import { Reply } from "lucide-react";
  * - Spring snap-back animation + haptic vibration feedback
  */
 const SwipeableMessage = ({ children, onReply, disabled = false }) => {
-  const [swipeOffset, setSwipeOffset] = useState(0);
   const [isThresholdMet, setIsThresholdMet] = useState(false);
-  const [isSwiping, setIsSwiping] = useState(false);
 
   const containerRef = useRef(null);
+  const contentRef = useRef(null);
+  const badgeRef = useRef(null);
   const startXRef = useRef(0);
   const startYRef = useRef(0);
   const currentOffsetRef = useRef(0);
+  const pendingOffsetRef = useRef(0);
   const isHorizontalRef = useRef(null);
   const hasVibratedRef = useRef(false);
+  const thresholdMetRef = useRef(false);
   const isPointerDownRef = useRef(false);
   const pointerCleanupRef = useRef(null);
+  const rafIdRef = useRef(null);
+  const resetTimerRef = useRef(null);
   // True while the active gesture started inside horizontally scrollable
   // content (e.g. a code block). Such gestures belong to that content —
   // the browser scrolls it natively and reply stays out of the way.
@@ -33,6 +37,75 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
 
   const THRESHOLD = 38;
   const MAX_SWIPE = 75;
+
+  const applySwipeDOM = (offset) => {
+    const contentEl = contentRef.current;
+    const badgeEl = badgeRef.current;
+    const met = offset >= THRESHOLD;
+    if (contentEl) {
+      contentEl.style.transition = "none";
+      contentEl.style.willChange = "transform";
+      contentEl.style.transform = `translate3d(${offset}px, 0, 0)`;
+    }
+    if (badgeEl) {
+      badgeEl.style.transition = "none";
+      badgeEl.style.willChange = "transform, opacity";
+      badgeEl.style.opacity = String(Math.min(1, Math.max(0, (offset - 6) / 28)));
+      const scale = met ? 1.15 : Math.max(0.65, offset / THRESHOLD);
+      badgeEl.style.transform = `translate3d(${Math.min(offset * 0.6, 26)}px, -50%, 0) scale(${scale})`;
+    }
+    if (met !== thresholdMetRef.current) {
+      thresholdMetRef.current = met;
+      setIsThresholdMet(met);
+    }
+  };
+
+  const scheduleSwipeFrame = (offset) => {
+    pendingOffsetRef.current = offset;
+    if (rafIdRef.current) return;
+    rafIdRef.current = requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      applySwipeDOM(pendingOffsetRef.current);
+    });
+  };
+
+  const snapBackDOM = () => {
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+    }
+    const contentEl = contentRef.current;
+    const badgeEl = badgeRef.current;
+    if (contentEl) {
+      contentEl.style.transition = "transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)";
+      contentEl.style.transform = "translate3d(0, 0, 0)";
+    }
+    if (badgeEl) {
+      badgeEl.style.transition = "transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease";
+      badgeEl.style.opacity = "0";
+      badgeEl.style.transform = "translate3d(0, -50%, 0) scale(0.65)";
+    }
+    if (thresholdMetRef.current) {
+      thresholdMetRef.current = false;
+      setIsThresholdMet(false);
+    }
+    resetTimerRef.current = setTimeout(() => {
+      resetTimerRef.current = null;
+      if (contentRef.current) {
+        contentRef.current.style.transition = "";
+        contentRef.current.style.transform = "";
+        contentRef.current.style.willChange = "auto";
+      }
+      if (badgeRef.current) {
+        badgeRef.current.style.transition = "";
+        badgeRef.current.style.willChange = "auto";
+      }
+    }, 260);
+  };
 
   // Does the gesture start inside something that scrolls horizontally?
   // Walks up to (not including) the swipe container so nested scrollers
@@ -97,7 +170,10 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       currentOffsetRef.current = 0;
       isHorizontalRef.current = null;
       hasVibratedRef.current = false;
-      setIsSwiping(false);
+      if (resetTimerRef.current) {
+        clearTimeout(resetTimerRef.current);
+        resetTimerRef.current = null;
+      }
     };
 
     const onTouchMove = (e) => {
@@ -131,7 +207,6 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
           e.preventDefault();
         }
 
-        setIsSwiping(true);
         const clampedX = Math.max(0, deltaX);
         const damped = clampedX > THRESHOLD 
           ? THRESHOLD + (clampedX - THRESHOLD) * 0.35 
@@ -139,11 +214,9 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         const finalOffset = Math.min(damped, MAX_SWIPE);
 
         currentOffsetRef.current = finalOffset;
-        setSwipeOffset(finalOffset);
+        scheduleSwipeFrame(finalOffset);
 
         const met = finalOffset >= THRESHOLD;
-        setIsThresholdMet(met);
-
         if (met && !hasVibratedRef.current) {
           hasVibratedRef.current = true;
           if (typeof window !== "undefined" && window.navigator?.vibrate) {
@@ -162,17 +235,17 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         onScrollableRef.current = false;
         return;
       }
-      if (isHorizontalRef.current === true && currentOffsetRef.current >= THRESHOLD) {
+      const didTrigger = isHorizontalRef.current === true && currentOffsetRef.current >= THRESHOLD;
+      if (didTrigger) {
         onReply?.();
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("pulse:focus-input"));
         }
       }
 
-      // Snap back smoothly
-      setIsSwiping(false);
-      setSwipeOffset(0);
-      setIsThresholdMet(false);
+      if (isHorizontalRef.current === true || currentOffsetRef.current > 0) {
+        snapBackDOM();
+      }
       isHorizontalRef.current = null;
       hasVibratedRef.current = false;
       currentOffsetRef.current = 0;
@@ -224,7 +297,6 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       }
 
       if (isHorizontalRef.current === true) {
-        setIsSwiping(true);
         const clampedX = Math.max(0, deltaX);
         const damped = clampedX > THRESHOLD 
           ? THRESHOLD + (clampedX - THRESHOLD) * 0.35 
@@ -232,10 +304,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         const finalOffset = Math.min(damped, MAX_SWIPE);
 
         currentOffsetRef.current = finalOffset;
-        setSwipeOffset(finalOffset);
-
-        const met = finalOffset >= THRESHOLD;
-        setIsThresholdMet(met);
+        scheduleSwipeFrame(finalOffset);
       }
     };
 
@@ -247,12 +316,11 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         }
       }
 
+      const moved = isHorizontalRef.current === true || currentOffsetRef.current > 0;
       isPointerDownRef.current = false;
-      setIsSwiping(false);
-      setSwipeOffset(0);
-      setIsThresholdMet(false);
       isHorizontalRef.current = null;
       currentOffsetRef.current = 0;
+      if (moved) snapBackDOM();
 
       window.removeEventListener("pointermove", onWindowPointerMove);
       window.removeEventListener("pointerup", onWindowPointerUp);
@@ -276,6 +344,8 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     return () => {
       pointerCleanupRef.current?.();
       pointerCleanupRef.current = null;
+      if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
     };
   }, []);
 
@@ -287,16 +357,15 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     >
       {/* WhatsApp / Telegram Reply Icon Badge */}
       <div 
-        className="absolute left-1.5 sm:left-3 top-1/2 -translate-y-1/2 z-20 pointer-events-none flex items-center justify-center transition-all"
+        ref={badgeRef}
+        className="absolute left-1.5 sm:left-3 top-1/2 -translate-y-1/2 z-20 pointer-events-none flex items-center justify-center"
         style={{
-          opacity: Math.min(1, Math.max(0, (swipeOffset - 6) / 28)),
-          transform: `translateY(-50%) translateX(${Math.min(swipeOffset * 0.6, 26)}px) scale(${
-            isThresholdMet ? 1.15 : Math.max(0.65, swipeOffset / THRESHOLD)
-          })`,
+          opacity: 0,
+          transform: "translate3d(0, -50%, 0) scale(0.65)",
         }}
       >
         <div 
-          className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-150 shadow-md ${
+          className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,background-color,box-shadow] duration-150 shadow-md ${
             isThresholdMet
               ? "bg-accent-primary text-white shadow-accent-primary/40 ring-2 ring-accent-primary/30 scale-105"
               : "bg-[var(--glass-heavy)] border border-[var(--glass-border)] text-theme-muted"
@@ -313,11 +382,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
 
       {/* Swipeable Message Row Content */}
       <div
-        style={{
-          transform: `translateX(${swipeOffset}px)`,
-          transition: isSwiping ? "none" : "transform 0.24s cubic-bezier(0.18, 0.89, 0.32, 1.15)",
-          willChange: isSwiping ? "transform" : "auto",
-        }}
+        ref={contentRef}
         className="w-full flex flex-col"
       >
         {children}

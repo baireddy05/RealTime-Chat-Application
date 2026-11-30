@@ -1,4 +1,5 @@
 import { triggerBlobDownload } from "./download";
+import { normalizeLegacyBio } from "./bio";
 
 /**
  * Utility to generate standard vCard 3.0 format and trigger download
@@ -10,7 +11,7 @@ export const generateVCard = (contact) => {
   const username = contact.username || "";
   const phone = contact.phone || "";
   const email = contact.email || "";
-  const note = contact.about || contact.bio || "Shared via Pulse Messenger";
+  const note = normalizeLegacyBio(contact.about || contact.bio) || "Shared via PulseChat";
 
   const lines = [
     "BEGIN:VCARD",

@@ -4,6 +4,7 @@ import Report from "../models/Report.model.js";
 import Message from "../models/Message.model.js";
 import mongoose from "mongoose";
 import { getReceiverSocketId, io } from "../lib/socket.js";
+import { scrubViewOnce } from "./chat.controller.js";
 
 // True when either user blocked the other (checked before delivery)
 export const isBlockedPair = async (a, b) => {
@@ -60,7 +61,8 @@ export const getFriends = async (req, res) => {
           ...notExpired,
         })
           .sort({ createdAt: -1 })
-          .select("text image file audio videoNote location poll contact createdAt senderId isDeleted isEncrypted");
+          .select("text image file audio videoNote location poll contact createdAt senderId isDeleted isEncrypted viewOnce viewedOnceBy")
+          .lean();
 
         const unreadCount = await Message.countDocuments({
           senderId: f._id,
@@ -73,9 +75,10 @@ export const getFriends = async (req, res) => {
           ...notExpired,
         });
 
+        const safeLast = lastMsg ? scrubViewOnce([lastMsg], loggedInUserId)[0] : null;
         return {
           ...f,
-          lastMessage: lastMsg || null,
+          lastMessage: safeLast,
           unreadCount,
         };
       })
