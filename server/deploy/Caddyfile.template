@@ -1,0 +1,6 @@
+# Replace YOUR_SUBDOMAIN.duckdns.org with your DuckDNS domain before copying to /etc/caddy/Caddyfile.
+# Caddy provisions Let's Encrypt HTTPS automatically and proxies HTTP/1.1 + WebSockets (Socket.IO).
+YOUR_SUBDOMAIN.duckdns.org {
+  encode gzip zstd
+  reverse_proxy 127.0.0.1:5000
+}

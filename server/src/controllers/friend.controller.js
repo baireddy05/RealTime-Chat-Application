@@ -50,15 +50,20 @@ export const getFriends = async (req, res) => {
     const notExpired = { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] };
     const friendsWithMeta = await Promise.all(
       uniqueFriends.map(async (f) => {
+        // Combine pair filter and expiry filter with $and so two $or keys don't overwrite each other.
         const lastMsg = await Message.findOne({
-          $or: [
-            { senderId: loggedInUserId, receiverId: f._id },
-            { senderId: f._id, receiverId: loggedInUserId },
+          $and: [
+            {
+              $or: [
+                { senderId: loggedInUserId, receiverId: f._id },
+                { senderId: f._id, receiverId: loggedInUserId },
+              ],
+            },
+            notExpired,
           ],
           isScheduled: { $ne: true },
           parentMessageId: null,
           hiddenFor: { $ne: loggedInUserId },
-          ...notExpired,
         })
           .sort({ createdAt: -1 })
           .select("text image file audio videoNote location poll contact createdAt senderId isDeleted isEncrypted viewOnce viewedOnceBy")

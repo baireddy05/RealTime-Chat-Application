@@ -1,8 +1,11 @@
 import { Capacitor } from "@capacitor/core";
 
 export const LOCAL_WIFI_API = "http://192.168.1.38:5000/api";
-export const PROD_CLOUD_API = "https://pulse-chat-backend-t5tl.onrender.com/api";
-const DEFAULT_WEB_API = import.meta.env.VITE_API_URL || "https://pulse-chat-backend-t5tl.onrender.com/api";
+export const PROD_CLOUD_API = "https://pulsechat-backend-api.duckdns.org/api";
+const DEFAULT_WEB_API =
+  import.meta.env.PROD && import.meta.env.VITE_API_URL === "http://localhost:5000/api"
+    ? PROD_CLOUD_API
+    : import.meta.env.VITE_API_URL || PROD_CLOUD_API;
 
 export const getApiBaseUrl = () => {
   try {
@@ -17,8 +20,8 @@ export const getApiBaseUrl = () => {
     }
   } catch {}
 
-  // Native Android devices and web production default to the live cloud backend (Render)
-  // so friends and users everywhere (Wi-Fi, 4G, 5G) connect reliably.
+  // Native Android devices and web production default to the always-on OCI backend
+  // so friends and users everywhere (Wi-Fi, 4G, 5G) connect reliably without cold starts.
   if (Capacitor.isNativePlatform()) {
     return PROD_CLOUD_API;
   }
