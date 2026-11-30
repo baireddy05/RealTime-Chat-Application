@@ -37,10 +37,14 @@ export const useAuthStore = create((set, get) => ({
       syncNativeBackgroundService(res.data._id || res.data.id);
       // Best-effort: (re)register push transports if permission was granted
       import("../lib/push").then(({ ensurePushTransports }) => ensurePushTransports().catch(() => {}));
-    } catch {
-      try {
-        localStorage.removeItem("pulse-token");
-      } catch {}
+    } catch (error) {
+      // Only discard saved token when the server explicitly rejects it; keep it across transient offline errors.
+      const status = error?.response?.status;
+      if (status === 401 || status === 403) {
+        try {
+          localStorage.removeItem("pulse-token");
+        } catch {}
+      }
       get().disconnectSocket();
       set({ authUser: null });
     } finally {

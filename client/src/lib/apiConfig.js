@@ -12,8 +12,12 @@ export const getApiBaseUrl = () => {
     const custom = localStorage.getItem("pulse_custom_server_url");
     if (custom && custom.trim()) {
       let trimmed = custom.trim().replace(/\/$/, "");
-      // Guard: do not let an obsolete hardcoded private LAN IP lock users out
-      if (trimmed !== LOCAL_WIFI_API && !trimmed.includes("192.168.1.38")) {
+      // Guard: do not let obsolete hardcoded LAN/Render URLs lock users out
+      if (
+        trimmed !== LOCAL_WIFI_API &&
+        !trimmed.includes("192.168.1.38") &&
+        !trimmed.includes("pulse-chat-backend-t5tl.onrender.com")
+      ) {
         if (!trimmed.endsWith("/api")) trimmed += "/api";
         return trimmed;
       }
