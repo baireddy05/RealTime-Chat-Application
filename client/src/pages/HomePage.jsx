@@ -2,9 +2,9 @@ import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "rea
 import Sidebar from "../components/Sidebar";
 import ChatPane from "../components/ChatPane";
 import ErrorBoundary from "../components/ErrorBoundary";
-import { lazyWithRetry } from "../lib/lazyWithRetry";
-// Secondary modals/drawers are code-split: they load on first open instead of
-// inflating the initial HomePage bundle. Sidebar + ChatPane stay eager.
+import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
+// Secondary modals/drawers are code-split: they load on first open or idle preload
+// instead of inflating the initial HomePage bundle. Sidebar + ChatPane stay eager.
 const ProfileModal = lazyWithRetry(() => import("../components/ProfileModal"));
 const CallModal = lazyWithRetry(() => import("../components/CallModal"));
 const IncomingCallModal = lazyWithRetry(() => import("../components/IncomingCallModal"));
@@ -28,6 +28,25 @@ import TypingPulseBackground from "../components/TypingPulseBackground";
 import { useBackHandler, backManager } from "../lib/backNavigation";
 import { getPendingNativeChat, clearPendingNativeChat } from "../lib/backgroundSync";
 
+const MENU_MODALS = [
+  ProfileModal,
+  SetStatusModal,
+  AddFriendModal,
+  StarredDrawer,
+  CreateGroupModal,
+  JoinGroupModal,
+  BroadcastModal,
+  CallsModal,
+  SettingsModal,
+  ChatThemeModal,
+  StatusModal,
+];
+
+const NOOP_CHAT_SELECT = () => {};
+const MODAL_SUSPENSE_FALLBACK = (
+  <div className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] animate-backdropIn" />
+);
+
 const HomePage = () => {
   // Selective subscriptions so header/rail don't re-render on every message.
   const selectedChat = useChatStore((s) => s.selectedChat);
@@ -48,6 +67,7 @@ const HomePage = () => {
   const setIsSettingsOpen = useChatStore((s) => s.setIsSettingsOpen);
   const backgroundAnimationsEnabled = useChatStore((s) => s.backgroundAnimationsEnabled);
   const typingShockwavesEnabled = useChatStore((s) => s.typingShockwavesEnabled);
+  const typingAnimationStyle = useChatStore((s) => s.typingAnimationStyle);
   const socket = useAuthStore((s) => s.socket);
   const authUser = useAuthStore((s) => s.authUser);
   const logout = useAuthStore((s) => s.logout);
@@ -441,13 +461,63 @@ const HomePage = () => {
     return () => window.removeEventListener("pulse:story-viewed", handleStoryViewed);
   }, [networkStatuses]);
 
-  const handleInstallPWA = async () => {
+  const handleInstallPWA = useCallback(async () => {
     if (isInstallable) {
       await promptInstall();
     } else {
       alert("Pulse Messenger is ready! You can install it via your browser menu (Add to Home Screen or Install App).");
     }
-  };
+  }, [isInstallable, promptInstall]);
+
+  const preloadMenuModals = useCallback(() => {
+    preloadLazyComponents(MENU_MODALS);
+  }, []);
+
+  useEffect(() => {
+    if (!authUser?._id) return;
+    let cancelled = false;
+    const runPreload = () => {
+      if (!cancelled) preloadLazyComponents(MENU_MODALS);
+    };
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      const idleId = window.requestIdleCallback(runPreload, { timeout: 1500 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback?.(idleId);
+      };
+    }
+    const timer = setTimeout(runPreload, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [authUser?._id]);
+
+  // Stable callbacks so memoized Sidebar + ChatPane never re-render when unrelated modals open
+  const handleOpenProfile = useCallback(() => setIsProfileOpen(true), []);
+  const handleOpenSetStatus = useCallback(() => setIsSetStatusOpen(true), []);
+  const handleOpenAddFriend = useCallback(() => setIsAddFriendOpen(true), []);
+  const handleOpenCreateGroup = useCallback(() => setIsCreateGroupOpen(true), []);
+  const handleOpenJoinGroup = useCallback(() => setIsJoinGroupOpen(true), []);
+  const handleOpenBroadcast = useCallback(() => setIsBroadcastOpen(true), []);
+  const handleOpenCalls = useCallback(() => setIsCallsOpen(true), []);
+  const handleViewStatus = useCallback((target) => {
+    setStatusViewerTarget(target);
+    setIsStatusStoriesOpen(true);
+  }, []);
+  const handleOpenStatus = useCallback(
+    (target) => {
+      if (target) {
+        setStatusViewerTarget(target);
+        setIsStatusStoriesOpen(true);
+      } else {
+        setMobileTab("updates");
+      }
+    },
+    [setMobileTab]
+  );
+  const handleOpenStarred = useCallback(() => setIsStarredOpen(true), [setIsStarredOpen]);
+  const handleBackToList = useCallback(() => setSelectedChat(null), [setSelectedChat]);
 
   return (
     <>
@@ -458,7 +528,13 @@ const HomePage = () => {
         }}
       >
       {/* 1. Dynamic Liquid Glass Pulse Shockwave Background */}
-      {backgroundAnimationsEnabled && typingShockwavesEnabled && <TypingPulseBackground />}
+      {(backgroundAnimationsEnabled || typingShockwavesEnabled) && (
+        <TypingPulseBackground
+          showAmbient={backgroundAnimationsEnabled}
+          showRipples={typingShockwavesEnabled}
+          animationStyle={typingAnimationStyle}
+        />
+      )}
 
       {/* Full UI Background Pulse: Originates strictly from Home Logo across the entire window (Desktop only) */}
       {!selectedChat && backgroundAnimationsEnabled && (
@@ -473,9 +549,21 @@ const HomePage = () => {
               opacity: logoCoords ? 1 : 0,
             }}
           >
-            {/* Ultra-wide Ambient Breathing Glow across the entire UI */}
-            <div className="absolute -top-[750px] -left-[750px] w-[1500px] h-[1500px] rounded-full bg-gradient-to-tr from-black/[0.03] via-black/[0.01] to-transparent dark:from-white/[0.08] dark:via-white/[0.02] dark:to-transparent blur-[120px] animate-home-logo-breath pointer-events-none" />
-            <div className="absolute -top-[200px] -left-[200px] w-[400px] h-[400px] rounded-full bg-black/[0.03] dark:bg-white/[0.10] blur-[60px] animate-pulse pointer-events-none" />
+            {/* Ultra-wide Ambient Breathing Glow across the entire UI (pure radial gradients — zero GPU blur filter) */}
+            <div
+              className="absolute -top-[750px] -left-[750px] w-[1500px] h-[1500px] rounded-full animate-home-logo-breath pointer-events-none"
+              style={{
+                background:
+                  "radial-gradient(circle, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 38%, transparent 70%)",
+              }}
+            />
+            <div
+              className="absolute -top-[220px] -left-[220px] w-[440px] h-[440px] rounded-full animate-pulse pointer-events-none"
+              style={{
+                background:
+                  "radial-gradient(circle, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 45%, transparent 72%)",
+              }}
+            />
 
             {/* Concentric liquid-glass pulse shockwave rings radiating from the logo across the entire window */}
             <div className="absolute -top-[300px] -left-[300px] w-[600px] h-[600px] rounded-full border-2 border-zinc-900/20 dark:border-white/35 shadow-[0_0_60px_rgba(0,0,0,0.06)] dark:shadow-[0_0_60px_rgba(255,255,255,0.15)] animate-home-logo-wave-1 pointer-events-none" />
@@ -610,6 +698,9 @@ const HomePage = () => {
         <div className="flex flex-col items-center gap-3">
           {/* Settings Modal Toggle */}
           <button
+            onPointerEnter={() => SettingsModal.preload?.()}
+            onTouchStart={() => SettingsModal.preload?.()}
+            onFocus={() => SettingsModal.preload?.()}
             onClick={() => setIsSettingsOpen(true)}
             className="group relative flex items-center justify-center w-9 h-9 rounded-xl text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5 transition-colors cursor-pointer"
             title="Settings"
@@ -622,9 +713,14 @@ const HomePage = () => {
           </button>
 
           {/* User Profile Avatar */}
-          <div
+          <button
+            type="button"
+            onPointerEnter={() => ProfileModal.preload?.()}
+            onTouchStart={() => ProfileModal.preload?.()}
+            onFocus={() => ProfileModal.preload?.()}
             onClick={() => setIsProfileOpen(true)}
             className="group relative cursor-pointer"
+            title="My Profile"
           >
             <div className="relative w-9 h-9 rounded-full overflow-hidden border border-black/10 dark:border-white/15 hover:scale-105 active:scale-95 transition-transform shadow-sm">
               <img
@@ -639,14 +735,14 @@ const HomePage = () => {
               />
             </div>
             <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#100f15] z-10" />
-            <div className="absolute left-full ml-3 px-3 py-2 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24]">
+            <div className="absolute left-full ml-3 px-3 py-2 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24] text-left">
               <div className="font-semibold text-white">{authUser?.username || "Profile"}</div>
               <div className="text-[11px] text-zinc-300 dark:text-zinc-400 flex items-center gap-1.5 mt-0.5">
                 <span>{statusEmoji}</span>
                 <span>{statusCategory}: {statusDetail}</span>
               </div>
             </div>
-          </div>
+          </button>
         </div>
       </nav>
 
@@ -658,32 +754,18 @@ const HomePage = () => {
         } ${selectedChat ? "hidden md:flex" : "flex"}`}
       >
         <Sidebar
-          onChatSelect={() => {}}
-          onOpenProfile={() => setIsProfileOpen(true)}
-          onOpenSetStatus={() => setIsSetStatusOpen(true)}
-          onOpenAddFriend={() => setIsAddFriendOpen(true)}
-          onOpenCreateGroup={() => setIsCreateGroupOpen(true)}
-          onOpenJoinGroup={() => setIsJoinGroupOpen(true)}
-          onOpenBroadcast={() => setIsBroadcastOpen(true)}
-          onOpenCalls={() => setIsCallsOpen(true)}
-          onViewStatus={(target) => {
-            setStatusViewerTarget(target);
-            setIsStatusStoriesOpen(true);
-          }}
-          onOpenStatus={(target) => {
-            if (target) {
-              setStatusViewerTarget(target);
-              setIsStatusStoriesOpen(true);
-            } else {
-              setMobileTab("updates");
-            }
-          }}
-          onOpenStarred={() => setIsStarredOpen(true)}
-          authUser={authUser}
-          rawStatus={rawStatus}
-          statusEmoji={statusEmoji}
-          statusCategory={statusCategory}
-          statusDetail={statusDetail}
+          onChatSelect={NOOP_CHAT_SELECT}
+          onOpenProfile={handleOpenProfile}
+          onOpenSetStatus={handleOpenSetStatus}
+          onOpenAddFriend={handleOpenAddFriend}
+          onOpenCreateGroup={handleOpenCreateGroup}
+          onOpenJoinGroup={handleOpenJoinGroup}
+          onOpenBroadcast={handleOpenBroadcast}
+          onOpenCalls={handleOpenCalls}
+          onViewStatus={handleViewStatus}
+          onOpenStatus={handleOpenStatus}
+          onOpenStarred={handleOpenStarred}
+          onPreloadModals={preloadMenuModals}
           handleInstallPWA={handleInstallPWA}
           logout={logout}
         />
@@ -718,7 +800,7 @@ const HomePage = () => {
       >
         {selectedChat ? (
           <ErrorBoundary>
-            <ChatPane onBack={() => setSelectedChat(null)} />
+            <ChatPane onBack={handleBackToList} />
           </ErrorBoundary>
         ) : (
           /* Web Style Command Center */
@@ -727,7 +809,12 @@ const HomePage = () => {
             <div className="relative z-10 max-w-xl w-full flex flex-col items-center text-center animate-fadeIn @container">
               {/* Central Glowing Hero Logo Emblem */}
               <div className="relative mb-6 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-3xl bg-cyan-500/20 dark:bg-cyan-400/30 blur-2xl opacity-60 animate-pulse" />
+                <div
+                  className="absolute -inset-6 rounded-full pointer-events-none opacity-65 animate-pulse"
+                  style={{
+                    background: "radial-gradient(circle, rgba(34,211,238,0.22) 0%, transparent 70%)",
+                  }}
+                />
                   <div ref={logoRef} className="relative w-28 h-28 flex items-center justify-center z-10 hover:scale-105 transition-transform">
                     <PulseLogo alt="Pulse" className="w-full h-full object-contain drop-shadow-[0_4px_16px_rgba(0,240,255,0.3)]" />
                   </div>
@@ -745,8 +832,9 @@ const HomePage = () => {
               <div className="grid grid-cols-1 @[480px]:grid-cols-2 gap-3 w-full mb-8">
                 {/* 1. New Direct Chat */}
                 <button
+                  onPointerEnter={() => AddFriendModal.preload?.()}
                   onClick={() => setIsAddFriendOpen(true)}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/70 hover:bg-white dark:bg-white/5 dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 backdrop-blur-xl transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
+                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
                   type="button"
                 >
                   <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform font-bold">
@@ -760,8 +848,9 @@ const HomePage = () => {
 
                 {/* 2. New Group Chat */}
                 <button
+                  onPointerEnter={() => CreateGroupModal.preload?.()}
                   onClick={() => setIsCreateGroupOpen(true)}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/70 hover:bg-white dark:bg-white/5 dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 backdrop-blur-xl transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
+                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
                   type="button"
                 >
                   <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform font-bold">
@@ -776,7 +865,7 @@ const HomePage = () => {
                 {/* 3. Status Stories */}
                 <button
                   onClick={() => setMobileTab("updates")}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/70 hover:bg-white dark:bg-white/5 dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 backdrop-blur-xl transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
+                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
                   type="button"
                 >
                   <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform font-bold">
@@ -790,8 +879,9 @@ const HomePage = () => {
 
                 {/* 4. Starred Messages */}
                 <button
+                  onPointerEnter={() => StarredDrawer.preload?.()}
                   onClick={() => setIsStarredOpen(true)}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/70 hover:bg-white dark:bg-white/5 dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 backdrop-blur-xl transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
+                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
                   type="button"
                 >
                   <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform font-bold">
@@ -816,7 +906,7 @@ const HomePage = () => {
     </div>
 
     {/* Modals & Overlays - Rendered outside the flex row layout */}
-    <Suspense fallback={null}>
+    <Suspense fallback={MODAL_SUSPENSE_FALLBACK}>
       {isProfileOpen && <ProfileModal onClose={() => setIsProfileOpen(false)} />}
       {isSetStatusOpen && <SetStatusModal onClose={() => setIsSetStatusOpen(false)} />}
       {isChatThemeOpen && <ChatThemeModal isOpen={isChatThemeOpen} onClose={() => setIsChatThemeOpen(false)} />}
@@ -843,8 +933,10 @@ const HomePage = () => {
         />
       )}
       {isSettingsOpen && <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />}
+    </Suspense>
 
-      {/* WebRTC Video & Audio Call Overlays */}
+    {/* WebRTC Video & Audio Call Overlays (mounted unconditionally, idle = null) */}
+    <Suspense fallback={null}>
       <CallModal />
       <IncomingCallModal />
     </Suspense>

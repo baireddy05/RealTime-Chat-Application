@@ -1272,7 +1272,7 @@ const MessageBubble = memo(({
                 {!message.isDeleted && isMenuOpen && typeof document !== "undefined" && createPortal(
                   <>
                         <div
-                          className="fixed inset-0 z-[9998] bg-black/20 dark:bg-black/40 backdrop-blur-[0.5px] transition-opacity"
+                          className="fixed inset-0 z-[9998] bg-black/25 dark:bg-black/45 animate-backdropIn"
                           onTouchStart={(e) => {
                             if (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 200) {
                               if (e.cancelable) e.preventDefault();
@@ -1567,7 +1567,7 @@ const MessageBubble = memo(({
                 {showTranslatePicker && typeof document !== "undefined" && createPortal(
                   <div
                     onClick={() => setShowTranslatePicker(false)}
-                    className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
+                    className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
                   >
                     <div
                       onClick={(e) => e.stopPropagation()}

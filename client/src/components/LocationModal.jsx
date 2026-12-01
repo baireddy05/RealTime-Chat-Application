@@ -179,7 +179,7 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-black/75 animate-backdropIn"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -191,7 +191,7 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
         aria-label="Location Details"
       >
         {/* Top Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-surface)]/50 backdrop-blur-sm">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-surface)]">
           <div className="flex items-center gap-3 min-w-0">
             <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-md ${
               isLive

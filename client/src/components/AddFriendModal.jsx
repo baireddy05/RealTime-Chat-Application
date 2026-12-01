@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { X, UserPlus, Search, Loader, Check, UserCheck, Inbox, Ban } from "lucide-react";
 import { useFriendStore } from "../store/useFriendStore";
 import { useAuthStore } from "../store/useAuthStore";
@@ -25,6 +25,8 @@ const AddFriendModal = ({ onClose }) => {
 
   const { authUser } = useAuthStore();
 
+  const isFirstSearchEffect = useRef(true);
+
   // Load all users and latest pending requests immediately on mount
   useEffect(() => {
     getFriendRequests();
@@ -32,8 +34,12 @@ const AddFriendModal = ({ onClose }) => {
     searchUsers("");
   }, [getFriendRequests, getBlockedUsers, searchUsers]);
 
-  // Debounced search when typing
+  // Debounced search when typing (skip initial mount since initial fetch runs above)
   useEffect(() => {
+    if (isFirstSearchEffect.current) {
+      isFirstSearchEffect.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       searchUsers(searchQuery);
     }, 250);
@@ -72,11 +78,11 @@ const AddFriendModal = ({ onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn select-none"
+      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white/95 dark:bg-[#121117]/95 backdrop-blur-3xl border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-scaleIn text-zinc-900 dark:text-white flex flex-col max-h-[85vh]"
+        className="bg-[var(--glass-heavy-opaque)] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-scaleIn text-zinc-900 dark:text-white flex flex-col max-h-[85vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] shrink-0">
@@ -132,7 +138,7 @@ const AddFriendModal = ({ onClose }) => {
         <div className="flex-1 overflow-y-auto p-4 custom-scrollbar space-y-4">
           {/* 1. Pending Friend Requests Section (When available) */}
           {pendingCount > 0 && (
-            <div className="p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/20 backdrop-blur-xl shadow-glass flex flex-col gap-2.5">
+            <div className="p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/20 shadow-glass flex flex-col gap-2.5">
               <div className="flex items-center justify-between px-1">
                 <div className="flex items-center gap-2">
                   <Inbox size={15} className="text-zinc-900 dark:text-white" />

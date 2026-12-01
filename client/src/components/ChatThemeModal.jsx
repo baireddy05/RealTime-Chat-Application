@@ -262,7 +262,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] backdrop-blur-md animate-fadeIn select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn select-none">
       {/* Click outside backdrop */}
       <div className="fixed inset-0" onClick={onClose} />
 

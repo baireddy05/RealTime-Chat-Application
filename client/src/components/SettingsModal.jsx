@@ -28,10 +28,12 @@ import { useBackHandler } from "../lib/backNavigation";
 import { useThemeStore } from "../store/useThemeStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { UI_THEMES } from "../lib/uiThemes";
+import { KEYSTROKE_ANIMATIONS } from "../lib/keystrokeAnimations";
 import {
   CUSTOM_COLOR_GROUPS,
   fieldCurrentHex,
   fieldToVars,
+  getRootComputedStyle,
 } from "../lib/uiCustomColors";
 import CustomColorsPreview from "./CustomColorsPreview";
 
@@ -159,9 +161,9 @@ const ChatLockSettings = () => {
 // One custom-color row: live swatch (native picker) + field label + hex value.
 // Reads the live DOM value at render; SettingsModal re-renders on every
 // theme/customVars change, so the swatch always matches what is painted.
-const CustomColorRow = ({ field }) => {
+const CustomColorRow = ({ field, computedStyle }) => {
   const setCustomVars = useThemeStore((s) => s.setCustomVars);
-  const hex = fieldCurrentHex(field);
+  const hex = fieldCurrentHex(field, undefined, computedStyle);
   return (
     <label
       className="flex items-center gap-3 p-2 rounded-xl hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
@@ -190,6 +192,70 @@ const CustomColorRow = ({ field }) => {
   );
 };
 
+const KEYSTROKE_ACCENT = "rgb(var(--accent-primary-rgb))";
+
+const KeystrokePresetIcon = ({ styleId }) => (
+  <span
+    aria-hidden="true"
+    className="relative w-8 h-8 rounded-lg flex items-center justify-center shrink-0 overflow-hidden bg-black/[0.04] dark:bg-white/[0.05] border border-black/5 dark:border-white/10"
+  >
+    {styleId === "ripple" && (
+      <>
+        <span
+          className="w-5 h-5 rounded-full border-[1.5px]"
+          style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.7)" }}
+        />
+        <span className="absolute w-2 h-2 rounded-full" style={{ backgroundColor: KEYSTROKE_ACCENT }} />
+      </>
+    )}
+    {styleId === "aurora" && (
+      <span
+        className="w-6 h-6 rounded-full"
+        style={{
+          background: "radial-gradient(circle, rgba(var(--accent-primary-rgb), 0.75) 0%, transparent 72%)",
+        }}
+      />
+    )}
+    {styleId === "sparks" && (
+      <>
+        <span
+          className="w-1.5 h-1.5 rounded-full -translate-x-1.5 translate-y-0.5"
+          style={{ backgroundColor: KEYSTROKE_ACCENT }}
+        />
+        <span
+          className="w-1.5 h-1.5 rounded-full -translate-y-1.5"
+          style={{ backgroundColor: KEYSTROKE_ACCENT }}
+        />
+        <span
+          className="w-1 h-1 rounded-full translate-x-1.5 translate-y-1"
+          style={{ backgroundColor: "rgba(var(--accent-primary-rgb), 0.75)" }}
+        />
+      </>
+    )}
+    {styleId === "sonic" && (
+      <>
+        <span
+          className="w-6 h-6 rounded-full border"
+          style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.6)" }}
+        />
+        <span
+          className="absolute w-3.5 h-3.5 rounded-full border"
+          style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.85)" }}
+        />
+      </>
+    )}
+    {styleId === "minimal" && (
+      <span
+        className="w-5 h-2 rounded-full border"
+        style={{
+          borderColor: KEYSTROKE_ACCENT,
+          backgroundColor: "rgba(var(--accent-primary-rgb), 0.2)",
+        }}
+      />
+    )}
+  </span>
+);
+
 
 const SettingsModal = ({ isOpen, onClose }) => {
   const {
@@ -197,6 +263,8 @@ const SettingsModal = ({ isOpen, onClose }) => {
     setBackgroundAnimationsEnabled,
     typingShockwavesEnabled,
     setTypingShockwavesEnabled,
+    typingAnimationStyle,
+    setTypingAnimationStyle,
     soundMuted,
     toggleSound,
   } = useChatStore();
@@ -208,6 +276,18 @@ const SettingsModal = ({ isOpen, onClose }) => {
   const [previewVisible, setPreviewVisible] = useState(true);
   const [previewSide, setPreviewSide] = useState("right"); // "left" | "right"
   const [previewMobileOpen, setPreviewMobileOpen] = useState(false);
+  // Defer mounting the 51 native <input type="color"> pickers until 1 animation frame after open
+  // so opening Settings renders its shell cleanly on frame 0 with zero synchronous picker stall.
+  const [customColorsReady, setCustomColorsReady] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== "appearance") return;
+    const rafId = requestAnimationFrame(() => setCustomColorsReady(true));
+    return () => {
+      cancelAnimationFrame(rafId);
+      setCustomColorsReady(false);
+    };
+  }, [isOpen, activeTab]);
 
   useBackHandler(isOpen && !previewMobileOpen, onClose, "settings-modal");
   useBackHandler(previewMobileOpen, () => setPreviewMobileOpen(false), "settings-preview-mobile");
@@ -303,9 +383,10 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
   const isAppearance = activeTab === "appearance";
   const showSidePreview = isAppearance && previewVisible;
+  const rootComputedStyle = isAppearance ? getRootComputedStyle() : null;
 
   const previewPanel = (
-    <aside className="hidden lg:flex w-[380px] xl:w-[400px] shrink-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl overflow-hidden flex-col max-h-[90vh] animate-scaleIn">
+    <aside className="hidden lg:flex w-[380px] xl:w-[400px] shrink-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl overflow-hidden flex-col max-h-[90vh]">
       <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
         <div className="min-w-0">
           <p className="text-xs font-bold text-zinc-900 dark:text-white leading-tight">Live preview</p>
@@ -345,15 +426,15 @@ const SettingsModal = ({ isOpen, onClose }) => {
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--modal-backdrop)] backdrop-blur-md animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn">
       {/* Backdrop */}
       <div className="fixed inset-0" onClick={onClose} />
 
       {/* Settings + standalone preview — preview docks left / right on desktop */}
-      <div className={`relative z-10 w-full flex flex-col lg:flex-row items-stretch justify-center gap-4 max-h-[92dvh] sm:max-h-[90vh] ${isAppearance ? "lg:max-w-6xl" : "lg:max-w-xl"}`}>
+      <div className={`relative z-10 w-full flex flex-col lg:flex-row items-stretch justify-center gap-4 max-h-[92dvh] sm:max-h-[90vh] animate-scaleIn ${isAppearance ? "lg:max-w-6xl" : "lg:max-w-xl"}`}>
         {showSidePreview && previewSide === "left" && previewPanel}
         {/* Main Modal Card — bottom sheet on mobile, centered dialog on desktop */}
-        <div className="relative w-full lg:flex-1 lg:min-w-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] animate-scaleIn">
+        <div className="relative w-full lg:flex-1 lg:min-w-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
@@ -536,6 +617,64 @@ const SettingsModal = ({ isOpen, onClose }) => {
                       />
                     </button>
                   </div>
+
+                  {/* Style Selector for Keystroke Animations (Mobile & Desktop) */}
+                  <div className="pt-2 border-t border-black/5 dark:border-white/5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        Keystroke Animation Style (Mobile & Desktop)
+                      </span>
+                      {!typingShockwavesEnabled && (
+                        <span className="text-[10px] text-amber-500 font-medium">
+                          Select a style to enable
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+                      {KEYSTROKE_ANIMATIONS.map((anim) => {
+                        const isSelected = typingAnimationStyle === anim.id;
+                        return (
+                          <button
+                            key={anim.id}
+                            type="button"
+                            onClick={() => {
+                              setTypingAnimationStyle(anim.id);
+                              if (!typingShockwavesEnabled) {
+                                setTypingShockwavesEnabled(true);
+                              }
+                            }}
+                            className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all active:scale-[0.98] cursor-pointer ${
+                              isSelected && typingShockwavesEnabled
+                                ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/35"
+                                : "border-black/5 dark:border-white/5 hover:border-black/15 dark:hover:border-white/15 bg-black/[0.015] dark:bg-white/[0.02]"
+                            }`}
+                          >
+                            <KeystrokePresetIcon styleId={anim.id} />
+
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-[11.5px] font-bold text-zinc-900 dark:text-white truncate">
+                                {anim.name}
+                              </span>
+                              <span className="block text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
+                                {anim.tagline}
+                              </span>
+                            </span>
+
+                            <span
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                                isSelected && typingShockwavesEnabled
+                                  ? "border-accent-primary bg-accent-primary text-white"
+                                  : "border-black/15 dark:border-white/15"
+                              }`}
+                            >
+                              {isSelected && typingShockwavesEnabled && <Check size={10} strokeWidth={3} />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -642,18 +781,24 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
 
                 <div className="rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] p-3 sm:p-4 space-y-4">
-                  {CUSTOM_COLOR_GROUPS.map((group) => (
-                    <div key={group.id} className="space-y-1">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-2">
-                        {group.label}
-                      </p>
-                      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-3 gap-y-0.5">
-                        {group.fields.map((field) => (
-                          <CustomColorRow key={field.id} field={field} />
-                        ))}
+                  {customColorsReady ? (
+                    CUSTOM_COLOR_GROUPS.map((group) => (
+                      <div key={group.id} className="space-y-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-2">
+                          {group.label}
+                        </p>
+                        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-3 gap-y-0.5">
+                          {group.fields.map((field) => (
+                            <CustomColorRow key={field.id} field={field} computedStyle={rootComputedStyle} />
+                          ))}
+                        </div>
                       </div>
+                    ))
+                  ) : (
+                    <div className="py-6 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
+                      Loading custom palette...
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
             </div>
@@ -815,7 +960,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
       {/* Mobile standalone preview popup */}
       {isAppearance && previewMobileOpen && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn lg:hidden">
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/60 animate-backdropIn lg:hidden">
           <div className="fixed inset-0" onClick={() => setPreviewMobileOpen(false)} />
           <div className="relative w-full max-w-md bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl shadow-2xl z-10 overflow-hidden flex flex-col max-h-[85dvh] animate-scaleIn">
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">

@@ -85,11 +85,11 @@ const SetStatusModal = ({ onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn select-none overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none overflow-y-auto"
     >
       <section
         onClick={(e) => e.stopPropagation()}
-        className="relative overflow-hidden rounded-3xl bg-white/95 dark:bg-[#121117]/95 backdrop-blur-3xl p-6 sm:p-7 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-2xl w-full animate-scaleIn my-8"
+        className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 sm:p-7 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-2xl w-full animate-scaleIn my-8"
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-4 mb-4 border-b border-black/10 dark:border-white/10">
@@ -116,7 +116,7 @@ const SetStatusModal = ({ onClose }) => {
         </div>
 
         {/* Avatar Preview with Live Status Pill */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.03] backdrop-blur-xl mb-4 border border-black/10 dark:border-white/10 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.03] mb-4 border border-black/10 dark:border-white/10 shadow-sm">
           <div className="flex items-center gap-3">
             <div className="relative">
               <img

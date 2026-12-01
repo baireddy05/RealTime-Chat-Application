@@ -167,7 +167,7 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-black/75 animate-backdropIn"
       onClick={(e) => {
         if (e.target === e.currentTarget && !sending) onClose();
       }}

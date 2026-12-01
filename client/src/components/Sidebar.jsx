@@ -7,10 +7,15 @@ import { useAuthStore } from "../store/useAuthStore";
 import { useFriendStore } from "../store/useFriendStore";
 import { useCallStore } from "../store/useCallStore";
 import { axiosInstance } from "../lib/axios";
-import { lazyWithRetry } from "../lib/lazyWithRetry";
+import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
 const CreateGroupModal = lazyWithRetry(() => import("./CreateGroupModal"));
 const LabelsManagerModal = lazyWithRetry(() => import("./LabelsManagerModal"));
 const ChannelsModal = lazyWithRetry(() => import("./ChannelsModal"));
+
+const SIDEBAR_LAZY_MODALS = [CreateGroupModal, LabelsManagerModal, ChannelsModal];
+const SIDEBAR_SUSPENSE_FALLBACK = (
+  <div className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] animate-backdropIn" />
+);
 import MessageTicks from "./MessageTicks";
 import { soundManager, CHAT_TONES } from "../lib/sound";
 import { isChatLocked, isChatLockedAnywhere, setChatLocked, hasChatPin } from "../lib/chatLock";
@@ -124,6 +129,7 @@ const Sidebar = ({
   onOpenStatus,
   onViewStatus,
   onOpenStarred,
+  onPreloadModals,
   handleInstallPWA,
   logout,
 }) => {
@@ -1706,7 +1712,15 @@ const Sidebar = ({
             {/* Options Dropdown Menu */}
             <div className="relative" ref={optionsDropdownRef}>
               <button
-                onClick={() => setShowOptionsDropdown(!showOptionsDropdown)}
+                onPointerEnter={() => {
+                  preloadLazyComponents(SIDEBAR_LAZY_MODALS);
+                  onPreloadModals?.();
+                }}
+                onClick={() => {
+                  preloadLazyComponents(SIDEBAR_LAZY_MODALS);
+                  onPreloadModals?.();
+                  setShowOptionsDropdown(!showOptionsDropdown);
+                }}
                 className="p-2 md:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
                 title="More options"
                 type="button"
@@ -2419,7 +2433,7 @@ const Sidebar = ({
         </div>
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={SIDEBAR_SUSPENSE_FALLBACK}>
         {isLocalCreateGroupOpen && <CreateGroupModal onClose={() => setIsLocalCreateGroupOpen(false)} />}
         {showLabelsManager && <LabelsManagerModal onClose={() => setShowLabelsManager(false)} />}
         {showChannelsModal && (
@@ -2430,7 +2444,7 @@ const Sidebar = ({
       {showOptionsDropdown && typeof document !== "undefined" && createPortal(
         <>
           <div
-            className="fixed inset-0 z-[99998] bg-black/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[99998] bg-black/40 animate-backdropIn"
             onClick={(e) => {
               e.stopPropagation();
               setShowOptionsDropdown(false);
@@ -2840,6 +2854,6 @@ const Sidebar = ({
   );
 };
 
-export default Sidebar;
+export default memo(Sidebar);
 
 

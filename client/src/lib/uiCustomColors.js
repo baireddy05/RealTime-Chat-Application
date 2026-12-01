@@ -198,22 +198,32 @@ export const darkenHex = (hex, amount = 0.18) => {
   return rgbToHex(rgb[0] * (1 - amount), rgb[1] * (1 - amount), rgb[2] * (1 - amount));
 };
 
-/** Read the live value of a CSS variable from <html> (inline or computed). */
-export const readLiveVar = (name) => {
+/** Read the live value of a CSS variable from <html> (inline, optional computed snapshot, or fallback). */
+export const readLiveVar = (name, computedStyle = null) => {
   try {
     const inline = document.documentElement.style.getPropertyValue(name).trim();
     if (inline) return inline;
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const cs = computedStyle || getComputedStyle(document.documentElement);
+    return cs.getPropertyValue(name).trim();
   } catch {
     return "";
   }
 };
 
+/** Capture a single CSSStyleDeclaration snapshot so callers can read many vars without repeated lookups. */
+export const getRootComputedStyle = () => {
+  try {
+    return getComputedStyle(document.documentElement);
+  } catch {
+    return null;
+  }
+};
+
 /** Resolve a field's current color as #rrggbb for the picker input. */
-export const fieldCurrentHex = (field, fallback = "#888888") => {
+export const fieldCurrentHex = (field, fallback = "#888888", computedStyle = null) => {
   if (!field || !Array.isArray(field.vars)) return fallback;
   for (const name of field.vars) {
-    const parsed = cssToHex(readLiveVar(name));
+    const parsed = cssToHex(readLiveVar(name, computedStyle));
     if (parsed) return parsed.hex;
   }
   return fallback;

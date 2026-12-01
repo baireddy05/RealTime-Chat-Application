@@ -6,7 +6,7 @@ import { useThemeStore } from "../store/useThemeStore";
 import { useCallStore } from "../store/useCallStore";
 import { useGroupCallStore } from "../store/useGroupCallStore";
 import MessageInput from "./MessageInput";
-import { lazyWithRetry } from "../lib/lazyWithRetry";
+import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
 // Modals and secondary drawers are code-split to keep ChatPane initial mount fast and lean
 const ImageModal = lazyWithRetry(() => import("./ImageModal"));
 const ForwardModal = lazyWithRetry(() => import("./ForwardModal"));
@@ -21,6 +21,25 @@ const ChatThemeModal = lazyWithRetry(() => import("./ChatThemeModal"));
 const ThreadDrawer = lazyWithRetry(() => import("./ThreadDrawer"));
 const MessageInfoModal = lazyWithRetry(() => import("./MessageInfoModal"));
 const RemindModal = lazyWithRetry(() => import("./RemindModal"));
+
+const CHAT_LAZY_MODALS = [
+  ImageModal,
+  ForwardModal,
+  StarredDrawer,
+  TasksDrawer,
+  GroupInfoModal,
+  ContactInfoModal,
+  QuickNotesDrawer,
+  ScheduledMessagesModal,
+  ChatThemeModal,
+  ThreadDrawer,
+  MessageInfoModal,
+  RemindModal,
+];
+
+const CHAT_MODAL_FALLBACK = (
+  <div className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] animate-backdropIn" />
+);
 
 import { soundManager } from "../lib/sound";
 import { notificationManager } from "../lib/notification";
@@ -88,6 +107,25 @@ const ChatHeader = memo(() => (
 const ChatPane = ({ onBack }) => {
   const theme = useThemeStore((s) => s.theme);
   const activeUiThemeId = useThemeStore((s) => s.uiThemeId);
+
+  useEffect(() => {
+    let cancelled = false;
+    const runPreload = () => {
+      if (!cancelled) preloadLazyComponents(CHAT_LAZY_MODALS);
+    };
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      const idleId = window.requestIdleCallback(runPreload, { timeout: 1800 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback?.(idleId);
+      };
+    }
+    const timer = setTimeout(runPreload, 800);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
   // Selective subscriptions: each selector re-renders only when its own slice
   // changes. The previous whole-store subscription re-rendered this entire
   // pane (header, list, input) on every unrelated store write (tasks, events,
@@ -1297,7 +1335,7 @@ const ChatPane = ({ onBack }) => {
             {showChatOptions && typeof document !== "undefined" && createPortal(
                 <>
                   <div
-                    className="fixed inset-0 z-[99998] bg-black/40 backdrop-blur-[2px]"
+                    className="fixed inset-0 z-[99998] bg-black/40 animate-backdropIn"
                     onClick={(e) => {
                       e.stopPropagation();
                       setShowChatOptions(false);
@@ -1820,8 +1858,8 @@ const ChatPane = ({ onBack }) => {
 
       {/* Delete confirmation */}
       {messageToDelete && (
-        <div onClick={() => setMessageToDelete(null)} className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-          <div onClick={(e) => e.stopPropagation()} className="bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-3xl p-6 max-w-sm w-full shadow-glass space-y-4 animate-scaleIn text-theme-main">
+        <div onClick={() => setMessageToDelete(null)} className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn">
+          <div onClick={(e) => e.stopPropagation()} className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl p-6 max-w-sm w-full shadow-glass space-y-4 animate-scaleIn text-theme-main">
             <div className="flex items-start gap-3.5">
               <div className="w-10 h-10 rounded-xl bg-red-500/15 text-red-500 flex items-center justify-center flex-shrink-0"><Trash2 size={18} /></div>
               <div>
@@ -1838,7 +1876,7 @@ const ChatPane = ({ onBack }) => {
         </div>
       )}
 
-      <Suspense fallback={null}>
+      <Suspense fallback={CHAT_MODAL_FALLBACK}>
         {forwardingMessage && <ForwardModal message={forwardingMessage} onClose={() => setForwardingMessage(null)} />}
         {bulkForwardMessages && (
           <ForwardModal
@@ -1874,11 +1912,11 @@ const ChatPane = ({ onBack }) => {
       {fullReactionPickerMsgId && (
         <div
           onClick={() => setFullReactionPickerMsgId(null)}
-          className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[340px] rounded-3xl shadow-2xl animate-scaleIn overflow-hidden border border-[var(--glass-border)] backdrop-blur-2xl bg-[var(--glass-heavy)] text-theme-main"
+            className="w-full max-w-[340px] rounded-3xl shadow-2xl animate-scaleIn overflow-hidden border border-[var(--glass-border)] bg-[var(--glass-heavy-opaque)] text-theme-main"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)] bg-[var(--glass-header)]">
               <span className="text-xs font-semibold text-theme-main">React with Any Emoji</span>
@@ -1922,4 +1960,4 @@ const ChatPane = ({ onBack }) => {
   );
 };
 
-export default ChatPane;
+export default memo(ChatPane);

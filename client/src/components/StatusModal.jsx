@@ -242,7 +242,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
 
   return (
     <div 
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] backdrop-blur-md flex items-center justify-center animate-fadeIn p-4 max-md:p-0 select-none"
+      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center animate-backdropIn p-4 max-md:p-0 select-none"
       onClick={onClose}
     >
       {/* Story Viewer Overlay */}

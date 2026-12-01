@@ -26,7 +26,7 @@ const IncomingCallModal = () => {
 
   const modalContent = (
     <div 
-      className="fixed inset-0 top-0 left-0 right-0 bottom-0 z-[9999] w-screen h-screen h-[100dvh] bg-[var(--modal-backdrop)] backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn select-none"
+      className="fixed inset-0 top-0 left-0 right-0 bottom-0 z-[9999] w-screen h-screen h-[100dvh] bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
       style={{
         position: "fixed",
         top: 0,
@@ -40,7 +40,7 @@ const IncomingCallModal = () => {
       onClick={handleReject}
     >
       <div 
-        className="w-full max-w-sm glass-panel border border-[var(--glass-border)] rounded-3xl p-6 shadow-glass flex flex-col items-center text-center animate-scaleIn relative overflow-hidden bg-[var(--glass-heavy)] backdrop-blur-3xl text-theme-main"
+        className="w-full max-w-sm glass-panel border border-[var(--glass-border)] rounded-3xl p-6 shadow-glass flex flex-col items-center text-center animate-scaleIn relative overflow-hidden bg-[var(--glass-heavy-opaque)] text-theme-main"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Ambient background glow */}

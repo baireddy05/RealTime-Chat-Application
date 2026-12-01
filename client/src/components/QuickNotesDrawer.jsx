@@ -118,7 +118,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
   return (
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-[var(--modal-backdrop)] backdrop-blur-sm animate-fadeIn cursor-pointer"
+      className="fixed inset-0 z-50 flex justify-end bg-[var(--modal-backdrop)] animate-backdropIn cursor-pointer"
     >
       <div 
         className="w-full max-w-md h-full bg-[var(--glass-heavy-opaque)] border-l border-[var(--glass-border)] text-theme-main shadow-2xl flex flex-col overflow-hidden animate-slideInRight cursor-default"

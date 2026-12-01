@@ -12,6 +12,7 @@ import {
   getConversationKey,
 } from "../lib/crypto";
 import { imageSnippet } from "../lib/attachments";
+import { normalizeKeystrokeAnimation } from "../lib/keystrokeAnimations";
 
 // Typing-indicator TTL timers (module scope: survives re-subscribes so a
 // lost `stopTyping` can never leave a permanent ghost "typing..." badge).
@@ -102,6 +103,13 @@ export const useChatStore = create((set, get) => ({
       return v !== null ? JSON.parse(v) : true;
     } catch {
       return true;
+    }
+  })(),
+  typingAnimationStyle: (() => {
+    try {
+      return normalizeKeystrokeAnimation(localStorage.getItem("pulse_typing_animation_style"));
+    } catch {
+      return "ripple";
     }
   })(),
   chatThemes: (() => {
@@ -286,6 +294,15 @@ export const useChatStore = create((set, get) => ({
       console.error(e);
     }
     set({ typingShockwavesEnabled: val });
+  },
+  setTypingAnimationStyle: (styleId) => {
+    const normalized = normalizeKeystrokeAnimation(styleId);
+    try {
+      localStorage.setItem("pulse_typing_animation_style", normalized);
+    } catch (e) {
+      console.error(e);
+    }
+    set({ typingAnimationStyle: normalized });
   },
 
   setChatTheme: (chatId, themeConfigOrId) => {

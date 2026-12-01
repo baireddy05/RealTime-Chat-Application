@@ -172,11 +172,11 @@ const ProfileModal = ({ onClose }) => {
   return (
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--modal-backdrop)] backdrop-blur-md sm:p-4 animate-fadeIn select-none"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--modal-backdrop)] sm:p-4 animate-backdropIn select-none"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy)] backdrop-blur-3xl rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] border border-[var(--glass-border)] text-theme-main animate-scaleIn"
+        className="bg-[var(--glass-heavy-opaque)] rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] border border-[var(--glass-border)] text-theme-main animate-scaleIn"
       >
         {/* Profile Header */}
         <div className="border-b border-[var(--glass-divider)] px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between bg-[var(--glass-header)] shrink-0">
@@ -222,7 +222,7 @@ const ProfileModal = ({ onClose }) => {
               </div>
               
               {/* Camera Hover Overlay */}
-              <div className="absolute inset-0 rounded-full bg-black/50 flex flex-col items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-xs">
+              <div className="absolute inset-0 rounded-full bg-black/55 flex flex-col items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity">
                 <Camera size={22} />
                 <span className="text-[10px] uppercase font-bold tracking-wider mt-1 text-white">Change</span>
               </div>
@@ -256,7 +256,13 @@ const ProfileModal = ({ onClose }) => {
                   }`}
                   title={`Preset ${idx + 1}`}
                 >
-                  <img src={url} alt={`Preset ${idx + 1}`} className="w-full h-full object-cover" />
+                  <img
+                    src={url}
+                    alt={`Preset ${idx + 1}`}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                  />
                 </button>
               ))}
               <button

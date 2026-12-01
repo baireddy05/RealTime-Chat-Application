@@ -73,11 +73,11 @@ const ThreadDrawer = ({ onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] backdrop-blur-md flex justify-end animate-fadeIn"
+      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex justify-end animate-backdropIn"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm sm:max-w-md md:max-w-lg bg-[var(--glass-heavy)] backdrop-blur-2xl h-full shadow-glass border-l border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main"
+        className="w-full max-w-sm sm:max-w-md md:max-w-lg bg-[var(--glass-heavy-opaque)] h-full shadow-glass border-l border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main"
       >
         {/* Drawer Header */}
         <div className="min-h-16 px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)] flex-shrink-0">
@@ -348,7 +348,7 @@ const ThreadDrawer = ({ onClose }) => {
         </div>
 
         {/* Thread Reply Composer */}
-        <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-border)] bg-[var(--glass-surface)]/90 backdrop-blur-xl flex-shrink-0">
+        <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-border)] bg-[var(--glass-heavy-opaque)] flex-shrink-0">
           <form onSubmit={handleSend} className="flex items-center gap-2">
             <div className="flex-1 relative flex items-center">
               <input

@@ -71,11 +71,11 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-backdrop)] backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-backdrop)] animate-backdropIn"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[var(--glass-heavy)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[80vh] animate-scaleIn smooth-gpu"
+        className="w-full max-w-md bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[80vh] animate-scaleIn smooth-gpu"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

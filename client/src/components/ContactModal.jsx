@@ -132,11 +132,11 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
   // hijack `fixed` positioning and clip the modal to the chat pane.
   const modalContent = (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn"
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-lg bg-[var(--glass-heavy)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[90vh] animate-scaleIn"
+        className="relative w-full max-w-lg bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[90vh] animate-scaleIn"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}

@@ -159,7 +159,7 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
     !!authUser?._id && selectedTarget?.type === "user" && selectedTarget?.id === authUser._id;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--modal-backdrop)] backdrop-blur-md animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--modal-backdrop)] animate-backdropIn">
       {/* Top Floating Controls */}
       <div className="absolute top-[max(1rem,env(safe-area-inset-top))] inset-x-3 md:inset-x-8 z-20 pointer-events-none flex flex-col items-center gap-2 md:flex-row md:justify-between">
         <div className="bg-[var(--glass-heavy)] backdrop-blur-xl border border-[var(--glass-border)] rounded-full px-4 py-1.5 text-xs text-theme-muted pointer-events-auto flex items-center gap-2 shadow-glass">
@@ -304,11 +304,11 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
       {/* Forwarding Modal Dialog */}
       {isForwardOpen && (
         <div
-          className="absolute inset-0 z-30 flex items-center justify-center bg-[var(--modal-backdrop)] backdrop-blur-md p-4 animate-fadeIn"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-[var(--modal-backdrop)] p-4 animate-backdropIn"
           onClick={() => setIsForwardOpen(false)}
         >
           <div
-            className="bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] w-full max-w-md rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[85vh] text-theme-main"
+            className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] w-full max-w-md rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[85vh] text-theme-main"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)]">

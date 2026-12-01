@@ -323,8 +323,8 @@ img.emoji {
 /* ── Liquid Glass Core Utility (used on Sidebar, ChatPane, Header) ── */
 .liquid-glass {
   background: var(--glass-panel);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
   border: 1px solid var(--glass-border);
   border-top-color: var(--glass-border-top);
   box-shadow: var(--glass-shadow);
@@ -333,8 +333,8 @@ img.emoji {
 /* ── Liquid Frosted Glass Panels & Surfaces (Matching Reference Image) ── */
 .glass-panel {
   background: var(--glass-panel);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-top);
   box-shadow: var(--glass-shadow);
@@ -342,30 +342,30 @@ img.emoji {
 
 .glass-sidebar {
   background: var(--glass-sidebar);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
   border-right: 1px solid var(--glass-border);
   box-shadow: inset -1px 0 0 0 var(--glass-divider);
 }
 
 .glass-chat {
   background: var(--glass-chat);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
 }
 
 .glass-header {
   background: var(--glass-header);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
   border-bottom: 1px solid var(--glass-border);
   box-shadow: inset 0 1px 0 0 var(--glass-border-top);
 }
 
 .glass-surface {
   background: var(--glass-surface);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-top);
   box-shadow: var(--glass-shadow);
@@ -373,8 +373,8 @@ img.emoji {
 
 .glass-heavy {
   background: var(--glass-heavy);
-  backdrop-filter: blur(40px) saturate(160%);
-  -webkit-backdrop-filter: blur(40px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-specular);
   box-shadow: var(--glass-shadow);
@@ -448,62 +448,72 @@ img.emoji {
 
 /* ── Apple-style Keyframes ── */
 @layer utilities {
+  .animate-backdropIn,
+  .animate-fade-in {
+    animation: backdropIn 0.14s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
   .animate-fadeIn {
-    animation: fadeIn 0.25s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    animation: fadeIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .animate-scaleIn {
-    animation: scaleIn 0.3s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    animation: scaleIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .animate-slideUp {
-    animation: slideUp 0.35s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    animation: slideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .animate-messageIn {
-    animation: messageIn 0.2s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    animation: messageIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .animate-modalIn {
-    animation: modalIn 0.3s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    animation: modalIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  @keyframes backdropIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
   }
 
   @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(4px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from { opacity: 0; transform: translate3d(0, 4px, 0); }
+    to   { opacity: 1; transform: none; }
   }
 
   @keyframes scaleIn {
-    from { opacity: 0; transform: scale(0.96); }
-    to   { opacity: 1; transform: scale(1); }
+    from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.965); }
+    to   { opacity: 1; transform: none; }
   }
 
   @keyframes slideUp {
-    from { opacity: 0; transform: translateY(16px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from { opacity: 0; transform: translate3d(0, 14px, 0); }
+    to   { opacity: 1; transform: none; }
   }
 
   @keyframes messageIn {
-    from { opacity: 0; transform: translateY(4px) scale(0.99); }
-    to   { opacity: 1; transform: translateY(0) scale(1); }
+    from { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.99); }
+    to   { opacity: 1; transform: none; }
   }
 
   @keyframes modalIn {
-    from { opacity: 0; transform: scale(0.96) translateY(8px); }
-    to   { opacity: 1; transform: scale(1) translateY(0); }
+    from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.965); }
+    to   { opacity: 1; transform: none; }
   }
 
   /* ── Single Liquid Glass Typing Wave (Slow, Graceful & Single Wave) ── */
   @keyframes singleTypingWave {
     0% {
-      transform: scale(0.04);
+      transform: scale3d(0.04, 0.04, 1);
       opacity: 0.95;
     }
     35% {
       opacity: 0.65;
     }
     100% {
-      transform: scale(2.4);
+      transform: scale3d(2.4, 2.4, 1);
       opacity: 0;
     }
   }
@@ -511,6 +521,159 @@ img.emoji {
   .animate-single-typing-wave {
     animation: singleTypingWave 2.0s cubic-bezier(0.12, 0.85, 0.22, 1) forwards;
     transform-origin: center center;
+    will-change: transform, opacity;
+  }
+
+  /* ── Mobile Keystroke Micro-Ripples & Capsule Contour Echo (GPU transform+opacity only) ── */
+  @keyframes mobileKeyRipple {
+    0% {
+      opacity: 0.72;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.2, 0.2, 1);
+    }
+    45% {
+      opacity: 0.34;
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(-50%, -50%, 0) scale3d(1.25, 1.25, 1);
+    }
+  }
+
+  @keyframes mobileKeyGlow {
+    0% {
+      opacity: 0.52;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.28, 0.28, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(-50%, -50%, 0) scale3d(1.15, 1.15, 1);
+    }
+  }
+
+  @keyframes mobileSendRipple {
+    0% {
+      opacity: 0.85;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.24, 0.24, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(-50%, -50%, 0) scale3d(1.7, 1.7, 1);
+    }
+  }
+
+  @keyframes composerEchoUp {
+    0% {
+      opacity: 0.5;
+      transform: translate3d(0, 0, 0) scale3d(0.992, 1, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(0, -14px, 0) scale3d(1.016, 1.1, 1);
+    }
+  }
+
+  .animate-mobile-key-ripple {
+    animation: mobileKeyRipple 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-mobile-key-glow {
+    animation: mobileKeyGlow 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-mobile-send-ripple {
+    animation: mobileSendRipple 0.54s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-composer-echo {
+    animation: composerEchoUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  /* ── Additional Keystroke Styles (Aurora, Firefly Sparks, Sonic Echo) — Desktop & Mobile ── */
+  @keyframes keystrokeAurora {
+    0% {
+      opacity: 0.72;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.24, 0.24, 1);
+    }
+    40% {
+      opacity: 0.48;
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(-50%, -50%, 0) scale3d(1.45, 1.45, 1);
+    }
+  }
+
+  @keyframes keystrokeSparkA {
+    0% {
+      opacity: 0.95;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.5, 0.5, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(calc(-50% - 14px), calc(-50% - 34px), 0) scale3d(1.1, 1.1, 1);
+    }
+  }
+
+  @keyframes keystrokeSparkB {
+    0% {
+      opacity: 0.95;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.6, 0.6, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(-50%, calc(-50% - 44px), 0) scale3d(0.95, 0.95, 1);
+    }
+  }
+
+  @keyframes keystrokeSparkC {
+    0% {
+      opacity: 0.95;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.5, 0.5, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(calc(-50% + 14px), calc(-50% - 30px), 0) scale3d(1.05, 1.05, 1);
+    }
+  }
+
+  @keyframes keystrokeSonicInner {
+    0% {
+      opacity: 0.8;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.14, 0.14, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(-50%, -50%, 0) scale3d(1.05, 1.05, 1);
+    }
+  }
+
+  .animate-keystroke-aurora {
+    animation: keystrokeAurora 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-keystroke-spark-a {
+    animation: keystrokeSparkA 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-keystroke-spark-b {
+    animation: keystrokeSparkB 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-keystroke-spark-c {
+    animation: keystrokeSparkC 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-keystroke-sonic-inner {
+    animation: keystrokeSonicInner 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.06s backwards;
+    animation-fill-mode: forwards;
     will-change: transform, opacity;
   }
 
@@ -604,26 +767,27 @@ img.emoji {
 
   /* Tactile Interactive Keystroke Ripple for Input Capsule (Mobile & Desktop) */
   .capsule-typing-pulse {
-    transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-                box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-                background-color 0.22s ease,
-                transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
-    will-change: border-color, box-shadow;
+    transition: border-color 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                background-color 0.2s ease,
+                transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: border-color, transform;
   }
 
   .capsule-typing-pulse.active {
-    border-color: rgba(255, 255, 255, 0.38) !important;
-    border-top-color: rgba(255, 255, 255, 0.65) !important;
-    box-shadow: 0 4px 22px -2px rgba(0, 0, 0, 0.45), 
-                0 0 16px 1px rgba(255, 255, 255, 0.14), 
-                inset 0 1px 2px rgba(255, 255, 255, 0.35) !important;
+    border-color: rgba(var(--accent-primary-rgb), 0.45) !important;
+    border-top-color: rgba(var(--accent-primary-rgb), 0.72) !important;
+    transform: scale3d(1.004, 1.004, 1);
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4),
+                0 0 14px -2px rgba(var(--accent-primary-rgb), 0.24),
+                inset 0 1px 1.5px rgba(var(--accent-primary-rgb), 0.26) !important;
   }
 
   :root[data-theme="light"] .capsule-typing-pulse.active {
-    border-color: rgba(0, 0, 0, 0.28) !important;
-    border-top-color: rgba(0, 0, 0, 0.42) !important;
-    box-shadow: 0 4px 18px -2px rgba(0, 0, 0, 0.08), 
-                0 0 12px 1px rgba(0, 0, 0, 0.05), 
+    border-color: rgba(var(--accent-primary-rgb), 0.42) !important;
+    border-top-color: rgba(var(--accent-primary-rgb), 0.64) !important;
+    box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.08),
+                0 0 12px -2px rgba(var(--accent-primary-rgb), 0.18),
                 inset 0 1px 1.5px #ffffff !important;
   }
 
@@ -737,19 +901,19 @@ img.emoji {
   }
 
   .animate-slideLeft {
-    animation: slideLeftDrawer 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: slideLeftDrawer 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .animate-slideInRight {
-    animation: slideInRightPanel 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: slideInRightPanel 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .animate-slideDown {
-    animation: slideDownBar 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: slideDownBar 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .animate-scale-up {
-    animation: scaleUpDialog 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: scaleUpDialog 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .animate-chat-enter {
@@ -1113,6 +1277,15 @@ img.emoji {
   .animate-home-logo-wave-3,
   .animate-home-logo-breath,
   .animate-single-typing-wave,
+  .animate-mobile-key-ripple,
+  .animate-mobile-key-glow,
+  .animate-mobile-send-ripple,
+  .animate-composer-echo,
+  .animate-keystroke-aurora,
+  .animate-keystroke-spark-a,
+  .animate-keystroke-spark-b,
+  .animate-keystroke-spark-c,
+  .animate-keystroke-sonic-inner,
   .animate-typing-dot-1,
   .animate-typing-dot-2,
   .animate-typing-dot-3,
@@ -1124,6 +1297,8 @@ img.emoji {
   .animate-scale-up,
   .animate-chat-enter,
   .animate-spin-slow,
+  .animate-backdropIn,
+  .animate-fade-in,
   .animate-fadeIn,
   .animate-scaleIn,
   .animate-slideUp,

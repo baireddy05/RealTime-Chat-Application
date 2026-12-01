@@ -35,11 +35,11 @@ const StarredDrawer = ({ onClose, onJumpToMessage }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] backdrop-blur-md flex justify-end animate-fadeIn"
+      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex justify-end animate-backdropIn"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm sm:max-w-md bg-[var(--glass-heavy)] backdrop-blur-2xl h-full sm:h-auto sm:max-h-[92dvh] sm:m-3 sm:rounded-3xl shadow-glass border-l sm:border border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main overflow-hidden"
+        className="w-full max-w-sm sm:max-w-md bg-[var(--glass-heavy-opaque)] h-full sm:h-auto sm:max-h-[92dvh] sm:m-3 sm:rounded-3xl shadow-glass border-l sm:border border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main overflow-hidden"
       >
         {/* Header */}
         <div className="px-4 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-[var(--glass-divider)] flex items-center justify-between bg-[var(--glass-header)] flex-shrink-0">

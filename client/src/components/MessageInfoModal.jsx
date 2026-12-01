@@ -55,11 +55,11 @@ const MessageInfoModal = ({ message, onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn select-none overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none overflow-y-auto"
     >
       <section
         onClick={(e) => e.stopPropagation()}
-        className="relative overflow-hidden rounded-3xl bg-white/95 dark:bg-[#121117]/95 backdrop-blur-3xl p-6 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-md w-full animate-scaleIn my-8"
+        className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-md w-full animate-scaleIn my-8"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-black/10 dark:border-white/10">

@@ -80,6 +80,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
   const [isRecordingVideo, setIsRecordingVideo] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [isTypingPulse, setIsTypingPulse] = useState(false);
+  const [composerEchoes, setComposerEchoes] = useState([]);
   const [isWhisperMode, setIsWhisperMode] = useState(false);
   const [isAnnouncementMode, setIsAnnouncementMode] = useState(false);
   const [isHD, setIsHD] = useState(false);
@@ -89,6 +90,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
   const [isDictating, setIsDictating] = useState(false);
   const speechRecognitionRef = useRef(null);
   const pulseTimeoutRef = useRef(null);
+  const echoIdRef = useRef(0);
+  const lastEchoAtRef = useRef(0);
+  const echoTimeoutsRef = useRef(new Set());
 
   // Mobile Back Navigation handlers for input popups and previews
   useBackHandler(showLocationPickerModal, () => setShowLocationPickerModal(false), "input-location-modal");
@@ -165,6 +169,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
     setDraft,
     updateLiveLocation,
     stopLiveLocation,
+    typingShockwavesEnabled,
+    typingAnimationStyle,
   } = useChatStore();
   const { authUser, socket } = useAuthStore();
   const socketRef = useRef(socket);
@@ -378,18 +384,46 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
 
+  useEffect(() => {
+    const echoTimeouts = echoTimeoutsRef.current;
+    return () => {
+      if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
+      echoTimeouts.forEach((t) => clearTimeout(t));
+      echoTimeouts.clear();
+    };
+  }, []);
+
+  const triggerComposerEcho = () => {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (now - lastEchoAtRef.current < 160) return;
+    lastEchoAtRef.current = now;
+    const id = ++echoIdRef.current;
+    setComposerEchoes((prev) => [...prev.slice(-1), id]);
+    const t = setTimeout(() => {
+      echoTimeoutsRef.current.delete(t);
+      setComposerEchoes((prev) => prev.filter((item) => item !== id));
+    }, 420);
+    echoTimeoutsRef.current.add(t);
+  };
+
   const handleTextChange = (e) => {
     const val = e.target.value;
     const isAddingChar = val.length > text.length;
     setText(val);
     autoResizeInput(e.target);
 
-    // Satisfying, localized tactile keystroke pulse
-    setIsTypingPulse(true);
-    if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
-    pulseTimeoutRef.current = setTimeout(() => {
-      setIsTypingPulse(false);
-    }, 280);
+    if (typingShockwavesEnabled) {
+      // Satisfying, localized tactile keystroke pulse
+      setIsTypingPulse(true);
+      if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
+      pulseTimeoutRef.current = setTimeout(() => {
+        setIsTypingPulse(false);
+      }, 260);
+
+      if (isAddingChar && (typingAnimationStyle === "ripple" || typingAnimationStyle === "minimal")) {
+        triggerComposerEcho();
+      }
+    }
 
     // Subtle micro-haptic tick on supported mobile devices
     if (isAddingChar && typeof window !== "undefined" && window.navigator?.vibrate) {
@@ -429,7 +463,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
 
   const handleEmojiSelect = (emoji) => {
     setText((prev) => prev + emoji);
-    if (inputRef.current) emitPulseShockwave(inputRef.current);
+    if (typingShockwavesEnabled && inputRef.current) emitPulseShockwave(inputRef.current);
   };
 
   const handleImageChange = (e) => {
@@ -980,10 +1014,12 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
       scheduledDateIso = d.toISOString();
     }
 
-    if (sendBtnRef.current) {
-      emitPulseShockwave(sendBtnRef.current);
-    } else if (inputRef.current) {
-      emitPulseShockwave(inputRef.current);
+    if (typingShockwavesEnabled) {
+      if (sendBtnRef.current) {
+        emitPulseShockwave(sendBtnRef.current, undefined, "send");
+      } else if (inputRef.current) {
+        emitPulseShockwave(inputRef.current, undefined, "send");
+      }
     }
     
     setText("");
@@ -1286,7 +1322,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                       chars.pop();
                       return chars.join('');
                     });
-                    if (inputRef.current) emitPulseShockwave(inputRef.current);
+                    if (typingShockwavesEnabled && inputRef.current) emitPulseShockwave(inputRef.current);
                   }}
                   className="text-theme-muted hover:text-red-400 p-1 rounded-full hover:bg-[var(--glass-hover)] transition-colors"
                   title="Backspace"
@@ -1887,8 +1923,18 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
         </div>
       ) : (
         <form onSubmit={handleSendMessage} className="flex flex-col gap-1">
-          <div className={`flex items-end gap-1 sm:gap-1.5 px-2 py-1.5 rounded-[26px] glass-heavy border border-[var(--glass-border)] border-t-[var(--glass-border-top)] shadow-glass min-h-[46px] capsule-typing-pulse ${
-            isTypingPulse ? "active" : ""
+          <div className="relative">
+            {typingShockwavesEnabled &&
+              composerEchoes.map((echoId) => (
+                <span
+                  key={echoId}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-[26px] border animate-composer-echo"
+                  style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.45)" }}
+                />
+              ))}
+          <div className={`relative flex items-end gap-1 sm:gap-1.5 px-2 py-1.5 rounded-[26px] glass-heavy border border-[var(--glass-border)] border-t-[var(--glass-border-top)] shadow-glass min-h-[46px] capsule-typing-pulse ${
+            isTypingPulse && typingShockwavesEnabled ? "active" : ""
           }`}>
             {/* Attachment Button */}
             <button
@@ -1976,10 +2022,15 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                 <span
                   aria-hidden="true"
                   className={`w-1.5 h-1.5 rounded-full mx-1 shrink-0 transition-all duration-200 pointer-events-none ${
-                    isTypingPulse
-                      ? "bg-zinc-900 dark:bg-white scale-125 opacity-80 shadow-[0_0_8px_rgba(255,255,255,0.7)]"
+                    isTypingPulse && typingShockwavesEnabled
+                      ? "scale-125 opacity-95"
                       : "bg-zinc-400 dark:bg-zinc-600 scale-90 opacity-25"
                   }`}
+                  style={
+                    isTypingPulse && typingShockwavesEnabled
+                      ? { backgroundColor: "rgb(var(--accent-primary-rgb))" }
+                      : undefined
+                  }
                 />
               )}
             </div>
@@ -2095,6 +2146,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                 )}
               </button>
             </div>
+          </div>
           </div>
         </form>
       )}
