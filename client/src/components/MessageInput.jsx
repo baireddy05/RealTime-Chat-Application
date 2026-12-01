@@ -420,7 +420,12 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
         setIsTypingPulse(false);
       }, 260);
 
-      if (isAddingChar && (typingAnimationStyle === "ripple" || typingAnimationStyle === "minimal")) {
+      if (
+        isAddingChar &&
+        (typingAnimationStyle === "ripple" ||
+          typingAnimationStyle === "sonic" ||
+          typingAnimationStyle === "minimal")
+      ) {
         triggerComposerEcho();
       }
     }
@@ -1322,7 +1327,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                       chars.pop();
                       return chars.join('');
                     });
-                    if (typingShockwavesEnabled && inputRef.current) emitPulseShockwave(inputRef.current);
                   }}
                   className="text-theme-muted hover:text-red-400 p-1 rounded-full hover:bg-[var(--glass-hover)] transition-colors"
                   title="Backspace"
@@ -1929,8 +1933,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                 <span
                   key={echoId}
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-[26px] border animate-composer-echo"
-                  style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.45)" }}
+                  className="pointer-events-none absolute inset-0 rounded-[26px] border-2 animate-composer-echo"
+                  style={{ borderColor: "rgb(var(--accent-primary-rgb) / 0.68)" }}
                 />
               ))}
           <div className={`relative flex items-end gap-1 sm:gap-1.5 px-2 py-1.5 rounded-[26px] glass-heavy border border-[var(--glass-border)] border-t-[var(--glass-border-top)] shadow-glass min-h-[46px] capsule-typing-pulse ${

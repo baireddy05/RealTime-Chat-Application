@@ -1,101 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { getCaretCoordinates } from "../lib/pulseShockwave";
+import { KeystrokeShape } from "./KeystrokePreview";
 
 const MOBILE_BREAKPOINT = 768;
 const MOBILE_RIPPLE_THROTTLE_MS = 90;
+const DESKTOP_FORE_THROTTLE_MS = 75;
 const MOBILE_MAX_PULSES = 4;
 const DESKTOP_MAX_PULSES = 10;
-
-function renderPulseShape(pulse, animationStyle, isDesktop) {
-  if (pulse.variant === "send") {
-    return isDesktop ? (
-      <div className="absolute -top-[250px] -left-[250px] w-[500px] h-[500px] rounded-full border-2 border-[rgba(var(--accent-primary-rgb),0.55)] animate-single-typing-wave" />
-    ) : (
-      <span
-        className="absolute top-0 left-0 w-28 h-28 rounded-full border-2 animate-mobile-send-ripple"
-        style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.78)" }}
-      />
-    );
-  }
-
-  switch (animationStyle) {
-    case "aurora": {
-      const sizeClass = isDesktop ? "w-[420px] h-[420px]" : "w-32 h-32";
-      const alphaCenter = isDesktop ? 0.24 : 0.34;
-      const alphaMid = isDesktop ? 0.08 : 0.12;
-      return (
-        <span
-          className={`absolute top-0 left-0 ${sizeClass} rounded-full animate-keystroke-aurora`}
-          style={{
-            background: `radial-gradient(circle, rgba(var(--accent-primary-rgb), ${alphaCenter}) 0%, rgba(var(--accent-secondary-rgb), ${alphaMid}) 46%, transparent 72%)`,
-          }}
-        />
-      );
-    }
-
-    case "sparks": {
-      const dotSize = isDesktop ? "w-2 h-2" : "w-1.5 h-1.5";
-      const color = "rgb(var(--accent-primary-rgb))";
-      return (
-        <>
-          <span
-            className={`absolute top-0 left-0 ${dotSize} rounded-full animate-keystroke-spark-a`}
-            style={{ backgroundColor: color }}
-          />
-          <span
-            className={`absolute top-0 left-0 ${dotSize} rounded-full animate-keystroke-spark-b`}
-            style={{ backgroundColor: color }}
-          />
-          <span
-            className={`absolute top-0 left-0 ${dotSize} rounded-full animate-keystroke-spark-c`}
-            style={{ backgroundColor: color }}
-          />
-        </>
-      );
-    }
-
-    case "sonic": {
-      const outerClass = isDesktop
-        ? "w-[360px] h-[360px] border animate-mobile-key-ripple"
-        : "w-[100px] h-[100px] border-[1.5px] animate-mobile-key-ripple";
-      const innerClass = isDesktop
-        ? "w-[220px] h-[220px] border animate-keystroke-sonic-inner"
-        : "w-16 h-16 border animate-keystroke-sonic-inner";
-      return (
-        <>
-          <span
-            className={`absolute top-0 left-0 rounded-full ${outerClass}`}
-            style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.65)" }}
-          />
-          <span
-            className={`absolute top-0 left-0 rounded-full ${innerClass}`}
-            style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.45)" }}
-          />
-        </>
-      );
-    }
-
-    case "ripple":
-    default:
-      return isDesktop ? (
-        <div className="absolute -top-[250px] -left-[250px] w-[500px] h-[500px] rounded-full border-2 border-cyan-500/30 dark:border-cyan-400/50 shadow-[0_0_40px_rgba(0,240,255,0.15)] dark:shadow-[0_0_40px_rgba(0,255,157,0.30)] animate-single-typing-wave" />
-      ) : (
-        <>
-          <span
-            className="absolute top-0 left-0 w-14 h-14 rounded-full animate-mobile-key-glow"
-            style={{
-              background:
-                "radial-gradient(circle, rgba(var(--accent-primary-rgb), 0.28) 0%, transparent 72%)",
-            }}
-          />
-          <span
-            className="absolute top-0 left-0 w-[92px] h-[92px] rounded-full border-[1.5px] animate-mobile-key-ripple"
-            style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.65)" }}
-          />
-        </>
-      );
-  }
-}
 
 export default function TypingPulseBackground({
   showAmbient = true,
@@ -106,6 +17,7 @@ export default function TypingPulseBackground({
   const pulseIdRef = useRef(0);
   const timeoutsRef = useRef(new Set());
   const lastMobilePulseRef = useRef(0);
+  const lastDesktopForeRef = useRef(0);
 
   const ripplesActive = showRipples && animationStyle !== "minimal";
 
@@ -115,17 +27,32 @@ export default function TypingPulseBackground({
     const pending = timeoutsRef.current;
     const spawnPulse = (x, y, variant = "key") => {
       const isMobile = typeof window !== "undefined" && window.innerWidth < MOBILE_BREAKPOINT;
+      const now = performance.now();
+
       if (isMobile && variant !== "send") {
-        const now = performance.now();
         if (now - lastMobilePulseRef.current < MOBILE_RIPPLE_THROTTLE_MS) return;
         lastMobilePulseRef.current = now;
       }
 
+      // Desktop also emits crisp caret-level accents (essential for sparks/sonic/wallpapers)
+      const showForegroundOnDesktop =
+        !isMobile &&
+        (variant === "send" ||
+          animationStyle === "sparks" ||
+          animationStyle === "sonic" ||
+          now - lastDesktopForeRef.current >= DESKTOP_FORE_THROTTLE_MS);
+      if (!isMobile && showForegroundOnDesktop && variant !== "send") {
+        lastDesktopForeRef.current = now;
+      }
+
       const id = ++pulseIdRef.current;
       const limit = isMobile ? MOBILE_MAX_PULSES : DESKTOP_MAX_PULSES;
-      const ttl = isMobile ? 660 : animationStyle === "ripple" ? 2200 : 750;
+      const ttl = isMobile ? 840 : animationStyle === "ripple" ? 2200 : 880;
 
-      setPulses((prev) => [...prev.slice(-(limit - 1)), { id, x, y, isMobile, variant }]);
+      setPulses((prev) => [
+        ...prev.slice(-(limit - 1)),
+        { id, x, y, isMobile, variant, showDesktopFore: showForegroundOnDesktop },
+      ]);
 
       const t = setTimeout(() => {
         pending.delete(t);
@@ -136,7 +63,9 @@ export default function TypingPulseBackground({
 
     const handleInput = (e) => {
       const target = e.target;
-      if (!target) return;
+      if (!target || target.dataset?.noGlobalRipple === "true") return;
+      if (typeof e.inputType === "string" && e.inputType.startsWith("delete")) return;
+
       const isInput =
         target.tagName === "INPUT" ||
         target.tagName === "TEXTAREA" ||
@@ -170,9 +99,13 @@ export default function TypingPulseBackground({
 
   return (
     <>
-      {/* Desktop Ambient Canvas + Behind-Panel Keystroke Effects */}
+      {/* Desktop Ambient Canvas + Behind-Panel Atmospheric Waves */}
       {(showAmbient || ripplesActive) && (
-        <div className="hidden md:block fixed inset-0 pointer-events-none z-0 overflow-hidden select-none bg-background transition-colors duration-300">
+        <div
+          className={`hidden md:block fixed inset-0 pointer-events-none z-0 overflow-hidden select-none ${
+            showAmbient ? "bg-background transition-colors duration-300" : ""
+          }`}
+        >
           {showAmbient && (
             <>
               <div className="absolute inset-0 bg-gradient-to-b from-background via-[rgb(var(--bg-surface-rgb))] to-background opacity-95 transition-colors duration-300" />
@@ -181,6 +114,7 @@ export default function TypingPulseBackground({
           )}
 
           {ripplesActive &&
+            animationStyle !== "sparks" &&
             pulses.map(
               (pulse) =>
                 !pulse.isMobile && (
@@ -189,28 +123,28 @@ export default function TypingPulseBackground({
                     className="absolute pointer-events-none select-none"
                     style={{ left: `${pulse.x}px`, top: `${pulse.y}px` }}
                   >
-                    {renderPulseShape(pulse, animationStyle, true)}
+                    <KeystrokeShape styleId={animationStyle} variant={pulse.variant} size="desktop" />
                   </div>
                 )
             )}
         </div>
       )}
 
-      {/* Mobile Keystroke Effects (GPU transform + opacity, theme accent-tinted, rendered cleanly above wallpaper) */}
+      {/* Foreground Caret Layer (Mobile: all non-minimal effects; Desktop: crisp sparks & caret micro-accents over wallpapers/glass) */}
       {ripplesActive && (
-        <div className="md:hidden fixed inset-0 pointer-events-none z-[35] overflow-hidden select-none">
-          {pulses.map(
-            (pulse) =>
-              pulse.isMobile && (
-                <div
-                  key={pulse.id}
-                  className="absolute pointer-events-none"
-                  style={{ left: `${pulse.x}px`, top: `${pulse.y}px` }}
-                >
-                  {renderPulseShape(pulse, animationStyle, false)}
-                </div>
-              )
-          )}
+        <div className="fixed inset-0 pointer-events-none z-[35] overflow-hidden select-none">
+          {pulses.map((pulse) => {
+            if (!pulse.isMobile && !pulse.showDesktopFore) return null;
+            return (
+              <div
+                key={`fg-${pulse.id}`}
+                className="absolute pointer-events-none"
+                style={{ left: `${pulse.x}px`, top: `${pulse.y}px` }}
+              >
+                <KeystrokeShape styleId={animationStyle} variant={pulse.variant} size="compact" />
+              </div>
+            );
+          })}
         </div>
       )}
     </>

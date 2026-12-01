@@ -1,3 +1,6 @@
+import { useChatStore } from "../store/useChatStore";
+import KeystrokePreview from "./KeystrokePreview";
+
 // Standalone live studio preview for the Custom Colors editor.
 // Painted purely with theme CSS variables, so every pick shows exactly where
 // it lands in the real UI the moment it is made. Sections mirror
@@ -77,7 +80,7 @@ const MiniSidebar = () => (
   </div>
 );
 
-const MiniChat = () => (
+const MiniChat = ({ typingAnimationStyle, typingShockwavesEnabled }) => (
   <div className="flex-1 flex flex-col min-w-0" style={{ background: R("--bg-chat-rgb") }}>
     <div
       className="flex items-center gap-1.5 px-2 py-1.5"
@@ -157,17 +160,11 @@ const MiniChat = () => (
       </div>
     </div>
     <div className="p-1.5">
-      <div
-        className="rounded-full px-2 py-1"
-        style={{
-          background: T("--glass-input"),
-          color: R("--text-muted-rgb"),
-          border: `1px solid ${T("--glass-border")}`,
-          fontSize: 8,
-        }}
-      >
-        Type a message...
-      </div>
+      <KeystrokePreview
+        styleId={typingAnimationStyle}
+        enabled={typingShockwavesEnabled}
+        variant="mini"
+      />
     </div>
   </div>
 );
@@ -197,6 +194,9 @@ const BgTile = ({ color, label }) => (
 );
 
 export default function CustomColorsPreview() {
+  const typingShockwavesEnabled = useChatStore((s) => s.typingShockwavesEnabled);
+  const typingAnimationStyle = useChatStore((s) => s.typingAnimationStyle);
+
   return (
     <div className="space-y-2.5">
       {/* Mini 3-zone app mock: rail + sidebar + chat */}
@@ -207,9 +207,21 @@ export default function CustomColorsPreview() {
         <div className="flex" style={{ height: 300 }}>
           <MiniRail />
           <MiniSidebar />
-          <MiniChat />
+          <MiniChat
+            typingAnimationStyle={typingAnimationStyle}
+            typingShockwavesEnabled={typingShockwavesEnabled}
+          />
         </div>
       </div>
+
+      {/* Live Keystroke Animation Studio Preview */}
+      <KitPanel label="Keystroke animation">
+        <KeystrokePreview
+          styleId={typingAnimationStyle}
+          enabled={typingShockwavesEnabled}
+          variant="sandbox"
+        />
+      </KitPanel>
 
       {/* Backgrounds — all 9 bg-* vars */}
       <KitPanel label="Backgrounds">

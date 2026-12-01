@@ -527,79 +527,11 @@ img.emoji {
   /* ── Mobile Keystroke Micro-Ripples & Capsule Contour Echo (GPU transform+opacity only) ── */
   @keyframes mobileKeyRipple {
     0% {
-      opacity: 0.72;
-      transform: translate3d(-50%, -50%, 0) scale3d(0.2, 0.2, 1);
+      opacity: 0.92;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.22, 0.22, 1);
     }
     45% {
-      opacity: 0.34;
-    }
-    100% {
-      opacity: 0;
-      transform: translate3d(-50%, -50%, 0) scale3d(1.25, 1.25, 1);
-    }
-  }
-
-  @keyframes mobileKeyGlow {
-    0% {
-      opacity: 0.52;
-      transform: translate3d(-50%, -50%, 0) scale3d(0.28, 0.28, 1);
-    }
-    100% {
-      opacity: 0;
-      transform: translate3d(-50%, -50%, 0) scale3d(1.15, 1.15, 1);
-    }
-  }
-
-  @keyframes mobileSendRipple {
-    0% {
-      opacity: 0.85;
-      transform: translate3d(-50%, -50%, 0) scale3d(0.24, 0.24, 1);
-    }
-    100% {
-      opacity: 0;
-      transform: translate3d(-50%, -50%, 0) scale3d(1.7, 1.7, 1);
-    }
-  }
-
-  @keyframes composerEchoUp {
-    0% {
-      opacity: 0.5;
-      transform: translate3d(0, 0, 0) scale3d(0.992, 1, 1);
-    }
-    100% {
-      opacity: 0;
-      transform: translate3d(0, -14px, 0) scale3d(1.016, 1.1, 1);
-    }
-  }
-
-  .animate-mobile-key-ripple {
-    animation: mobileKeyRipple 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    will-change: transform, opacity;
-  }
-
-  .animate-mobile-key-glow {
-    animation: mobileKeyGlow 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    will-change: transform, opacity;
-  }
-
-  .animate-mobile-send-ripple {
-    animation: mobileSendRipple 0.54s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    will-change: transform, opacity;
-  }
-
-  .animate-composer-echo {
-    animation: composerEchoUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    will-change: transform, opacity;
-  }
-
-  /* ── Additional Keystroke Styles (Aurora, Firefly Sparks, Sonic Echo) — Desktop & Mobile ── */
-  @keyframes keystrokeAurora {
-    0% {
-      opacity: 0.72;
-      transform: translate3d(-50%, -50%, 0) scale3d(0.24, 0.24, 1);
-    }
-    40% {
-      opacity: 0.48;
+      opacity: 0.55;
     }
     100% {
       opacity: 0;
@@ -607,73 +539,184 @@ img.emoji {
     }
   }
 
-  @keyframes keystrokeSparkA {
+  @keyframes mobileKeyGlow {
     0% {
-      opacity: 0.95;
-      transform: translate3d(-50%, -50%, 0) scale3d(0.5, 0.5, 1);
+      opacity: 0.72;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.3, 0.3, 1);
     }
     100% {
       opacity: 0;
-      transform: translate3d(calc(-50% - 14px), calc(-50% - 34px), 0) scale3d(1.1, 1.1, 1);
+      transform: translate3d(-50%, -50%, 0) scale3d(1.25, 1.25, 1);
+    }
+  }
+
+  @keyframes mobileSendRipple {
+    0% {
+      opacity: 0.95;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.24, 0.24, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(-50%, -50%, 0) scale3d(1.8, 1.8, 1);
+    }
+  }
+
+  @keyframes composerEchoUp {
+    0% {
+      opacity: 0.75;
+      transform: translate3d(0, 0, 0) scale3d(0.992, 1, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(0, -18px, 0) scale3d(1.022, 1.14, 1);
+    }
+  }
+
+  .animate-mobile-key-ripple {
+    animation: mobileKeyRipple 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-mobile-key-glow {
+    animation: mobileKeyGlow 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-mobile-send-ripple {
+    animation: mobileSendRipple 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-composer-echo {
+    animation: composerEchoUp 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  /* ── Additional Keystroke Styles (Aurora, Firefly Sparks, Sonic Echo) — Desktop & Mobile ── */
+  @keyframes keystrokeAurora {
+    0% {
+      opacity: 0.88;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.24, 0.24, 1);
+    }
+    40% {
+      opacity: 0.62;
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(-50%, -50%, 0) scale3d(1.55, 1.55, 1);
+    }
+  }
+
+  @keyframes keystrokeSparkA {
+    0% {
+      opacity: 1;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.65, 0.65, 1);
+    }
+    30% {
+      opacity: 0.95;
+      transform: translate3d(calc(-50% - 14px), calc(-50% - 24px), 0) scale3d(1.15, 1.15, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(calc(-50% - 26px), calc(-50% - 64px), 0) scale3d(0.75, 0.75, 1);
     }
   }
 
   @keyframes keystrokeSparkB {
     0% {
-      opacity: 0.95;
-      transform: translate3d(-50%, -50%, 0) scale3d(0.6, 0.6, 1);
+      opacity: 1;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.75, 0.75, 1);
+    }
+    25% {
+      opacity: 1;
+      transform: translate3d(calc(-50% + 2px), calc(-50% - 28px), 0) scale3d(1.25, 1.25, 1);
     }
     100% {
       opacity: 0;
-      transform: translate3d(-50%, calc(-50% - 44px), 0) scale3d(0.95, 0.95, 1);
+      transform: translate3d(calc(-50% - 4px), calc(-50% - 82px), 0) scale3d(0.65, 0.65, 1);
     }
   }
 
   @keyframes keystrokeSparkC {
     0% {
+      opacity: 1;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.65, 0.65, 1);
+    }
+    30% {
       opacity: 0.95;
-      transform: translate3d(-50%, -50%, 0) scale3d(0.5, 0.5, 1);
+      transform: translate3d(calc(-50% + 16px), calc(-50% - 22px), 0) scale3d(1.15, 1.15, 1);
     }
     100% {
       opacity: 0;
-      transform: translate3d(calc(-50% + 14px), calc(-50% - 30px), 0) scale3d(1.05, 1.05, 1);
+      transform: translate3d(calc(-50% + 28px), calc(-50% - 60px), 0) scale3d(0.75, 0.75, 1);
+    }
+  }
+
+  @keyframes keystrokeSparkD {
+    0% {
+      opacity: 0.95;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.55, 0.55, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(calc(-50% - 12px), calc(-50% - 48px), 0) scale3d(0.9, 0.9, 1);
+    }
+  }
+
+  @keyframes keystrokeSparkE {
+    0% {
+      opacity: 0.95;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.55, 0.55, 1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(calc(-50% + 12px), calc(-50% - 50px), 0) scale3d(0.9, 0.9, 1);
     }
   }
 
   @keyframes keystrokeSonicInner {
     0% {
-      opacity: 0.8;
-      transform: translate3d(-50%, -50%, 0) scale3d(0.14, 0.14, 1);
+      opacity: 0.9;
+      transform: translate3d(-50%, -50%, 0) scale3d(0.16, 0.16, 1);
     }
     100% {
       opacity: 0;
-      transform: translate3d(-50%, -50%, 0) scale3d(1.05, 1.05, 1);
+      transform: translate3d(-50%, -50%, 0) scale3d(1.25, 1.25, 1);
     }
   }
 
   .animate-keystroke-aurora {
-    animation: keystrokeAurora 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: keystrokeAurora 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     will-change: transform, opacity;
   }
 
   .animate-keystroke-spark-a {
-    animation: keystrokeSparkA 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: keystrokeSparkA 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     will-change: transform, opacity;
   }
 
   .animate-keystroke-spark-b {
-    animation: keystrokeSparkB 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: keystrokeSparkB 0.74s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     will-change: transform, opacity;
   }
 
   .animate-keystroke-spark-c {
-    animation: keystrokeSparkC 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: keystrokeSparkC 0.66s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .animate-keystroke-spark-d {
+    animation: keystrokeSparkD 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+    will-change: transform, opacity;
+  }
+
+  .animate-keystroke-spark-e {
+    animation: keystrokeSparkE 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.07s both;
     will-change: transform, opacity;
   }
 
   .animate-keystroke-sonic-inner {
-    animation: keystrokeSonicInner 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.06s backwards;
-    animation-fill-mode: forwards;
+    animation: keystrokeSonicInner 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.07s both;
     will-change: transform, opacity;
   }
 
@@ -775,19 +818,19 @@ img.emoji {
   }
 
   .capsule-typing-pulse.active {
-    border-color: rgba(var(--accent-primary-rgb), 0.45) !important;
-    border-top-color: rgba(var(--accent-primary-rgb), 0.72) !important;
-    transform: scale3d(1.004, 1.004, 1);
+    border-color: rgb(var(--accent-primary-rgb) / 0.78) !important;
+    border-top-color: rgb(var(--accent-primary-rgb) / 0.95) !important;
+    transform: scale3d(1.006, 1.006, 1);
     box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4),
-                0 0 14px -2px rgba(var(--accent-primary-rgb), 0.24),
-                inset 0 1px 1.5px rgba(var(--accent-primary-rgb), 0.26) !important;
+                0 0 18px -1px rgb(var(--accent-primary-rgb) / 0.38),
+                inset 0 1px 2px rgb(var(--accent-primary-rgb) / 0.35) !important;
   }
 
   :root[data-theme="light"] .capsule-typing-pulse.active {
-    border-color: rgba(var(--accent-primary-rgb), 0.42) !important;
-    border-top-color: rgba(var(--accent-primary-rgb), 0.64) !important;
-    box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.08),
-                0 0 12px -2px rgba(var(--accent-primary-rgb), 0.18),
+    border-color: rgb(var(--accent-primary-rgb) / 0.65) !important;
+    border-top-color: rgb(var(--accent-primary-rgb) / 0.85) !important;
+    box-shadow: 0 4px 18px -2px rgba(0, 0, 0, 0.1),
+                0 0 14px -1px rgb(var(--accent-primary-rgb) / 0.24),
                 inset 0 1px 1.5px #ffffff !important;
   }
 
@@ -1285,6 +1328,8 @@ img.emoji {
   .animate-keystroke-spark-a,
   .animate-keystroke-spark-b,
   .animate-keystroke-spark-c,
+  .animate-keystroke-spark-d,
+  .animate-keystroke-spark-e,
   .animate-keystroke-sonic-inner,
   .animate-typing-dot-1,
   .animate-typing-dot-2,

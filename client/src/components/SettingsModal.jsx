@@ -36,6 +36,7 @@ import {
   getRootComputedStyle,
 } from "../lib/uiCustomColors";
 import CustomColorsPreview from "./CustomColorsPreview";
+import KeystrokePreview from "./KeystrokePreview";
 
 // Chat Lock PIN management (device-local, Privacy tab)
 const ChatLockSettings = () => {
@@ -203,7 +204,7 @@ const KeystrokePresetIcon = ({ styleId }) => (
       <>
         <span
           className="w-5 h-5 rounded-full border-[1.5px]"
-          style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.7)" }}
+          style={{ borderColor: "rgb(var(--accent-primary-rgb) / 0.78)" }}
         />
         <span className="absolute w-2 h-2 rounded-full" style={{ backgroundColor: KEYSTROKE_ACCENT }} />
       </>
@@ -212,44 +213,50 @@ const KeystrokePresetIcon = ({ styleId }) => (
       <span
         className="w-6 h-6 rounded-full"
         style={{
-          background: "radial-gradient(circle, rgba(var(--accent-primary-rgb), 0.75) 0%, transparent 72%)",
+          background: "radial-gradient(circle, rgb(var(--accent-primary-rgb) / 0.85) 0%, transparent 72%)",
         }}
       />
     )}
     {styleId === "sparks" && (
       <>
         <span
-          className="w-1.5 h-1.5 rounded-full -translate-x-1.5 translate-y-0.5"
-          style={{ backgroundColor: KEYSTROKE_ACCENT }}
+          className="w-2 h-2 rounded-full -translate-x-1.5 translate-y-0.5"
+          style={{
+            backgroundColor: KEYSTROKE_ACCENT,
+            boxShadow: "0 0 6px rgb(var(--accent-primary-rgb) / 0.8)",
+          }}
         />
         <span
-          className="w-1.5 h-1.5 rounded-full -translate-y-1.5"
-          style={{ backgroundColor: KEYSTROKE_ACCENT }}
+          className="w-2 h-2 rounded-full -translate-y-1.5"
+          style={{
+            backgroundColor: KEYSTROKE_ACCENT,
+            boxShadow: "0 0 6px rgb(var(--accent-primary-rgb) / 0.8)",
+          }}
         />
         <span
-          className="w-1 h-1 rounded-full translate-x-1.5 translate-y-1"
-          style={{ backgroundColor: "rgba(var(--accent-primary-rgb), 0.75)" }}
+          className="w-1.5 h-1.5 rounded-full translate-x-1.5 translate-y-1"
+          style={{ backgroundColor: "rgb(var(--accent-primary-rgb) / 0.85)" }}
         />
       </>
     )}
     {styleId === "sonic" && (
       <>
         <span
-          className="w-6 h-6 rounded-full border"
-          style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.6)" }}
+          className="w-6 h-6 rounded-full border-[1.5px]"
+          style={{ borderColor: "rgb(var(--accent-primary-rgb) / 0.7)" }}
         />
         <span
-          className="absolute w-3.5 h-3.5 rounded-full border"
-          style={{ borderColor: "rgba(var(--accent-primary-rgb), 0.85)" }}
+          className="absolute w-3.5 h-3.5 rounded-full border-[1.5px]"
+          style={{ borderColor: "rgb(var(--accent-primary-rgb) / 0.95)" }}
         />
       </>
     )}
     {styleId === "minimal" && (
       <span
-        className="w-5 h-2 rounded-full border"
+        className="w-5 h-2.5 rounded-full border-[1.5px]"
         style={{
           borderColor: KEYSTROKE_ACCENT,
-          backgroundColor: "rgba(var(--accent-primary-rgb), 0.2)",
+          backgroundColor: "rgb(var(--accent-primary-rgb) / 0.25)",
         }}
       />
     )}
@@ -276,9 +283,20 @@ const SettingsModal = ({ isOpen, onClose }) => {
   const [previewVisible, setPreviewVisible] = useState(true);
   const [previewSide, setPreviewSide] = useState("right"); // "left" | "right"
   const [previewMobileOpen, setPreviewMobileOpen] = useState(false);
+  const [isDesktopLg, setIsDesktopLg] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
+  );
   // Defer mounting the 51 native <input type="color"> pickers until 1 animation frame after open
   // so opening Settings renders its shell cleanly on frame 0 with zero synchronous picker stall.
   const [customColorsReady, setCustomColorsReady] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = (e) => setIsDesktopLg(e.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
 
   useEffect(() => {
     if (!isOpen || activeTab !== "appearance") return;
@@ -674,6 +692,18 @@ const SettingsModal = ({ isOpen, onClose }) => {
                         );
                       })}
                     </div>
+
+                    {/* Inline live keystroke preview when side preview panel is hidden or on mobile */}
+                    {(!showSidePreview || !isDesktopLg) && (
+                      <div className="pt-1">
+                        <KeystrokePreview
+                          styleId={typingAnimationStyle}
+                          enabled={typingShockwavesEnabled}
+                          variant="sandbox"
+                          autoDemo={!previewMobileOpen}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
