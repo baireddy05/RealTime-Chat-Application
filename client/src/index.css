@@ -1070,11 +1070,45 @@ img.emoji {
   @keyframes tabFlow {
     0% {
       opacity: 0;
-      transform: translate3d(0, 8px, 0) scale(0.992);
+      transform: translate3d(0, 10px, 0) scale(0.975);
+    }
+    65% {
+      opacity: 1;
+      transform: translate3d(0, -1.5px, 0) scale(1.008);
     }
     100% {
       opacity: 1;
       transform: none;
+    }
+  }
+
+  @keyframes cardPop {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 12px, 0) scale(0.95);
+    }
+    64% {
+      opacity: 1;
+      transform: translate3d(0, -2.5px, 0) scale(1.018);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes iconPop {
+    0% {
+      transform: scale(0.74);
+    }
+    55% {
+      transform: scale(1.24);
+    }
+    82% {
+      transform: scale(0.94);
+    }
+    100% {
+      transform: scale(1);
     }
   }
 
@@ -1099,25 +1133,33 @@ img.emoji {
   }
 
   .animate-sidebar-return {
-    animation: sidebarReturn 0.26s var(--ease-flow) backwards;
+    animation: sidebarReturn 0.3s var(--ease-bounce) backwards;
   }
 
   .animate-conversation-flow {
-    animation: conversationFlow 0.26s var(--ease-flow) backwards;
+    animation: conversationFlow 0.28s var(--ease-bounce) backwards;
   }
 
   .animate-header-flow {
-    animation: headerFlow 0.22s var(--ease-flow) backwards;
+    animation: headerFlow 0.24s var(--ease-bounce) backwards;
   }
 
   .animate-tab-flow {
-    animation: tabFlow 0.22s var(--ease-flow) backwards;
+    animation: tabFlow 0.28s var(--ease-bounce) backwards;
+  }
+
+  .animate-card-enter {
+    animation: cardPop 0.32s var(--ease-bounce) backwards;
+  }
+
+  .animate-icon-pop {
+    animation: iconPop 0.36s var(--ease-bounce-strong) both;
   }
 
   .sliding-indicator {
     transition-property: transform, width, height, opacity;
-    transition-duration: 340ms, 300ms, 300ms, 180ms;
-    transition-timing-function: var(--ease-bounce), var(--ease-flow), var(--ease-flow), ease;
+    transition-duration: 360ms, 300ms, 300ms, 180ms;
+    transition-timing-function: var(--ease-bounce-strong), var(--ease-flow), var(--ease-flow), ease;
     will-change: transform, width, height;
   }
 
@@ -1506,8 +1548,9 @@ img.emoji {
     scale: 1.1;
   }
 }
-.bouncy-icon:not(:disabled):not([aria-disabled="true"]):active {
-  scale: 0.85;
+.bouncy-icon:not(:disabled):not([aria-disabled="true"]):active,
+.bouncy-icon.is-touch-pressing:not(:disabled):not([aria-disabled="true"]) {
+  scale: 0.82;
 }
 
 .bouncy-pill {
@@ -1521,15 +1564,16 @@ img.emoji {
     translate: 0 -1px;
   }
 }
-.bouncy-pill:not(:disabled):not([aria-disabled="true"]):active {
-  scale: 0.9;
+.bouncy-pill:not(:disabled):not([aria-disabled="true"]):active,
+.bouncy-pill.is-touch-pressing:not(:disabled):not([aria-disabled="true"]) {
+  scale: 0.88;
   translate: 0 0;
 }
 
 .bouncy-card {
   transition-property: scale, translate, color, background-color, border-color, opacity, box-shadow;
   transition-duration: 320ms;
-  transition-timing-function: var(--ease-bounce);
+  transition-timing-function: var(--ease-bounce-strong);
 }
 @media (hover: hover) and (pointer: fine) {
   .bouncy-card:not(:disabled):not([aria-disabled="true"]):hover {
@@ -1537,9 +1581,19 @@ img.emoji {
     translate: 0 -1.5px;
   }
 }
-.bouncy-card:not(:disabled):not([aria-disabled="true"]):active {
-  scale: 0.972;
+.bouncy-card:not(:disabled):not([aria-disabled="true"]):active,
+.bouncy-card.is-touch-pressing:not(:disabled):not([aria-disabled="true"]) {
+  scale: 0.955;
   translate: 0 0;
+}
+
+.search-pill-bounce {
+  transition-property: scale, box-shadow;
+  transition-duration: 300ms;
+  transition-timing-function: var(--ease-bounce-strong);
+}
+.search-pill-bounce:focus-within {
+  scale: 1.018;
 }
 
 /* Universal spring feedback for buttons & controls across every modal/panel */
@@ -1548,8 +1602,9 @@ img.emoji {
   transition-duration: 280ms;
   transition-timing-function: var(--ease-bounce-strong);
 }
-:is(button, [role="button"], .reaction-pill):not(.no-bounce):where(:not(:disabled):not([aria-disabled="true"]):not(.bouncy-icon):not(.bouncy-pill):not(.bouncy-card):not([class*="active:scale-"]):not(.transition-none)):active {
-  scale: 0.945;
+:is(:is(button, [role="button"], .reaction-pill):not(.no-bounce):where(:not(:disabled):not([aria-disabled="true"]):not(.bouncy-icon):not(.bouncy-pill):not(.bouncy-card):not([class*="active:scale-"]):not(.transition-none)):active,
+    :is(button, [role="button"], .reaction-pill).is-touch-pressing:not(.no-bounce):where(:not(:disabled):not([aria-disabled="true"]):not(.bouncy-icon):not(.bouncy-pill):not(.bouncy-card):not([class*="active:scale-"]):not(.transition-none))) {
+  scale: 0.935;
 }
 
 /* Upgrade Tailwind active:scale-* / hover:scale-* controls with true spring overshoot */
@@ -1660,6 +1715,8 @@ img.emoji {
   .animate-conversation-flow,
   .animate-header-flow,
   .animate-tab-flow,
+  .animate-card-enter,
+  .animate-icon-pop,
   .animate-spin-slow,
   .animate-backdropIn,
   .animate-fade-in,
@@ -1676,6 +1733,8 @@ img.emoji {
   .bouncy-icon,
   .bouncy-pill,
   .bouncy-card,
+  .search-pill-bounce,
+  .is-touch-pressing,
   .interactive-btn,
   .liquid-pill-active,
   .liquid-pill-inactive,

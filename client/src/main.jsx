@@ -3,7 +3,10 @@ import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
 import './lib/notification'
+import { initTouchSpringFeedback } from './lib/touchSpring'
 import { BrowserRouter } from 'react-router-dom'
+
+initTouchSpringFeedback()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

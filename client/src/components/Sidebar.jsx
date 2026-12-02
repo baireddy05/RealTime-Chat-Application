@@ -258,6 +258,55 @@ const Sidebar = ({
   const pagerTrackRef = useRef(null);
   const mobileNavRef = useRef(null);
   const gestureRef = useRef(null); // { startX, startY, dx, locked, startT, lastX, lastT, vel }
+  const rubberRef = useRef({ startY: 0, startX: 0, el: null, pulling: false });
+
+  const handleListTouchStart = useCallback((e) => {
+    const t = e.touches?.[0];
+    if (!t || e.touches.length !== 1) return;
+    rubberRef.current = {
+      startY: t.clientY,
+      startX: t.clientX,
+      el: e.currentTarget.firstElementChild,
+      pulling: false,
+    };
+  }, []);
+
+  const handleListTouchMove = useCallback(
+    (e) => {
+      const s = rubberRef.current;
+      const t = e.touches?.[0];
+      const scroller = e.currentTarget;
+      const inner = s?.el;
+      if (!t || !scroller || !inner || isPagerDragging) return;
+      const dy = t.clientY - s.startY;
+      const dx = t.clientX - s.startX;
+      if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+        if (s.pulling) {
+          s.pulling = false;
+          inner.style.transition = "transform 340ms cubic-bezier(0.34, 1.7, 0.64, 1)";
+          inner.style.transform = "translate3d(0, 0, 0)";
+        }
+        return;
+      }
+      const atTop = scroller.scrollTop <= 0 && dy > 0;
+      const atBottom =
+        scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1 && dy < 0;
+      if (!atTop && !atBottom) return;
+      const pull = Math.max(-18, Math.min(18, dy * 0.22));
+      s.pulling = true;
+      inner.style.transition = "none";
+      inner.style.transform = `translate3d(0, ${pull}px, 0)`;
+    },
+    [isPagerDragging]
+  );
+
+  const handleListTouchEnd = useCallback(() => {
+    const s = rubberRef.current;
+    if (!s?.pulling || !s.el) return;
+    s.pulling = false;
+    s.el.style.transition = "transform 380ms cubic-bezier(0.34, 1.75, 0.64, 1)";
+    s.el.style.transform = "translate3d(0, 0, 0)";
+  }, []);
 
   const mobileNavIndicator = useSlidingIndicator(
     mobileNavRef,
@@ -1013,7 +1062,7 @@ const Sidebar = ({
     }
   };
 
-  const renderRoomCard = (room) => {
+  const renderRoomCard = (room, idx = 0) => {
     const roomId = (room._id || room.id)?.toString();
     const isSelected = (selectedChat?.id || selectedChat?._id)?.toString() === roomId;
     const unread = unreadCounts[roomId] !== undefined ? unreadCounts[roomId] : (room.unreadCount || 0);
@@ -1056,11 +1105,12 @@ const Sidebar = ({
         onTouchMove={cancelCardLongPress}
         onTouchEnd={cancelCardLongPress}
         onTouchCancel={cancelCardLongPress}
-        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${
+        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card animate-card-enter ${
           isSelected
             ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
             : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
         }`}
+        style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
       >
         <button
           type="button"
@@ -1158,7 +1208,7 @@ const Sidebar = ({
     );
   };
 
-  const renderFriendCard = (friend) => {
+  const renderFriendCard = (friend, idx = 0) => {
     const friendId = (friend._id || friend.id)?.toString();
     const authUserId = authUser?._id?.toString();
     const isSelfChat = friend.isSelfChat || friendId === authUserId;
@@ -1216,11 +1266,12 @@ const Sidebar = ({
         onTouchMove={cancelCardLongPress}
         onTouchEnd={cancelCardLongPress}
         onTouchCancel={cancelCardLongPress}
-        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${
+        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card animate-card-enter ${
           isSelected
             ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
             : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
         }`}
+        style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
       >
         <button
           type="button"
@@ -1326,11 +1377,11 @@ const Sidebar = ({
     );
   };
 
-  const renderChatCard = (item) => {
+  const renderChatCard = (item, idx = 0) => {
     if (item.chatType === "room") {
-      return renderRoomCard(item);
+      return renderRoomCard(item, idx);
     }
-    return renderFriendCard(item);
+    return renderFriendCard(item, idx);
   };
 
   const renderUpdatesTabContent = () => (
@@ -1363,7 +1414,7 @@ const Sidebar = ({
             setIsCreatingStatus((prev) => !prev);
           }
         }}
-        className="flex items-center gap-3 p-2.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 cursor-pointer hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+        className="flex items-center gap-3 p-2.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 cursor-pointer hover:bg-black/[0.05] dark:hover:bg-white/[0.08] bouncy-card animate-card-enter"
       >
         <div className="relative shrink-0">
           <img
@@ -1379,7 +1430,7 @@ const Sidebar = ({
               e.stopPropagation();
               setIsCreatingStatus((prev) => !prev);
             }}
-            className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center ring-2 ring-white dark:ring-[#121117] text-sm font-bold leading-none cursor-pointer hover:scale-110 transition-transform"
+            className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center ring-2 ring-white dark:ring-[#121117] text-sm font-bold leading-none cursor-pointer bouncy-icon"
             title="Add status update"
           >
             +
@@ -1402,7 +1453,7 @@ const Sidebar = ({
               e.stopPropagation();
               setIsCreatingStatus((prev) => !prev);
             }}
-            className="px-2.5 py-1 rounded-xl text-xs font-semibold text-accent-primary bg-accent-primary/10 hover:bg-accent-primary/20 transition-colors shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded-xl text-xs font-semibold text-accent-primary bg-accent-primary/10 hover:bg-accent-primary/20 bouncy-pill shrink-0 cursor-pointer"
             title="Add status update"
           >
             {isCreatingStatus ? "Cancel" : "+ Add"}
@@ -1528,7 +1579,8 @@ const Sidebar = ({
             <div
               key={person.id}
               onClick={() => onViewStatus?.({ type: "network", personIndex: idx, storyIndex: 0 })}
-              className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors"
+              className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer bouncy-card animate-card-enter"
+              style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
             >
               <img
                 src={person.stories?.[0]?.mediaUrl || person.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(person.user || "User")}&background=27272a&color=ffffff`}
@@ -1556,7 +1608,7 @@ const Sidebar = ({
       <button
         type="button"
         onClick={handleOpenGroupModal}
-        className="w-full flex items-center gap-3 p-3 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-black shadow-sm active:scale-[0.99] transition-transform"
+        className="w-full flex items-center gap-3 p-3 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-black shadow-sm bouncy-card animate-card-enter"
       >
         <span className="w-10 h-10 rounded-2xl bg-white/15 dark:bg-black/10 flex items-center justify-center shrink-0">
           <span className="material-symbols-outlined text-xl">group_add</span>
@@ -1627,7 +1679,7 @@ const Sidebar = ({
             No calls yet. Your recent calls will appear here.
           </div>
         ) : (
-          (callHistory || []).slice(0, 30).map((log) => {
+          (callHistory || []).slice(0, 30).map((log, idx) => {
             const myId = authUser?._id?.toString();
             const outgoing = (log.callerId?._id || log.callerId)?.toString() === myId;
             const other = outgoing ? log.receiverId : log.callerId;
@@ -1635,7 +1687,8 @@ const Sidebar = ({
             return (
               <div
                 key={log._id}
-                className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/10 dark:border-white/10"
+                className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 bouncy-card animate-card-enter"
+                style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <img
@@ -1670,7 +1723,7 @@ const Sidebar = ({
                       callType: log.callType || "video",
                     });
                   }}
-                  className="p-2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors shrink-0"
+                  className="p-2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 bouncy-icon shrink-0"
                   title="Call back"
                 >
                   <span className="material-symbols-outlined text-[18px]">{log.callType === "audio" ? "call" : "videocam"}</span>
@@ -1699,7 +1752,7 @@ const Sidebar = ({
               <button
                 type="button"
                 onClick={onOpenProfile}
-                className="md:hidden relative shrink-0 w-8 h-8 active:scale-95 transition-transform cursor-pointer"
+                className="md:hidden relative shrink-0 w-8 h-8 bouncy-icon cursor-pointer"
                 title="Open Profile & Status"
               >
                 <img
@@ -1713,7 +1766,7 @@ const Sidebar = ({
                 <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#121117] z-10" />
               </button>
             )}
-            <div className="flex items-center cursor-pointer" onClick={() => setSelectedChat(null)}>
+            <div className="flex items-center cursor-pointer bouncy-pill" onClick={() => setSelectedChat(null)}>
               <h1 className="font-bold tracking-tight text-zinc-900 dark:text-white text-xl leading-tight">
                 {mobileTab === "updates" ? "Updates" : mobileTab === "groups" ? "Groups" : mobileTab === "calls" ? "Calls" : "Chats"}
               </h1>
@@ -1784,7 +1837,7 @@ const Sidebar = ({
 
         {/* Search Bar with ⌘K — Chats tab only on mobile */}
         <div className={`w-full px-3 sm:px-4 mt-1 ${mobileTab === "chats" ? "block" : "hidden"}`}>
-          <div className="relative flex items-center w-full">
+          <div className="relative flex items-center w-full search-pill-bounce">
             <span className="material-symbols-outlined absolute left-3 text-zinc-400 dark:text-zinc-500 pointer-events-none text-base">
               search
             </span>
@@ -1800,7 +1853,7 @@ const Sidebar = ({
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-3 p-0.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white transition-colors"
+                className="absolute right-3 p-0.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white bouncy-icon"
                 title="Clear search"
               >
                 <span className="material-symbols-outlined text-sm">close</span>
@@ -2327,12 +2380,18 @@ const Sidebar = ({
           className="flex h-full"
           style={{
             transform: `translate3d(${-mobileTabIndex * viewportW + (isPagerDragging ? gestureRef.current?.dx || 0 : 0)}px, 0, 0)`,
-            transition: isPagerDragging ? "none" : "transform 340ms cubic-bezier(0.22, 1.12, 0.36, 1)",
+            transition: isPagerDragging ? "none" : "transform 380ms cubic-bezier(0.28, 1.32, 0.44, 1)",
             willChange: isPagerDragging ? "transform" : "auto",
           }}
         >
           {/* Page: Chats */}
-          <div className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar">
+          <div
+            onTouchStart={handleListTouchStart}
+            onTouchMove={handleListTouchMove}
+            onTouchEnd={handleListTouchEnd}
+            onTouchCancel={handleListTouchEnd}
+            className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar"
+          >
             <div key={activeFilter} className="space-y-1 animate-tab-flow">
         {/* Empty States */}
         {activeFilter === "unread" && totalUnreadCount === 0 && (
@@ -2473,7 +2532,7 @@ const Sidebar = ({
             <button
               type="button"
               onClick={() => setShowChannelsModal(true)}
-              className="w-full flex items-center justify-center gap-1.5 p-2.5 mb-1 rounded-2xl text-xs font-bold text-accent-primary bg-accent-primary/10 border border-accent-primary/25 hover:bg-accent-primary/20 transition-all"
+              className="w-full flex items-center justify-center gap-1.5 p-2.5 mb-1 rounded-2xl text-xs font-bold text-accent-primary bg-accent-primary/10 border border-accent-primary/25 hover:bg-accent-primary/20 bouncy-pill"
             >
               <span className="material-symbols-outlined text-[16px]">travel_explore</span>
               Discover channels
@@ -2490,15 +2549,33 @@ const Sidebar = ({
             </div>
           </div>
           {/* Page: Updates */}
-          <div className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar">
+          <div
+            onTouchStart={handleListTouchStart}
+            onTouchMove={handleListTouchMove}
+            onTouchEnd={handleListTouchEnd}
+            onTouchCancel={handleListTouchEnd}
+            className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar"
+          >
             {renderUpdatesTabContent()}
           </div>
           {/* Page: Groups */}
-          <div className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar space-y-1">
+          <div
+            onTouchStart={handleListTouchStart}
+            onTouchMove={handleListTouchMove}
+            onTouchEnd={handleListTouchEnd}
+            onTouchCancel={handleListTouchEnd}
+            className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar space-y-1"
+          >
             {renderGroupsTabContent()}
           </div>
           {/* Page: Calls */}
-          <div className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar">
+          <div
+            onTouchStart={handleListTouchStart}
+            onTouchMove={handleListTouchMove}
+            onTouchEnd={handleListTouchEnd}
+            onTouchCancel={handleListTouchEnd}
+            className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar"
+          >
             {renderCallsTabContent()}
           </div>
         </div>
@@ -2878,7 +2955,12 @@ const Sidebar = ({
             data-mobile-nav="chats"
             className="relative flex items-center justify-center w-12 h-7 rounded-full"
           >
-            <span className="material-symbols-outlined text-[20px]">chat</span>
+            <span
+              key={mobileTab === "chats" ? "on" : "off"}
+              className={`material-symbols-outlined text-[20px] ${mobileTab === "chats" ? "animate-icon-pop" : ""}`}
+            >
+              chat
+            </span>
             {totalUnreadCount > 0 && (
               <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] font-bold flex items-center justify-center shadow animate-badge-pop">
                 {totalUnreadCount > 99 ? "99+" : totalUnreadCount}
@@ -2899,7 +2981,12 @@ const Sidebar = ({
             data-mobile-nav="updates"
             className="relative flex items-center justify-center w-12 h-7 rounded-full"
           >
-            <span className="material-symbols-outlined text-[20px]">motion_photos_on</span>
+            <span
+              key={mobileTab === "updates" ? "on" : "off"}
+              className={`material-symbols-outlined text-[20px] ${mobileTab === "updates" ? "animate-icon-pop" : ""}`}
+            >
+              motion_photos_on
+            </span>
             {unviewedStoryUsers.size > 0 && (
               <span className="absolute top-0.5 right-2.5 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-white dark:ring-black animate-badge-pop" />
             )}
@@ -2918,7 +3005,12 @@ const Sidebar = ({
             data-mobile-nav="groups"
             className="flex items-center justify-center w-12 h-7 rounded-full"
           >
-            <span className="material-symbols-outlined text-[20px]">groups</span>
+            <span
+              key={mobileTab === "groups" ? "on" : "off"}
+              className={`material-symbols-outlined text-[20px] ${mobileTab === "groups" ? "animate-icon-pop" : ""}`}
+            >
+              groups
+            </span>
           </span>
           <span className={`text-[10px] ${mobileTab === "groups" ? "font-semibold" : "font-medium"}`}>Groups</span>
         </button>
@@ -2934,7 +3026,12 @@ const Sidebar = ({
             data-mobile-nav="calls"
             className="flex items-center justify-center w-12 h-7 rounded-full"
           >
-            <span className="material-symbols-outlined text-[20px]">call_log</span>
+            <span
+              key={mobileTab === "calls" ? "on" : "off"}
+              className={`material-symbols-outlined text-[20px] ${mobileTab === "calls" ? "animate-icon-pop" : ""}`}
+            >
+              call_log
+            </span>
           </span>
           <span className={`text-[10px] ${mobileTab === "calls" ? "font-semibold" : "font-medium"}`}>Calls</span>
         </button>
