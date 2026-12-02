@@ -22,6 +22,18 @@ import { isChatLocked, isChatLockedAnywhere, setChatLocked, hasChatPin } from ".
 import { isStickerUrl, imageSnippet } from "../lib/attachments";
 import { isEncryptedMessage } from "../lib/crypto";
 import { useBackHandler } from "../lib/backNavigation";
+import { useAppUpdateStore } from "../lib/appUpdater";
+
+const SidebarVersionLabel = () => {
+  const nativeVersion = useAppUpdateStore((s) => s.nativeVersion);
+  const nativeBuild = useAppUpdateStore((s) => s.nativeBuild);
+  const otaVersion = useAppUpdateStore((s) => s.otaVersion);
+  return (
+    <>
+      Pulse v{otaVersion || nativeVersion} (Build {nativeBuild})
+    </>
+  );
+};
 
 const STATUS_BG_COLORS = [
   "bg-gradient-to-tr from-sky-500 to-indigo-600",
@@ -2567,7 +2579,7 @@ const Sidebar = ({
             )}
 
             <div className="px-3.5 py-1.5 text-[10px] text-zinc-500 dark:text-zinc-400 font-mono text-center border-t border-black/5 dark:border-white/5 select-none">
-              Pulse v2.3.1 (Build 231)
+              <SidebarVersionLabel />
             </div>
           </div>
         </>,

@@ -9,8 +9,15 @@ import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const swPath = path.join(root, "..", "dist", "sw.js");
+const pkgPath = path.join(root, "..", "package.json");
 
-let buildId = `2.3.1-${Date.now().toString(36)}`;
+let pkgVersion = "2.4.0";
+try {
+  const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+  if (pkg?.version) pkgVersion = pkg.version;
+} catch {}
+
+let buildId = `${pkgVersion}-${Date.now().toString(36)}`;
 
 try {
   const src = readFileSync(swPath, "utf8");

@@ -18,6 +18,9 @@ import {
   EyeOff,
   PanelLeft,
   PanelRight,
+  Download,
+  RefreshCw,
+  ShieldAlert,
 } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { ensurePushTransports } from "../lib/push";
@@ -37,6 +40,13 @@ import {
 } from "../lib/uiCustomColors";
 import CustomColorsPreview from "./CustomColorsPreview";
 import KeystrokePreview from "./KeystrokePreview";
+import {
+  useAppUpdateStore,
+  checkForAppUpdates,
+  installNativeApkUpdate,
+  openApkInstallPermission,
+  reloadToApplyOta,
+} from "../lib/appUpdater";
 
 // Chat Lock PIN management (device-local, Privacy tab)
 const ChatLockSettings = () => {
@@ -278,6 +288,21 @@ const SettingsModal = ({ isOpen, onClose }) => {
   const { uiThemeId, setUiTheme, customVars, resetCustomVars } = useThemeStore();
   const customCount = Object.keys(customVars || {}).length;
   const { authUser, updateProfile } = useAuthStore();
+  const {
+    nativeVersion,
+    nativeBuild,
+    otaVersion,
+    checking: checkingUpdates,
+    otaDownloading,
+    otaProgress,
+    otaReadyBundle,
+    apkUpdate,
+    apkDownloading,
+    apkProgress,
+    permissionRequired,
+    statusText: updateStatusText,
+    error: updateError,
+  } = useAppUpdateStore();
 
   const [activeTab, setActiveTab] = useState("appearance");
   const [previewVisible, setPreviewVisible] = useState(true);
@@ -507,6 +532,20 @@ const SettingsModal = ({ isOpen, onClose }) => {
           >
             <Lock size={14} className="shrink-0" />
             <span>Privacy</span>
+          </button>
+          <button
+            onClick={() => setActiveTab("updates")}
+            className={`relative flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              activeTab === "updates"
+                ? "border-zinc-900 text-zinc-900 dark:border-white dark:text-white"
+                : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
+            }`}
+          >
+            <Download size={14} className="shrink-0" />
+            <span>Updates</span>
+            {(apkUpdate || otaReadyBundle) && (
+              <span className="w-1.5 h-1.5 rounded-full bg-accent-primary" />
+            )}
           </button>
         </div>
 
@@ -970,12 +1009,160 @@ const SettingsModal = ({ isOpen, onClose }) => {
               <ChatLockSettings />
             </div>
           )}
+
+          {activeTab === "updates" && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                      <Download size={15} className="text-accent-primary shrink-0" />
+                      <span>App & UI Updates</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      {Capacitor.isNativePlatform()
+                        ? "UI changes update silently in the background; native Android updates download right inside Pulse."
+                        : "Web version updates automatically when reloaded."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={checkingUpdates || apkDownloading || otaDownloading}
+                    onClick={() => checkForAppUpdates({ force: true, silent: false })}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-[11px] font-bold hover:opacity-90 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw size={12} className={checkingUpdates ? "animate-spin" : ""} />
+                    <span>{checkingUpdates ? "Checking..." : "Check Now"}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="rounded-xl bg-black/[0.03] dark:bg-white/[0.04] px-3 py-2 border border-black/5 dark:border-white/5">
+                    <div className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">App Version</div>
+                    <div className="text-xs font-mono font-bold text-zinc-900 dark:text-white mt-0.5">
+                      v{nativeVersion} (Build {nativeBuild})
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-black/[0.03] dark:bg-white/[0.04] px-3 py-2 border border-black/5 dark:border-white/5">
+                    <div className="text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">UI Bundle</div>
+                    <div className="text-xs font-mono font-bold text-zinc-900 dark:text-white mt-0.5 truncate">
+                      {otaVersion ? `OTA v${otaVersion}` : "Built-in"}
+                    </div>
+                  </div>
+                </div>
+
+                {(updateStatusText || updateError) && (
+                  <p className={`text-[11px] ${updateError ? "text-rose-500" : "text-zinc-500 dark:text-zinc-400"}`}>
+                    {updateError || updateStatusText}
+                  </p>
+                )}
+              </div>
+
+              {otaDownloading && (
+                <div className="rounded-2xl border border-accent-primary/25 bg-accent-primary/5 p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-zinc-900 dark:text-white">
+                    <span>Downloading UI update in background...</span>
+                    <span className="font-mono text-[11px]">{otaProgress}%</span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-accent-primary transition-all duration-150"
+                      style={{ width: `${Math.max(5, otaProgress)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {otaReadyBundle && (
+                <div className="rounded-2xl border border-accent-primary/30 bg-accent-primary/10 p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-zinc-900 dark:text-white">
+                      UI Update v{otaReadyBundle.version} Ready
+                    </div>
+                    <div className="text-[11px] text-zinc-600 dark:text-zinc-300">
+                      Applies automatically on next open, or restart now.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={reloadToApplyOta}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-accent-primary text-black text-[11px] font-bold active:scale-95 transition-transform shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw size={12} />
+                    <span>Restart</span>
+                  </button>
+                </div>
+              )}
+
+              {apkUpdate && (
+                <div className="rounded-2xl border border-accent-primary/35 bg-accent-primary/10 p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                        {permissionRequired ? (
+                          <ShieldAlert size={14} className="text-amber-500 shrink-0" />
+                        ) : (
+                          <Download size={14} className="text-accent-primary shrink-0" />
+                        )}
+                        <span>
+                          New APK Available: v{apkUpdate.versionName || apkUpdate.versionCode} (Build {apkUpdate.versionCode})
+                        </span>
+                      </div>
+                      {apkUpdate.notes && (
+                        <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-1">{apkUpdate.notes}</p>
+                      )}
+                      {apkUpdate.size > 0 && (
+                        <p className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          Size: {(apkUpdate.size / (1024 * 1024)).toFixed(1)} MB
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {apkDownloading && (
+                    <div className="space-y-1">
+                      <div className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-accent-primary transition-all duration-150"
+                          style={{ width: `${Math.max(4, apkProgress)}%` }}
+                        />
+                      </div>
+                      <p className="text-[10px] font-mono text-zinc-600 dark:text-zinc-300 text-right">
+                        Downloading APK... {apkProgress}%
+                      </p>
+                    </div>
+                  )}
+
+                  {!apkDownloading && (
+                    <div className="flex items-center justify-end gap-2">
+                      {permissionRequired && (
+                        <button
+                          type="button"
+                          onClick={openApkInstallPermission}
+                          className="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 active:scale-95 transition-transform cursor-pointer"
+                        >
+                          Allow Installs
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={installNativeApkUpdate}
+                        className="px-3.5 py-1.5 rounded-xl text-[11px] font-bold bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-sm active:scale-95 transition-transform cursor-pointer"
+                      >
+                        {permissionRequired ? "Retry Install" : "Download & Update APK"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-            Pulse v2.3.1 <span className="opacity-60">(Build 231)</span>
+            Pulse v{otaVersion || nativeVersion} <span className="opacity-60">(Build {nativeBuild})</span>
           </div>
           <button
             onClick={onClose}

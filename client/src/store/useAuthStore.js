@@ -4,6 +4,7 @@ import { io } from "socket.io-client";
 import { getSocketBaseUrl } from "../lib/apiConfig";
 import { syncNativeBackgroundService, stopNativeBackgroundService } from "../lib/backgroundSync";
 import { normalizeLegacyBio } from "../lib/bio";
+import { handleServerUpdateAnnouncement } from "../lib/appUpdater";
 
 const stripToken = (data) => {
   if (!data || typeof data !== "object") return data;
@@ -210,6 +211,10 @@ export const useAuthStore = create((set, get) => ({
 
     newSocket.on("getOnlineUsers", (userIds) => {
       set({ onlineUsers: (userIds || []).map((id) => id?.toString()) });
+    });
+
+    newSocket.on("app:update-available", (manifest) => {
+      handleServerUpdateAnnouncement(manifest);
     });
 
     newSocket.on("connect", () => {

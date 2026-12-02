@@ -11,6 +11,8 @@ import { App as CapApp } from "@capacitor/app";
 import { notificationManager } from "./lib/notification";
 import { syncNativeBackgroundService, getPendingNativeChat, clearPendingNativeChat } from "./lib/backgroundSync";
 import { ensurePushTransports } from "./lib/push";
+import { initAppUpdater } from "./lib/appUpdater";
+import AppUpdateBanner from "./components/AppUpdateBanner";
 
 // Lazy load pages to drastically reduce the initial JS bundle size
 const HomePage = lazyWithRetry(() => import("./pages/HomePage"));
@@ -99,6 +101,11 @@ function App() {
     checkAuth();
   }, [checkAuth]);
 
+  useEffect(() => {
+    const cleanup = initAppUpdater();
+    return cleanup;
+  }, []);
+
   if (isCheckingAuth && !authUser)
     return (
       <div className="flex items-center justify-center h-full apple-ambient-bg">
@@ -108,6 +115,7 @@ function App() {
 
   return (
     <div className="h-full apple-ambient-bg flex flex-col">
+      <AppUpdateBanner />
       <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader className="size-8 animate-spin text-palette-mint" /></div>}>
         <Routes>
           <Route path="/" element={authUser ? <HomePage /> : <Navigate to="/welcome" replace />} />

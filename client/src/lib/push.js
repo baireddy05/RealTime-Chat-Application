@@ -1,6 +1,7 @@
 import { axiosInstance } from "./axios";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+import { APP_VERSION } from "./appVersion";
 
 // Web Push manager for browsers and installed PWAs. All failures are
 // local-only and silent so auth and messaging flows never break because
@@ -118,7 +119,7 @@ export async function registerNativePush() {
       axiosInstance.post("/push/device-token", {
         platform: "android",
         token: cachedToken,
-        appVersion: "2.3.1",
+        appVersion: APP_VERSION,
       }).catch(() => {});
     }
 
@@ -132,7 +133,7 @@ export async function registerNativePush() {
             await axiosInstance.post("/push/device-token", {
               platform: "android",
               token: token.value,
-              appVersion: "2.3.1",
+              appVersion: APP_VERSION,
             });
             localStorage.setItem("pulse_fcm_token", token.value);
             console.log("[FCM] Token registered with server successfully");

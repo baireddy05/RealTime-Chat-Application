@@ -13,3 +13,7 @@ client/node_modules/
 *firebase*.txt
 google-services.json
 *.apk
+releases/
+*.zip
+*.part
+.env.*

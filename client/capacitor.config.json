@@ -28,6 +28,15 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_pulse",
       "iconColor": "#00E5FF"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "resetWhenUpdate": true,
+      "autoDeletePrevious": true,
+      "autoDeleteFailed": true,
+      "appReadyTimeout": 15000,
+      "httpsOnly": true
     }
   }
 }

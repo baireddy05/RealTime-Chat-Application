@@ -265,6 +265,188 @@ public class PulseNativePlugin extends Plugin {
         call.resolve();
     }
 
+    private static final java.util.concurrent.ExecutorService UPDATE_EXECUTOR =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicBoolean isDownloadingApk =
+        new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    @PluginMethod
+    public void canRequestPackageInstalls(PluginCall call) {
+        boolean allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            getContext().getPackageManager().canRequestPackageInstalls();
+        JSObject ret = new JSObject();
+        ret.put("allowed", allowed);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openInstallPermissionSettings(PluginCall call) {
+        Context ctx = getContext();
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+            }
+        } catch (Exception e) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+            } catch (Exception ignored) {}
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void downloadAndInstallApk(PluginCall call) {
+        String apkUrl = call.getString("url", "");
+        String expectedSha256 = call.getString("sha256", "");
+
+        if (apkUrl == null || !apkUrl.startsWith("https://")) {
+            call.reject("Invalid APK update URL (must use https://)");
+            return;
+        }
+
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !ctx.getPackageManager().canRequestPackageInstalls()) {
+            JSObject ret = new JSObject();
+            ret.put("permissionRequired", true);
+            call.resolve(ret);
+            return;
+        }
+
+        if (!isDownloadingApk.compareAndSet(false, true)) {
+            call.reject("APK download already in progress");
+            return;
+        }
+
+        UPDATE_EXECUTOR.execute(() -> {
+            java.net.HttpURLConnection conn = null;
+            java.io.File partFile = null;
+            try {
+                java.io.File updatesDir = new java.io.File(ctx.getCacheDir(), "updates");
+                if (!updatesDir.exists()) updatesDir.mkdirs();
+
+                // Clean up older staged APKs
+                java.io.File[] existingFiles = updatesDir.listFiles();
+                if (existingFiles != null) {
+                    for (java.io.File f : existingFiles) {
+                        if (f.isFile()) f.delete();
+                    }
+                }
+
+                partFile = new java.io.File(updatesDir, "PulseChat-update.apk.part");
+                java.io.File finalFile = new java.io.File(updatesDir, "PulseChat-update.apk");
+
+                java.net.URL url = new java.net.URL(apkUrl);
+                conn = (java.net.HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                conn.setInstanceFollowRedirects(true);
+                conn.connect();
+
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    call.reject("HTTP error downloading APK: " + code);
+                    return;
+                }
+                if (conn.getURL() == null || !"https".equalsIgnoreCase(conn.getURL().getProtocol())) {
+                    call.reject("APK redirect downgraded from HTTPS");
+                    return;
+                }
+
+                long totalBytes = conn.getContentLengthLong();
+                java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+
+                try (java.io.InputStream in = conn.getInputStream();
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(partFile)) {
+                    byte[] buf = new byte[16384];
+                    long downloaded = 0;
+                    long lastEmitMs = 0;
+                    int read;
+                    while ((read = in.read(buf)) != -1) {
+                        out.write(buf, 0, read);
+                        digest.update(buf, 0, read);
+                        downloaded += read;
+
+                        long now = System.currentTimeMillis();
+                        if (now - lastEmitMs >= 120 || (totalBytes > 0 && downloaded >= totalBytes)) {
+                            lastEmitMs = now;
+                            int pct = totalBytes > 0
+                                ? (int) Math.min(99, Math.round((downloaded * 100.0) / totalBytes))
+                                : 0;
+                            JSObject prog = new JSObject();
+                            prog.put("progress", pct);
+                            prog.put("bytesDownloaded", downloaded);
+                            prog.put("totalBytes", totalBytes);
+                            notifyListeners("apkDownloadProgress", prog);
+                        }
+                    }
+                    out.flush();
+                }
+
+                byte[] hashBytes = digest.digest();
+                StringBuilder hex = new StringBuilder(hashBytes.length * 2);
+                for (byte b : hashBytes) {
+                    hex.append(String.format("%02x", b & 0xff));
+                }
+                String actualSha = hex.toString();
+
+                if (expectedSha256 != null && !expectedSha256.trim().isEmpty() &&
+                    !expectedSha256.trim().equalsIgnoreCase(actualSha)) {
+                    partFile.delete();
+                    call.reject("APK SHA-256 checksum mismatch");
+                    return;
+                }
+
+                if (finalFile.exists()) finalFile.delete();
+                if (!partFile.renameTo(finalFile)) {
+                    partFile.delete();
+                    call.reject("Failed finalizing APK file");
+                    return;
+                }
+
+                JSObject doneProg = new JSObject();
+                doneProg.put("progress", 100);
+                doneProg.put("bytesDownloaded", finalFile.length());
+                doneProg.put("totalBytes", finalFile.length());
+                notifyListeners("apkDownloadProgress", doneProg);
+
+                Uri apkUri = androidx.core.content.FileProvider.getUriForFile(
+                    ctx,
+                    ctx.getPackageName() + ".fileprovider",
+                    finalFile
+                );
+                Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+
+                Activity act = getActivity();
+                if (act != null && !act.isFinishing()) {
+                    act.runOnUiThread(() -> act.startActivity(installIntent));
+                } else {
+                    ctx.startActivity(installIntent);
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("success", true);
+                ret.put("sha256", actualSha);
+                call.resolve(ret);
+            } catch (Exception e) {
+                if (partFile != null && partFile.exists()) partFile.delete();
+                android.util.Log.e("PulseNativePlugin", "APK update error: " + e.getMessage(), e);
+                call.reject("APK download failed: " + e.getMessage());
+            } finally {
+                if (conn != null) conn.disconnect();
+                isDownloadingApk.set(false);
+            }
+        });
+    }
+
     @PluginMethod
     public void startSpeechRecognition(PluginCall call) {
         try {
