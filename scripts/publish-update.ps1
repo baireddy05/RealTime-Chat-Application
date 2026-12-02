@@ -173,8 +173,32 @@ if ($Mode -eq "web" -or $Mode -eq "all") {
 
   Write-Host "`n[3/5] Packaging OTA web bundle $bundleFile..." -ForegroundColor Cyan
   $distDir = Join-Path $ClientDir "dist"
-  & tar.exe -a -cf $bundlePath -C $distDir .
+  $distItems = @(Get-ChildItem -Force $distDir | ForEach-Object { $_.Name })
+  if ($distItems.Count -eq 0) { throw "No built files found in $distDir" }
+  & tar.exe -a -cf $bundlePath -C $distDir @distItems
   if ($LASTEXITCODE -ne 0) { throw "Failed creating zip archive with tar.exe" }
+
+  # Capgo's ZipInputStream unpacker rejects "./" root entries and "\" separators.
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zipCheck = [System.IO.Compression.ZipFile]::OpenRead($bundlePath)
+  try {
+    $badEntry = $zipCheck.Entries | Where-Object {
+      -not $_.FullName -or
+      $_.FullName -eq "." -or
+      $_.FullName -eq "./" -or
+      $_.FullName.StartsWith("./") -or
+      $_.FullName.Contains("\") -or
+      $_.FullName.Contains("..")
+    } | Select-Object -First 1 -ExpandProperty FullName
+    if ($badEntry) {
+      throw "Invalid zip entry for Android OTA unpacker: '$badEntry'"
+    }
+    if (-not ($zipCheck.Entries | Where-Object { $_.FullName -eq "index.html" })) {
+      throw "OTA zip archive is missing top-level index.html"
+    }
+  } finally {
+    $zipCheck.Dispose()
+  }
 
   $webHash = (Get-FileHash $bundlePath -Algorithm SHA256).Hash.ToLowerInvariant()
   $webSize = (Get-Item $bundlePath).Length
