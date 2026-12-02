@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
+import { useThemeStore } from "../store/useThemeStore";
 import {
   X,
   Check,
@@ -167,26 +169,28 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
   const fileInputRef = useRef(null);
   useBackHandler(isOpen, onClose, "chat-theme-modal");
 
+  const { theme } = useThemeStore();
+
   useEffect(() => {
-    if (isOpen) {
-      queueMicrotask(() => {
-        const current = chatThemes[chatId] || globalChatTheme || "default";
-        if (typeof current === "string") {
-          setActivePresetId(current);
-          setCustomWallpaper(null);
-          setCustomBubbleColor(null);
-          setWallpaperOpacity(0.35);
-          setHasDoodles(getThemeById(current).hasDoodles);
-        } else if (current && typeof current === "object") {
-          setActivePresetId(current.presetId || "default");
-          setCustomWallpaper(current.customWallpaperUrl || null);
-          setCustomBubbleColor(current.customBubbleColor || null);
-          setWallpaperOpacity(current.wallpaperOpacity ?? 0.35);
-          setHasDoodles(current.hasDoodles ?? true);
-        }
-      });
-    }
-  }, [isOpen, chatId, chatThemes, globalChatTheme]);
+    if (!isOpen) return;
+    queueMicrotask(() => {
+      const store = useChatStore.getState();
+      const current = store.chatThemes?.[chatId] || store.globalChatTheme || "default";
+      if (typeof current === "string") {
+        setActivePresetId(current);
+        setCustomWallpaper(null);
+        setCustomBubbleColor(null);
+        setWallpaperOpacity(0.35);
+        setHasDoodles(getThemeById(current).hasDoodles);
+      } else if (current && typeof current === "object") {
+        setActivePresetId(current.presetId || "default");
+        setCustomWallpaper(current.customWallpaperUrl || null);
+        setCustomBubbleColor(current.customBubbleColor || null);
+        setWallpaperOpacity(current.wallpaperOpacity ?? 0.35);
+        setHasDoodles(current.hasDoodles ?? true);
+      }
+    });
+  }, [isOpen, chatId]);
 
   if (!isOpen) return null;
 
@@ -198,7 +202,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
     wallpaperOpacity,
     hasDoodles,
   };
-  const isDark = document.documentElement.getAttribute("data-theme") !== "light";
+  const isDark = theme !== "light";
   const styles = resolveThemeStyles(previewThemeConfig, isDark);
 
   const handleSelectPreset = (presetId) => {
@@ -218,8 +222,37 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
     setFileError("");
     const reader = new FileReader();
     reader.onload = (event) => {
-      setCustomWallpaper(event.target.result);
+      const rawDataUrl = event.target?.result;
+      if (typeof rawDataUrl !== "string") return;
+      // Compress/downscale custom wallpapers so localStorage persistence doesn't silently fail quota limits
+      if (rawDataUrl.length < 300_000) {
+        setCustomWallpaper(rawDataUrl);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 1280;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL("image/jpeg", 0.78);
+          if (compressed.length > 2_000_000) {
+            setFileError("Wallpaper is too large to save locally. Try a smaller image.");
+          } else {
+            setCustomWallpaper(compressed);
+          }
+        } catch {
+          setFileError("Could not process wallpaper image.");
+        }
+      };
+      img.onerror = () => setFileError("Failed to read wallpaper image.");
+      img.src = rawDataUrl;
     };
+    reader.onerror = () => setFileError("Failed to read wallpaper file.");
     reader.readAsDataURL(file);
   };
 
@@ -261,7 +294,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
     }
   };
 
-  return (
+  const modalContent = (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn select-none">
       {/* Click outside backdrop */}
       <div className="fixed inset-0" onClick={onClose} />
@@ -782,6 +815,8 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default ChatThemeModal;

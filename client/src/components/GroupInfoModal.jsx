@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Users, Hash, Shield, ShieldCheck, UserMinus, UserPlus, Search, Edit2, Check, Loader, CalendarPlus, CalendarClock, MapPin, Plus, Link2, Copy, RefreshCw, LogOut, Trash2 } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
@@ -42,6 +43,12 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editedName, setEditedName] = useState(displayName);
   const [editedDesc, setEditedDesc] = useState(group.description || "");
+  useEffect(() => {
+    if (!isEditing) {
+      setEditedName(displayName);
+      setEditedDesc(group.description || "");
+    }
+  }, [displayName, group.description, isEditing]);
   const [isSaving, setIsSaving] = useState(false);
   const [loadingMemberId, setLoadingMemberId] = useState(null);
   const [activeTab, setActiveTab] = useState("members");
@@ -223,7 +230,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
     if (res.success) onClose();
   };
 
-  return (
+  const modalContent = (
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
@@ -322,7 +329,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
             onClick={() => setActiveTab("events")}
             className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${activeTab === "events" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
           >
-            Events ({events.length})
+            Events ({(events || []).filter((e) => (e.roomId?._id || e.roomId)?.toString() === groupId?.toString()).length})
           </button>
         </div>
 
@@ -628,7 +635,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                         <p className="text-xs font-medium text-theme-main truncate flex items-center gap-1.5">
                           <span>{username}</span>
                           {isThisMemberAdmin && (
-                            <span className="text-[9px] bg-amber-400/20 text-amber-400 border border-amber-400/30 px-1.5 py-0.2 rounded-full font-medium flex items-center gap-0.5">
+                            <span className="text-[9px] bg-amber-400/20 text-amber-400 border border-amber-400/30 px-1.5 py-0.5 rounded-full font-medium flex items-center gap-0.5">
                               <Shield size={9} />
                               {isThisMemberCreator ? "Owner" : "Admin"}
                             </span>
@@ -723,6 +730,8 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default GroupInfoModal;

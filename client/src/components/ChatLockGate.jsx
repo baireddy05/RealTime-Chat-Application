@@ -13,6 +13,11 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
   const inputRef = useRef(null);
   const pinRef = useRef("");
   const verifyingRef = useRef(false);
+  const resetTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+  }, []);
 
   const verify = useCallback(async (value) => {
     if (verifyingRef.current) return;
@@ -20,13 +25,19 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
     const ok = await verifyChatPin(value);
     verifyingRef.current = false;
     if (ok) {
+      if (resetTimerRef.current) {
+        clearTimeout(resetTimerRef.current);
+        resetTimerRef.current = null;
+      }
       pinRef.current = "";
       setPin("");
       onUnlock();
     } else {
       setError("Wrong PIN — try again");
       setShakeKey((k) => k + 1);
-      setTimeout(() => {
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = setTimeout(() => {
+        resetTimerRef.current = null;
         pinRef.current = "";
         setPin("");
       }, 350);
@@ -34,6 +45,11 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
   }, [onUnlock]);
 
   const pressDigit = useCallback((d) => {
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+      pinRef.current = "";
+    }
     if (verifyingRef.current || pinRef.current.length >= 4) return;
     setError("");
     const next = (pinRef.current + d).slice(0, 4);
@@ -45,6 +61,13 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
   }, [verify]);
 
   const backspace = useCallback(() => {
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+      pinRef.current = "";
+      setPin("");
+      return;
+    }
     if (verifyingRef.current) return;
     setError("");
     const next = pinRef.current.slice(0, -1);
@@ -53,6 +76,10 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
   }, []);
 
   const clearPin = useCallback(() => {
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+    }
     if (verifyingRef.current) return;
     setError("");
     pinRef.current = "";
@@ -137,6 +164,15 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
           const digits = e.target.value.replace(/\D/g, "").slice(0, 4 - pinRef.current.length);
           for (const d of digits) pressDigit(d);
           e.target.value = "";
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Backspace") {
+            e.preventDefault();
+            backspace();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            clearPin();
+          }
         }}
         className="absolute w-px h-px opacity-0 pointer-events-none"
         tabIndex={-1}

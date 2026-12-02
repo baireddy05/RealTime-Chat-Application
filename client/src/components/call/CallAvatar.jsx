@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 export default function CallAvatar({ src, name = "Pulse User", className = "w-24 h-24", textSize = "text-2xl" }) {
-  const [imgError, setImgError] = useState(false);
+  const [failedSrc, setFailedSrc] = useState(null);
+  const imgError = Boolean(src) && failedSrc === src;
   const label = String(name || "Pulse User").trim() || "Pulse User";
   const initials = label
     .split(/\s+/)
@@ -14,7 +15,7 @@ export default function CallAvatar({ src, name = "Pulse User", className = "w-24
       <img
         src={src}
         alt={label}
-        onError={() => setImgError(true)}
+        onError={() => setFailedSrc(src)}
         className={`${className} rounded-full object-cover select-none`}
       />
     );

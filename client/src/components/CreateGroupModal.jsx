@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Users, Loader, Check } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { useFriendStore } from "../store/useFriendStore";
@@ -47,6 +48,7 @@ const CreateGroupModal = ({ onClose }) => {
     if (res.success && res.room) {
       setSelectedChat({
         id: res.room._id,
+        _id: res.room._id,
         type: "room",
         name: res.room.name,
         description: res.room.description,
@@ -54,6 +56,7 @@ const CreateGroupModal = ({ onClose }) => {
         admins: res.room.admins,
         createdBy: res.room.createdBy,
         avatar: res.room.avatar,
+        profilePic: res.room.profilePic,
       });
       onClose();
     } else {
@@ -61,7 +64,7 @@ const CreateGroupModal = ({ onClose }) => {
     }
   };
 
-  return (
+  const modalContent = (
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn"
@@ -215,6 +218,8 @@ const CreateGroupModal = ({ onClose }) => {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default CreateGroupModal;

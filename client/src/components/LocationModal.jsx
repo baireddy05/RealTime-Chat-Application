@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -41,6 +41,11 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
   const numLat = Number(location?.lat);
   const numLng = Number(location?.lng);
   const valid = Number.isFinite(numLat) && Number.isFinite(numLng);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   const [loadingAddress, setLoadingAddress] = useState(!location?.name && valid);
 
@@ -131,7 +136,11 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
     try {
       await navigator.clipboard.writeText(`${numLat.toFixed(6)}, ${numLng.toFixed(6)}`);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {}
   };
 
@@ -145,13 +154,19 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
       try {
         await navigator.share({ title, text, url });
         return;
-      } catch {}
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+      }
     }
     // Fallback to clipboard
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {}
   };
 
@@ -303,10 +318,12 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
           )}
 
           {/* Quick Compass Tag */}
-          <div className="absolute top-3 left-3 pointer-events-none px-2.5 py-1 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 text-white text-[11px] font-mono flex items-center gap-1.5 shadow-lg">
-            <Compass size={13} className="text-accent-primary animate-spin-slow" />
-            <span>{formatCoordinatesPair(numLat, numLng)}</span>
-          </div>
+          {valid && (
+            <div className="absolute top-3 left-3 pointer-events-none px-2.5 py-1 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 text-white text-[11px] font-mono flex items-center gap-1.5 shadow-lg">
+              <Compass size={13} className="text-accent-primary animate-spin-slow" />
+              <span>{formatCoordinatesPair(numLat, numLng)}</span>
+            </div>
+          )}
 
           {/* Floating Mobile Provider Switcher */}
           <div className="sm:hidden absolute top-3 right-3 flex items-center p-0.5 rounded-xl bg-black/70 backdrop-blur-md border border-white/10 text-[10px]">
@@ -328,88 +345,103 @@ const LocationModal = ({ location, message, isMine, onClose }) => {
         </div>
 
         {/* Address & Detail Info Section */}
-        <div className="px-4 sm:px-6 py-3.5 bg-[var(--glass-surface)]/30 border-t border-[var(--glass-border)] flex flex-col gap-1.5">
+        <div
+          className="px-4 sm:px-6 py-3.5 border-t border-[var(--glass-border)] flex flex-col gap-1.5"
+          style={{ backgroundColor: "color-mix(in srgb, var(--glass-surface) 30%, transparent)" }}
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs sm:text-sm font-medium text-theme-main break-words">
                 {addressInfo.fullAddress || "Address not available"}
               </p>
               <div className="flex items-center gap-2 mt-1 text-[11px] text-theme-muted font-mono">
-                <span>{numLat.toFixed(6)}, {numLng.toFixed(6)}</span>
-                <span>•</span>
-                <span>WGS84</span>
+                {valid ? (
+                  <>
+                    <span>{numLat.toFixed(6)}, {numLng.toFixed(6)}</span>
+                    <span>•</span>
+                    <span>WGS84</span>
+                  </>
+                ) : (
+                  <span>Coordinates unavailable</span>
+                )}
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopyCoordinates}
-              className="shrink-0 px-2.5 py-1 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] hover:bg-[var(--glass-hover)] text-xs text-theme-main font-medium flex items-center gap-1.5 transition-colors active:scale-95"
-              title="Copy GPS coordinates"
-            >
-              {copied ? (
-                <>
-                  <Check size={14} className="text-green-500" />
-                  <span className="text-green-500">Copied!</span>
-                </>
-              ) : (
-                <>
-                  <Copy size={14} />
-                  <span>Copy</span>
-                </>
-              )}
-            </button>
+            {valid && (
+              <button
+                type="button"
+                onClick={handleCopyCoordinates}
+                className="shrink-0 px-2.5 py-1 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] hover:bg-[var(--glass-hover)] text-xs text-theme-main font-medium flex items-center gap-1.5 transition-colors active:scale-95"
+                title="Copy GPS coordinates"
+              >
+                {copied ? (
+                  <>
+                    <Check size={14} className="text-green-500" />
+                    <span className="text-green-500">Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={14} />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
 
         {/* Action Buttons Toolbar */}
         <div className="px-4 sm:px-6 py-3 border-t border-[var(--glass-border)] bg-[var(--glass-heavy-opaque)] flex flex-wrap items-center justify-between gap-2.5">
           {/* External Navigation Links */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Get Directions (Primary Action) */}
-            <a
-              href={getGoogleDirectionsUrl(numLat, numLng)}
-              target="_blank"
-              rel="noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-accent-primary hover:bg-accent-primary/90 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-accent-primary/20 transition-all active:scale-95"
-            >
-              <Navigation size={14} className="fill-white" />
-              <span>Get Directions</span>
-            </a>
+          {valid && (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Get Directions (Primary Action) */}
+              <a
+                href={getGoogleDirectionsUrl(numLat, numLng)}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3.5 py-2 rounded-xl bg-accent-primary hover:bg-accent-primary/90 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-accent-primary/20 transition-all active:scale-95"
+              >
+                <Navigation size={14} className="fill-white" />
+                <span>Get Directions</span>
+              </a>
 
-            {/* Google Maps link */}
-            <a
-              href={getGoogleMapsUrl(numLat, numLng)}
-              target="_blank"
-              rel="noreferrer"
-              className="px-3 py-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] hover:bg-[var(--glass-hover)] text-xs text-theme-main font-medium flex items-center gap-1.5 transition-colors"
-            >
-              <span>Google Maps</span>
-              <ExternalLink size={12} className="opacity-70" />
-            </a>
+              {/* Google Maps link */}
+              <a
+                href={getGoogleMapsUrl(numLat, numLng)}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] hover:bg-[var(--glass-hover)] text-xs text-theme-main font-medium flex items-center gap-1.5 transition-colors"
+              >
+                <span>Google Maps</span>
+                <ExternalLink size={12} className="opacity-70" />
+              </a>
 
-            {/* Apple Maps link */}
-            <a
-              href={getAppleMapsUrl(numLat, numLng, addressInfo.name)}
-              target="_blank"
-              rel="noreferrer"
-              className="px-3 py-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] hover:bg-[var(--glass-hover)] text-xs text-theme-main font-medium flex items-center gap-1.5 transition-colors"
-            >
-              <span>Apple Maps</span>
-              <ExternalLink size={12} className="opacity-70" />
-            </a>
-          </div>
+              {/* Apple Maps link */}
+              <a
+                href={getAppleMapsUrl(numLat, numLng, addressInfo.name)}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] hover:bg-[var(--glass-hover)] text-xs text-theme-main font-medium flex items-center gap-1.5 transition-colors"
+              >
+                <span>Apple Maps</span>
+                <ExternalLink size={12} className="opacity-70" />
+              </a>
+            </div>
+          )}
 
           {/* Share / Close */}
           <div className="flex items-center gap-2 ml-auto">
-            <button
-              type="button"
-              onClick={handleShare}
-              className="p-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] hover:bg-[var(--glass-hover)] text-theme-main transition-colors active:scale-95"
-              title="Share Location"
-            >
-              <Share2 size={16} />
-            </button>
+            {valid && (
+              <button
+                type="button"
+                onClick={handleShare}
+                className="p-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] hover:bg-[var(--glass-hover)] text-theme-main transition-colors active:scale-95"
+                title="Share Location"
+              >
+                <Share2 size={16} />
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

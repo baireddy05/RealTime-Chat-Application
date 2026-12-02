@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Megaphone, Plus, Loader, Check, Search, Users } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { useBackHandler } from "../lib/backNavigation";
@@ -22,15 +23,18 @@ const ChannelsModal = ({ onClose, onOpenChannel }) => {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
 
+  const didMountRef = useRef(false);
+
   useBackHandler(true, onClose, "channels");
 
   useEffect(() => {
-    getPublicChannels("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const t = setTimeout(() => getPublicChannels(query.trim()), 400);
+    const trimmed = query.trim();
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      getPublicChannels(trimmed);
+      return undefined;
+    }
+    const t = setTimeout(() => getPublicChannels(trimmed), 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
@@ -63,7 +67,7 @@ const ChannelsModal = ({ onClose, onOpenChannel }) => {
     getPublicChannels(query.trim());
   };
 
-  return (
+  const modalContent = (
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn select-none"
@@ -194,6 +198,8 @@ const ChannelsModal = ({ onClose, onOpenChannel }) => {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default ChannelsModal;

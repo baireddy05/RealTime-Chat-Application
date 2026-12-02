@@ -302,13 +302,25 @@ const CallModal = () => {
 
   useEffect(() => {
     const el = miniVideoRef.current;
-    if (!el || !isMinimized) return;
-    const streamToBind = hasRemoteVideo ? remoteStream : localStream;
+    if (!el) return;
+    if (!isMinimized) {
+      if (el.srcObject) {
+        try { el.srcObject = null; } catch {}
+      }
+      return;
+    }
+    const streamToBind = hasRemoteVideo
+      ? remoteStream
+      : isScreenSharing && screenStream
+        ? screenStream
+        : localStream;
     if (streamToBind && el.srcObject !== streamToBind) {
       el.srcObject = streamToBind;
       el.play?.().catch(() => {});
+    } else if (!streamToBind && el.srcObject) {
+      try { el.srcObject = null; } catch {}
     }
-  }, [isMinimized, hasRemoteVideo, remoteStream, localStream]);
+  }, [isMinimized, callType, hasRemoteVideo, hasLocalVideo, isScreenSharing, screenStream, remoteStream, localStream]);
 
   // Keep dedicated <audio> mounted at all times across full/minimized modes
   useEffect(() => {
@@ -424,12 +436,17 @@ const CallModal = () => {
       toggleSwapVideo();
     }
   };
+  const onPipPointerCancel = () => {
+    pipDragStart.current = null;
+    pipDidDrag.current = false;
+    setPipDragOffset(null);
+  };
 
   const pipCornerClasses = {
     br: "bottom-3 sm:bottom-4 right-3 sm:right-4",
     bl: "bottom-3 sm:bottom-4 left-3 sm:left-4",
-    tr: "top-3 sm:top-4 right-3 sm:right-4",
-    tl: "top-3 sm:top-4 left-3 sm:left-4",
+    tr: "top-12 sm:top-14 right-3 sm:right-4",
+    tl: "top-12 sm:top-14 left-3 sm:left-4",
   }[pipCorner];
 
   const mainVideoObjectClass = fillMode === "cover" ? "object-cover" : "object-contain";
@@ -754,6 +771,7 @@ const CallModal = () => {
                     onPointerDown={onPipPointerDown}
                     onPointerMove={onPipPointerMove}
                     onPointerUp={onPipPointerUp}
+                    onPointerCancel={onPipPointerCancel}
                     data-layout={isPipPortrait ? "portrait" : "landscape"}
                     style={
                       pipDragOffset

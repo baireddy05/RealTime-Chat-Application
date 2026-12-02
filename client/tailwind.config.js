@@ -1,3 +1,5 @@
+import typography from "@tailwindcss/typography";
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -96,9 +98,15 @@ export default {
       boxShadow: {
         'glass-level-1': '0 8px 32px 0 rgba(0, 240, 255, 0.1)',
         'glass-level-2': '0 20px 48px 0 rgba(0, 240, 255, 0.15), inset 0 1px 0 0 rgba(255, 255, 255, 0.15)',
+        'glass': '0 12px 40px 0 rgba(0, 0, 0, 0.45)',
+        'glow': '0 0 20px rgba(var(--accent-primary-rgb), 0.35)',
+        'xs': '0 1px 2px 0 rgb(0 0 0 / 0.05)',
         'bubble-out': '0 4px 20px rgba(0, 240, 255, 0.4)',
         'bubble-in': '0 2px 8px rgba(15, 23, 42, 0.05)',
         'specular': 'inset 0 1px 1px rgba(255, 255, 255, 0.22)',
+      },
+      screens: {
+        xs: "380px",
       },
       spacing: {
         88: '22rem',
@@ -147,6 +155,6 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [typography],
 }
 

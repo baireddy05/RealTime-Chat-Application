@@ -99,7 +99,7 @@ const CallsModal = ({ onClose }) => {
         className="bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-modalIn smooth-gpu text-theme-main flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none max-md:border-0"
       >
         {/* Header */}
-        <div className="px-5 py-4 max-md:pt-[max(1rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] bg-[var(--glass-hover)]/60 shrink-0 space-y-3">
+        <div className="px-5 py-4 max-md:pt-[max(1rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] bg-[var(--glass-hover)] shrink-0 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-2xl bg-accent-primary/15 text-accent-primary flex items-center justify-center">

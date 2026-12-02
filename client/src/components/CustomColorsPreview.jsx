@@ -323,13 +323,13 @@ export default function CustomColorsPreview() {
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1.5">
             <span className="relative w-6 h-6 rounded-full" style={{ background: R("--bg-surface-bright-rgb") }}>
-              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2" style={{ background: R("--status-online-rgb") }} />
+              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2" style={{ background: R("--status-online-rgb"), "--tw-ring-color": R("--bg-surface-rgb") }} />
             </span>
             <span className="text-[9px] font-semibold" style={{ color: R("--text-main-rgb") }}>Online</span>
           </span>
           <span className="flex items-center gap-1.5">
             <span className="relative w-6 h-6 rounded-full" style={{ background: R("--bg-surface-bright-rgb") }}>
-              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2" style={{ background: R("--status-offline-rgb") }} />
+              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2" style={{ background: R("--status-offline-rgb"), "--tw-ring-color": R("--bg-surface-rgb") }} />
             </span>
             <span className="text-[9px] font-semibold" style={{ color: R("--text-muted-rgb") }}>Offline</span>
           </span>

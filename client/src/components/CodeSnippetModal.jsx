@@ -51,9 +51,13 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
   const lineNumbersRef = useRef(null);
-  // Cap pastes: huge snippets freeze the line-number column and exceed the
-  // 8000-char message limit so the send fails anyway.
-  const MAX_SNIPPET_CHARS = 30000;
+  const tabTimerRef = useRef(null);
+  // Keep below backend 8000-char cap including markdown wrapper & optional title
+  const MAX_SNIPPET_CHARS = 7500;
+
+  useEffect(() => () => {
+    if (tabTimerRef.current) clearTimeout(tabTimerRef.current);
+  }, []);
 
   // Live preview of what the badge will say: explicit pick wins, otherwise a
   // confident guess (shown with "auto" hint in the footer).
@@ -82,12 +86,18 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
   const handleKeyDown = (e) => {
     if (e.key === "Tab") {
       e.preventDefault();
-      const start = e.target.selectionStart;
-      const end = e.target.selectionEnd;
-      const newCode = code.substring(0, start) + "  " + code.substring(end);
+      const targetEl = e.target;
+      const start = targetEl.selectionStart;
+      const end = targetEl.selectionEnd;
+      const newCode = (code.substring(0, start) + "  " + code.substring(end)).slice(0, MAX_SNIPPET_CHARS);
       setCode(newCode);
-      setTimeout(() => {
-        e.target.selectionStart = e.target.selectionEnd = start + 2;
+      if (tabTimerRef.current) clearTimeout(tabTimerRef.current);
+      tabTimerRef.current = setTimeout(() => {
+        tabTimerRef.current = null;
+        try {
+          const nextPos = Math.min(start + 2, newCode.length);
+          targetEl.selectionStart = targetEl.selectionEnd = nextPos;
+        } catch {}
       }, 0);
     }
   };
@@ -189,7 +199,7 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
             ref={lineNumbersRef}
             className="w-12 py-3 bg-black/40 text-zinc-500 text-right pr-3 select-none flex-shrink-0 font-mono text-[12px] leading-relaxed border-r border-white/5 overflow-hidden"
           >
-            {Array.from({ length: Math.min(lineCount, 500) }).map((_, i) => (
+            {Array.from({ length: lineCount }).map((_, i) => (
               <div key={i}>{i + 1}</div>
             ))}
           </div>

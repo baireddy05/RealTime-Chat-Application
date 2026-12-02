@@ -3,10 +3,16 @@ import { createPortal } from "react-dom";
 import { X, Plus, Trash2 } from "lucide-react";
 import { useBackHandler } from "../lib/backNavigation";
 
+const makeOption = (text = "") => ({
+  id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  text,
+});
+
 const CreatePollModal = ({ isOpen, onClose, onSubmit }) => {
   const [question, setQuestion] = useState("");
-  const [options, setOptions] = useState(["", ""]);
+  const [options, setOptions] = useState(() => [makeOption(), makeOption()]);
   const [multipleAnswers, setMultipleAnswers] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useBackHandler(isOpen, onClose, "create-poll-modal");
 
@@ -14,42 +20,49 @@ const CreatePollModal = ({ isOpen, onClose, onSubmit }) => {
 
   const handleAddOption = () => {
     if (options.length < 10) {
-      setOptions([...options, ""]);
+      setOptions([...options, makeOption()]);
     }
   };
 
-  const handleRemoveOption = (index) => {
+  const handleRemoveOption = (id) => {
     if (options.length > 2) {
-      const newOptions = options.filter((_, i) => i !== index);
-      setOptions(newOptions);
+      setOptions(options.filter((opt) => opt.id !== id));
     }
   };
 
-  const handleOptionChange = (index, value) => {
-    const newOptions = [...options];
-    newOptions[index] = value;
-    setOptions(newOptions);
+  const handleOptionChange = (id, value) => {
+    const capped = value.slice(0, 200);
+    setOptions(options.map((opt) => (opt.id === id ? { ...opt, text: capped } : opt)));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const validOptions = options.filter(opt => opt.trim().length > 0).map(opt => ({ text: opt.trim(), votes: [] }));
-    
+    if (isSubmitting) return;
+    const validOptions = options
+      .filter((opt) => opt.text.trim().length > 0)
+      .map((opt) => ({ text: opt.text.trim().slice(0, 200), votes: [] }));
+
     if (question.trim().length === 0 || validOptions.length < 2) {
       return;
     }
 
-    onSubmit({
-      question: question.trim(),
-      options: validOptions,
-      multipleAnswers
-    });
+    setIsSubmitting(true);
+    try {
+      const res = await onSubmit({
+        question: question.trim().slice(0, 300),
+        options: validOptions,
+        multipleAnswers,
+      });
+      if (res?.success === false) return;
 
-    // Reset
-    setQuestion("");
-    setOptions(["", ""]);
-    setMultipleAnswers(false);
-    onClose();
+      // Reset only on success
+      setQuestion("");
+      setOptions([makeOption(), makeOption()]);
+      setMultipleAnswers(false);
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Portaled to document.body: ancestor backdrop-blur/filter would otherwise
@@ -76,6 +89,7 @@ const CreatePollModal = ({ isOpen, onClose, onSubmit }) => {
               type="text"
               placeholder="Ask a question..."
               value={question}
+              maxLength={300}
               onChange={(e) => setQuestion(e.target.value)}
               className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500 dark:focus:border-zinc-400 transition-colors"
               autoFocus
@@ -85,18 +99,19 @@ const CreatePollModal = ({ isOpen, onClose, onSubmit }) => {
           <div className="space-y-3">
             <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Options</label>
             {options.map((option, index) => (
-              <div key={index} className="flex items-center gap-2">
+              <div key={option.id} className="flex items-center gap-2">
                 <input
                   type="text"
                   placeholder={`Option ${index + 1}`}
-                  value={option}
-                  onChange={(e) => handleOptionChange(index, e.target.value)}
+                  value={option.text}
+                  maxLength={200}
+                  onChange={(e) => handleOptionChange(option.id, e.target.value)}
                   className="flex-1 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-500 dark:focus:border-zinc-400 transition-colors"
                 />
                 {options.length > 2 && (
                   <button
                     type="button"
-                    onClick={() => handleRemoveOption(index)}
+                    onClick={() => handleRemoveOption(option.id)}
                     className="p-2.5 text-red-500 hover:bg-red-500/10 rounded-xl transition-colors"
                   >
                     <Trash2 size={16} />
@@ -136,10 +151,10 @@ const CreatePollModal = ({ isOpen, onClose, onSubmit }) => {
 
           <button
             type="submit"
-            disabled={question.trim().length === 0 || options.filter(opt => opt.trim().length > 0).length < 2}
+            disabled={isSubmitting || question.trim().length === 0 || options.filter((opt) => opt.text.trim().length > 0).length < 2}
             className="w-full py-3.5 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-sm font-bold rounded-xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-zinc-800 dark:hover:bg-zinc-100 transition-colors"
           >
-            Send Poll
+            {isSubmitting ? "Sending..." : "Send Poll"}
           </button>
         </form>
       </div>

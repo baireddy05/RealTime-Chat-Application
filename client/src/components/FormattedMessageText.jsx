@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Terminal, TextWrap } from "lucide-react";
 import { parseEmojiToHtml } from "../lib/emoji";
 import ReactMarkdown from "react-markdown";
@@ -7,11 +7,20 @@ import remarkGfm from "remark-gfm";
 export const CodeSnippetBlock = memo(({ code, language }) => {
   const [copied, setCopied] = useState(false);
   const [isWrapped, setIsWrapped] = useState(false);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(code)?.catch(() => {});
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      copyTimerRef.current = null;
+      setCopied(false);
+    }, 2000);
   };
 
   const detectedLang = language?.trim() || "code";
@@ -24,7 +33,10 @@ export const CodeSnippetBlock = memo(({ code, language }) => {
       style={{ touchAction: "pan-x pan-y" }}
     >
       {/* Code Header Bar */}
-      <div className="px-3.5 py-1.5 bg-[var(--glass-surface)]/70 border-b border-[var(--glass-border)] flex items-center justify-between select-none">
+      <div
+        className="px-3.5 py-1.5 border-b border-[var(--glass-border)] flex items-center justify-between select-none"
+        style={{ backgroundColor: "color-mix(in srgb, var(--glass-surface) 70%, transparent)" }}
+      >
         <div className="flex items-center gap-2 text-theme-muted min-w-0">
           <Terminal size={12} className="text-accent-primary shrink-0" />
           <span className="text-[11px] font-semibold tracking-wider uppercase text-accent-primary/90 truncate">
@@ -98,9 +110,10 @@ export const SpoilerSpan = memo(({ children }) => {
       title={revealed ? "Click to conceal spoiler" : "Spoiler: Click to reveal"}
       className={`inline-block px-1.5 py-0.5 rounded-lg cursor-pointer transition-all duration-200 select-none mx-0.5 font-medium ${
         revealed
-          ? "bg-current/15 text-inherit shadow-sm"
+          ? "text-inherit shadow-sm"
           : "bg-slate-700/80 dark:bg-slate-800/90 text-transparent blur-[5px] hover:blur-[3px] border border-white/10"
       }`}
+      style={revealed ? { backgroundColor: "color-mix(in srgb, currentColor 15%, transparent)" } : undefined}
     >
       {children}
     </span>
@@ -246,7 +259,11 @@ export const FormattedMessageText = memo(({ text, isMine, searchQuery, highlight
             }
             return (
               <code
-                className="px-1.5 py-0.5 mx-0.5 rounded-md font-mono text-[12px] bg-current/10 border border-current/15 font-semibold inline-block align-baseline"
+                className="px-1.5 py-0.5 mx-0.5 rounded-md font-mono text-[12px] font-semibold inline-block align-baseline border"
+                style={{
+                  backgroundColor: "color-mix(in srgb, currentColor 10%, transparent)",
+                  borderColor: "color-mix(in srgb, currentColor 16%, transparent)",
+                }}
                 {...props}
               >
                 {children}

@@ -58,6 +58,19 @@ export default function GroupCallModal() {
 
   const isNative = Capacitor.isNativePlatform();
 
+  useEffect(() => {
+    if (groupCallState !== "idle") return undefined;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setSpotlightId(null);
+      setShowReactions(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [groupCallState]);
+
   useBackHandler(
     groupCallState !== "idle" && !isMinimized,
     () => setMinimized(true),
@@ -318,10 +331,16 @@ function GroupAudioSink({ stream, muted }) {
   const audioRef = useRef(null);
   useEffect(() => {
     const el = audioRef.current;
-    if (!el || !stream) return;
+    if (!el || !stream) return undefined;
     if (el.srcObject !== stream) el.srcObject = stream;
     el.muted = !!muted;
     el.play?.().catch(() => {});
+    return () => {
+      try {
+        el.pause?.();
+        el.srcObject = null;
+      } catch {}
+    };
   }, [stream, muted]);
   return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
 }

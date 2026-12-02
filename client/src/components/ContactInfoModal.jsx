@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Loader, Phone, Video, Mail, Info, Users, Ban, Flag, MessageCircle } from "lucide-react";
 import { axiosInstance } from "../lib/axios";
 import { useAuthStore } from "../store/useAuthStore";
@@ -28,6 +29,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
     let active = true;
     const fetchProfile = async () => {
       if (!userId) return;
+      setProfile(null);
       setIsLoading(true);
       setError("");
       try {
@@ -89,23 +91,29 @@ const ContactInfoModal = ({ userId, onClose }) => {
   };
 
   const handleBlock = async () => {
+    if (!profile?._id) return;
     if (!window.confirm(`Block ${displayName}? You will stop receiving their messages and they won't see you online.`)) return;
     setActionLoading(true);
-    await blockUser(profile._id);
+    setError("");
+    const res = await blockUser(profile._id);
     setActionLoading(false);
-    onClose();
+    if (res?.success) onClose();
+    else setError(res?.message || "Failed to block user");
   };
 
   const handleReport = async () => {
+    if (!profile?._id) return;
     const reason = window.prompt(`Report ${displayName} for spam or abuse (optional reason):`, "");
     if (reason === null) return;
     setActionLoading(true);
-    await reportUser(profile._id, reason);
+    setError("");
+    const res = await reportUser(profile._id, reason);
     setActionLoading(false);
-    onClose();
+    if (res?.success) onClose();
+    else setError(res?.message || "Failed to submit report");
   };
 
-  return (
+  const modalContent = (
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
@@ -184,7 +192,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2 min-h-0">
-          {error ? (
+          {isLoading ? null : error ? (
             <p className="text-xs text-red-400 text-center py-6">{error}</p>
           ) : (
             profile && (
@@ -269,6 +277,8 @@ const ContactInfoModal = ({ userId, onClose }) => {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default ContactInfoModal;

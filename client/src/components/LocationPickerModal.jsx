@@ -31,6 +31,7 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const activeRef = useRef(false);
+  const requestIdRef = useRef(0);
 
   // Acquire current GPS position
   const fetchPosition = () => {
@@ -40,12 +41,13 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
       return;
     }
 
+    const reqId = ++requestIdRef.current;
     setLoadingGps(true);
     setGpsError(null);
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        if (!activeRef.current) return;
+        if (!activeRef.current || reqId !== requestIdRef.current) return;
         const { latitude, longitude, accuracy } = pos.coords;
         setCoords({ lat: latitude, lng: longitude, accuracy });
         setLoadingGps(false);
@@ -54,7 +56,7 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
         setLoadingAddress(true);
         reverseGeocode(latitude, longitude)
           .then((res) => {
-            if (!activeRef.current) return;
+            if (!activeRef.current || reqId !== requestIdRef.current) return;
             setAddressData({
               name: res.name || "Current Location",
               subtitle: res.subtitle,
@@ -63,11 +65,11 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
           })
           .catch(() => {})
           .finally(() => {
-            if (activeRef.current) setLoadingAddress(false);
+            if (activeRef.current && reqId === requestIdRef.current) setLoadingAddress(false);
           });
       },
       (err) => {
-        if (!activeRef.current) return;
+        if (!activeRef.current || reqId !== requestIdRef.current) return;
         setLoadingGps(false);
         let msg = "Unable to retrieve your location.";
         if (err.code === 1) {
@@ -284,8 +286,9 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
               className={`p-3 rounded-2xl border text-left flex flex-col gap-1 transition-all ${
                 shareMode === "static"
                   ? "bg-accent-primary/15 border-accent-primary text-theme-main shadow-xs"
-                  : "bg-[var(--glass-surface)]/30 border-[var(--glass-border)] text-theme-muted hover:border-[var(--glass-border-hover)]"
+                  : "border-[var(--glass-border)] text-theme-muted hover:border-[var(--glass-border-hover)]"
               }`}
+              style={shareMode !== "static" ? { backgroundColor: "color-mix(in srgb, var(--glass-surface) 30%, transparent)" } : undefined}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
@@ -307,8 +310,9 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
               className={`p-3 rounded-2xl border text-left flex flex-col gap-1 transition-all ${
                 shareMode === "live"
                   ? "bg-red-500/15 border-red-500 text-theme-main shadow-xs"
-                  : "bg-[var(--glass-surface)]/30 border-[var(--glass-border)] text-theme-muted hover:border-[var(--glass-border-hover)]"
+                  : "border-[var(--glass-border)] text-theme-muted hover:border-[var(--glass-border-hover)]"
               }`}
+              style={shareMode !== "live" ? { backgroundColor: "color-mix(in srgb, var(--glass-surface) 30%, transparent)" } : undefined}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
@@ -366,7 +370,8 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
               onChange={(e) => setCaption(e.target.value)}
               placeholder="Add a note or landmark (optional)..."
               maxLength={200}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--glass-surface)]/50 border border-[var(--glass-border)] text-xs text-theme-main placeholder-theme-muted focus:outline-none focus:border-accent-primary transition-colors"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--glass-border)] text-xs text-theme-main placeholder-theme-muted focus:outline-none focus:border-accent-primary transition-colors"
+              style={{ backgroundColor: "color-mix(in srgb, var(--glass-surface) 50%, transparent)" }}
             />
           </div>
 
@@ -378,7 +383,10 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-surface)]/40 flex items-center justify-end gap-2.5 shrink-0">
+        <div
+          className="px-5 py-3.5 border-t border-[var(--glass-border)] flex items-center justify-end gap-2.5 shrink-0"
+          style={{ backgroundColor: "color-mix(in srgb, var(--glass-surface) 40%, transparent)" }}
+        >
           <button
             type="button"
             onClick={onClose}

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Search, Send, Forward, Check } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { useFriendStore } from "../store/useFriendStore";
@@ -13,6 +14,11 @@ const ForwardModal = ({ message, messages, onClose }) => {
   const [isSending, setIsSending] = useState(false);
   const [successText, setSuccessText] = useState("");
   const [forwardError, setForwardError] = useState("");
+  const closeTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+  }, []);
 
   useBackHandler(true, onClose, "forward-modal");
 
@@ -69,7 +75,9 @@ const ForwardModal = ({ message, messages, onClose }) => {
         ? `Forwarded ${res.forwardedCount || messageList.length} messages to ${selectedTarget.name}!`
         : `Forwarded to ${selectedTarget.name}!`;
       setSuccessText(label);
-      setTimeout(() => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
         onClose();
       }, 900);
     } else {
@@ -84,7 +92,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
       (isEncryptedMessage(firstMessage.text) ? "🔒 Encrypted Message" : firstMessage.text) ||
       (firstMessage.image ? imageSnippet(firstMessage) : firstMessage.file ? firstMessage.file.name : firstMessage.audio ? "Voice memo" : "Message");
 
-  return (
+  const modalContent = (
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
@@ -193,7 +201,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
                     {filteredRooms.map((room) => {
                       const isSelected =
                         selectedTarget?.id === room._id && selectedTarget?.type === "room";
-                      const displayName = room.name.replace(/^#/, "");
+                      const displayName = (room.name || "Group").replace(/^#/, "");
                       return (
                         <div
                           key={room._id}
@@ -335,6 +343,8 @@ const ForwardModal = ({ message, messages, onClose }) => {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default ForwardModal;

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Plus, Trash2, Tag, Loader } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { useBackHandler } from "../lib/backNavigation";
@@ -26,7 +27,7 @@ const LabelsManagerModal = ({ onClose }) => {
     else setError(res.error || "Could not create label");
   };
 
-  return (
+  const modalContent = (
     <div onClick={onClose} className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn">
       <div
         onClick={(e) => e.stopPropagation()}
@@ -94,6 +95,8 @@ const LabelsManagerModal = ({ onClose }) => {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default LabelsManagerModal;

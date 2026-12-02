@@ -35,11 +35,14 @@ const STROKE_SIZES = [
 
 const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
   const canvasRef = useRef(null);
+  const strokeBaseRef = useRef(null);
+  const strokePointsRef = useRef([]);
+  const resizeSeqRef = useRef(0);
   const [color, setColor] = useState("#22c55e");
   const [strokeSize, setStrokeSize] = useState(3);
   const [tool, setTool] = useState("pen"); // "pen" | "highlighter" | "eraser"
   const [isDrawing, setIsDrawing] = useState(false);
-  const [history, setHistory] = useState([]);
+  const [history, setHistory] = useState([]); // Array<{ url: string, dirty: boolean }>
   const [isCanvasDirty, setIsCanvasDirty] = useState(false);
 
   // Initialize canvas with proper DPI scaling
@@ -62,7 +65,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     ctx.fillRect(0, 0, rect.width, rect.height);
 
     // Save initial state for undo
-    setHistory([canvas.toDataURL()]);
+    setHistory([{ url: canvas.toDataURL(), dirty: false }]);
     setIsCanvasDirty(false);
   }, []);
 
@@ -74,19 +77,22 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     }
   }, [isOpen, setupCanvas]);
 
-  const saveHistorySnapshot = useCallback(() => {
+  const saveHistorySnapshot = useCallback((dirty = true) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    setHistory((prev) => [...prev.slice(-15), canvas.toDataURL()]);
-    setIsCanvasDirty(true);
+    const url = canvas.toDataURL();
+    setHistory((prev) => [...prev.slice(-15), { url, dirty }]);
+    setIsCanvasDirty(dirty);
   }, []);
 
   // Window-level pointerup safety when drawing leaves canvas
   useEffect(() => {
     if (!isDrawing) return;
     const handleGlobalUp = () => {
+      strokeBaseRef.current = null;
+      strokePointsRef.current = [];
       setIsDrawing(false);
-      saveHistorySnapshot();
+      saveHistorySnapshot(true);
     };
     window.addEventListener("pointerup", handleGlobalUp);
     window.addEventListener("pointercancel", handleGlobalUp);
@@ -96,25 +102,38 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     };
   }, [isDrawing, saveHistorySnapshot]);
 
-  // Handle window/device rotation resize without losing sketch
+  // Handle window/device rotation resize without losing or stretching sketch
   useEffect(() => {
     if (!isOpen) return;
     const handleResize = () => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const snapshot = canvas.toDataURL();
+      const prevDpr = window.devicePixelRatio || 1;
+      const prevW = canvas.width / prevDpr;
+      const prevH = canvas.height / prevDpr;
       const rect = canvas.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
+      const seq = ++resizeSeqRef.current;
+      canvas.width = rect.width * prevDpr;
+      canvas.height = rect.height * prevDpr;
       const ctx = canvas.getContext("2d");
-      ctx.scale(dpr, dpr);
+      ctx.scale(prevDpr, prevDpr);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, 0, rect.width, rect.height);
       const img = new Image();
       img.onload = () => {
-        ctx.drawImage(img, 0, 0, rect.width, rect.height);
+        if (seq !== resizeSeqRef.current) return;
+        const scale = Math.min(rect.width / (prevW || rect.width), rect.height / (prevH || rect.height));
+        const drawW = (prevW || rect.width) * scale;
+        const drawH = (prevH || rect.height) * scale;
+        const offsetX = (rect.width - drawW) / 2;
+        const offsetY = (rect.height - drawH) / 2;
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(0, 0, rect.width, rect.height);
+        ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
       };
       img.src = snapshot;
     };
@@ -128,16 +147,16 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     const newHistory = history.slice(0, -1);
-    const previousSnapshot = newHistory[newHistory.length - 1];
+    const previousEntry = newHistory[newHistory.length - 1];
 
     const img = new Image();
     img.onload = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width / (window.devicePixelRatio || 1), canvas.height / (window.devicePixelRatio || 1));
     };
-    img.src = previousSnapshot;
+    img.src = previousEntry.url;
     setHistory(newHistory);
-    if (newHistory.length <= 1) setIsCanvasDirty(false);
+    setIsCanvasDirty(Boolean(previousEntry.dirty));
   };
 
   const clearCanvas = () => {
@@ -147,8 +166,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     const rect = canvas.getBoundingClientRect();
     ctx.fillStyle = "#0f172a";
     ctx.fillRect(0, 0, rect.width, rect.height);
-    saveHistorySnapshot();
-    setIsCanvasDirty(false);
+    saveHistorySnapshot(false);
   };
 
   const getCanvasCoords = (e) => {
@@ -182,12 +200,17 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     ctx.moveTo(x, y);
 
     if (tool === "eraser") {
+      strokeBaseRef.current = null;
       ctx.strokeStyle = "#0f172a";
       ctx.lineWidth = strokeSize * 2.5;
     } else if (tool === "highlighter") {
-      ctx.strokeStyle = color + "66"; // 40% opacity
+      // Snapshot before stroke so re-stroking a single polyline preserves uniform 40% alpha
+      strokeBaseRef.current = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      strokePointsRef.current = [{ x, y }];
+      ctx.strokeStyle = color + "66";
       ctx.lineWidth = strokeSize * 2.2;
     } else {
+      strokeBaseRef.current = null;
       ctx.strokeStyle = color;
       ctx.lineWidth = strokeSize;
     }
@@ -202,6 +225,19 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     const ctx = canvas.getContext("2d");
     const { x, y } = getCanvasCoords(e);
 
+    if (tool === "highlighter" && strokeBaseRef.current) {
+      strokePointsRef.current.push({ x, y });
+      ctx.putImageData(strokeBaseRef.current, 0, 0);
+      const pts = strokePointsRef.current;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.stroke();
+      return;
+    }
+
     ctx.lineTo(x, y);
     ctx.stroke();
   };
@@ -211,8 +247,10 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
     try {
       e?.currentTarget?.releasePointerCapture?.(e.pointerId);
     } catch {}
+    strokeBaseRef.current = null;
+    strokePointsRef.current = [];
     setIsDrawing(false);
-    saveHistorySnapshot();
+    saveHistorySnapshot(true);
   };
 
   const handleSend = () => {

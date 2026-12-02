@@ -24,12 +24,21 @@ import { downloadFile } from "../lib/download";
 import { useBackHandler } from "../lib/backNavigation";
 
 const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
-  const isGallery = images.length > 0;
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const isGallery = images.length > 0 && currentIndex >= 0 && currentIndex < images.length;
   const mountedRef = useRef(true);
+  const [scale, setScale] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [isForwardOpen, setIsForwardOpen] = useState(false);
+
   // Resync when the parent opens a different image/message with the same mount.
   useEffect(() => {
-    queueMicrotask(() => setCurrentIndex(initialIndex));
+    queueMicrotask(() => {
+      setCurrentIndex(initialIndex);
+      setScale(1);
+      setRotation(0);
+      setIsForwardOpen(false);
+    });
   }, [initialIndex, imageUrl]);
   useEffect(() => {
     mountedRef.current = true;
@@ -51,15 +60,11 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
   
   const currentImageUrl = isGallery ? images[currentIndex] : imageUrl;
 
-  const [scale, setScale] = useState(1);
-  const [rotation, setRotation] = useState(0);
-
   const handleReset = useCallback(() => {
     setScale(1);
     setRotation(0);
   }, []);
 
-  const [isForwardOpen, setIsForwardOpen] = useState(false);
   const [forwardSearch, setForwardSearch] = useState("");
   const [selectedTarget, setSelectedTarget] = useState(null);
   const [caption, setCaption] = useState("");

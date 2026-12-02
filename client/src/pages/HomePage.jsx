@@ -9,6 +9,7 @@ import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
 const ProfileModal = lazyWithRetry(() => import("../components/ProfileModal"));
 const CallModal = lazyWithRetry(() => import("../components/CallModal"));
 const IncomingCallModal = lazyWithRetry(() => import("../components/IncomingCallModal"));
+const GroupCallModal = lazyWithRetry(() => import("../components/GroupCallModal"));
 const SetStatusModal = lazyWithRetry(() => import("../components/SetStatusModal"));
 const ChatThemeModal = lazyWithRetry(() => import("../components/ChatThemeModal"));
 const AddFriendModal = lazyWithRetry(() => import("../components/AddFriendModal"));
@@ -973,6 +974,7 @@ const HomePage = () => {
     <Suspense fallback={null}>
       <CallModal />
       <IncomingCallModal />
+      <GroupCallModal />
     </Suspense>
 
     {/* Global Drag Overlay during split pane resizing */}

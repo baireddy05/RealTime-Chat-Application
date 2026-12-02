@@ -125,26 +125,39 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
     const audio = audioRef.current;
     if (!audio) return;
 
+    let isActive = true;
+    let probedInfinity = false;
+    let pendingSeeked = null;
+
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(audioUrl ? audioDurationCache.get(audioUrl) || 0 : 0);
+
     audio.preservesPitch = true;
     audio.webkitPreservesPitch = true;
 
     const setAudioData = () => {
+      if (!isActive) return;
       if (audio.duration && isFinite(audio.duration) && audio.duration > 0) {
         setDuration(audio.duration);
         if (audioUrl) cacheAudioDuration(audioUrl, audio.duration);
-      } else if (audio.duration === Infinity) {
-        // Chromium WebM Infinity duration bug fix: seek to huge offset to force browser to compute duration
-        const onSeeked = () => {
-          audio.removeEventListener("seeked", onSeeked);
+      } else if (audio.duration === Infinity && !probedInfinity) {
+        probedInfinity = true;
+        // Chromium WebM Infinity duration bug fix: seek once to force duration probe
+        const wasPaused = audio.paused;
+        pendingSeeked = () => {
+          audio.removeEventListener("seeked", pendingSeeked);
+          pendingSeeked = null;
+          if (!isActive) return;
           if (isFinite(audio.duration) && audio.duration > 0) {
             setDuration(audio.duration);
             if (audioUrl) cacheAudioDuration(audioUrl, audio.duration);
           }
-          if (audio.paused) {
+          if (wasPaused || audio.currentTime > 1e6) {
             audio.currentTime = 0;
           }
         };
-        audio.addEventListener("seeked", onSeeked);
+        audio.addEventListener("seeked", pendingSeeked);
         audio.currentTime = 1e10;
       }
     };
@@ -183,7 +196,12 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
     audio.addEventListener("ended", onEnded);
 
     return () => {
+      isActive = false;
       stopProgressTracking();
+      if (pendingSeeked) {
+        audio.removeEventListener("seeked", pendingSeeked);
+        pendingSeeked = null;
+      }
       try {
         audio.pause();
       } catch {}
@@ -196,6 +214,12 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
       audio.removeEventListener("ended", onEnded);
     };
   }, [audioUrl, startProgressTracking, stopProgressTracking]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed, audioUrl]);
 
   const togglePlay = () => {
     const audio = audioRef.current;
@@ -233,17 +257,6 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
     isSeekingRef.current = false;
   };
 
-  const handleBarClick = (index) => {
-    const totalDuration = duration > 0 ? duration : 0;
-    if (!totalDuration) return;
-    const seekRatio = index / ACOUSTIC_WAVE_PROFILE.length;
-    const seekTime = seekRatio * totalDuration;
-    setCurrentTime(seekTime);
-    if (audioRef.current) {
-      audioRef.current.currentTime = seekTime;
-    }
-  };
-
   const formatTime = (secs) => {
     if (!secs || isNaN(secs) || !isFinite(secs) || secs < 0) return "0:00";
     const minutes = Math.floor(secs / 60);
@@ -256,7 +269,11 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
 
   return (
     <div
-      className="flex items-center gap-3 p-3 rounded-2xl min-w-[270px] sm:min-w-[300px] max-w-[340px] select-none shadow-sm transition-all border bg-current/5 text-current border-current/10"
+      className="flex items-center gap-3 p-3 rounded-2xl min-w-[270px] sm:min-w-[300px] max-w-[340px] select-none shadow-sm transition-all border text-current"
+      style={{
+        backgroundColor: "color-mix(in srgb, currentColor 6%, transparent)",
+        borderColor: "color-mix(in srgb, currentColor 14%, transparent)",
+      }}
     >
       <audio ref={audioRef} src={audioUrl} preload="auto" />
 
@@ -293,8 +310,6 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
             return (
               <span
                 key={idx}
-                onMouseEnter={() => setHoverIndex(idx)}
-                onClick={() => handleBarClick(idx)}
                 style={{ height: `${height}%` }}
                 className={`w-[3px] rounded-full transition-opacity duration-100 flex-shrink-0 ${
                   isPlayed || isHovered
@@ -317,6 +332,15 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
             onTouchStart={handleSeekStart}
             onMouseUp={handleSeekEnd}
             onTouchEnd={handleSeekEnd}
+            onTouchCancel={handleSeekEnd}
+            onPointerCancel={handleSeekEnd}
+            onBlur={handleSeekEnd}
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width <= 0) return;
+              const ratio = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
+              setHoverIndex(Math.floor(ratio * ACOUSTIC_WAVE_PROFILE.length));
+            }}
             onChange={handleSeekChange}
             className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-20"
             title="Drag to seek voice note"
@@ -337,7 +361,11 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
             <button
               type="button"
               onClick={toggleSpeed}
-              className="text-[9.5px] font-bold px-2 py-0.5 rounded-full transition-all active:scale-95 bg-current/10 text-current hover:bg-current/20 border border-current/20"
+              className="text-[9.5px] font-bold px-2 py-0.5 rounded-full transition-all active:scale-95 text-current border"
+              style={{
+                backgroundColor: "color-mix(in srgb, currentColor 12%, transparent)",
+                borderColor: "color-mix(in srgb, currentColor 20%, transparent)",
+              }}
               title="Change playback speed"
             >
               {playbackSpeed}x
@@ -348,7 +376,8 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
 
       {/* Microphone Icon Badge */}
       <div
-        className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 bg-current/10 text-current"
+        className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 text-current"
+        style={{ backgroundColor: "color-mix(in srgb, currentColor 12%, transparent)" }}
       >
         <Mic size={13} className={isPlaying ? "animate-pulse" : "opacity-80"} />
       </div>

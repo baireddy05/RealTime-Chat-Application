@@ -66,6 +66,9 @@ const BroadcastModal = ({ onClose }) => {
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this broadcast list?")) return;
     await deleteBroadcast(id);
+    if (editingId === id) {
+      resetForm();
+    }
     if (composerId === id) {
       setComposerId(null);
       setComposerText("");

@@ -27,7 +27,7 @@ const AddFriendModal = ({ onClose }) => {
 
   const isFirstSearchEffect = useRef(true);
 
-  // Load all users and latest pending requests immediately on mount
+  // Load latest pending requests and blocked list on mount; reset stale search results
   useEffect(() => {
     getFriendRequests();
     getBlockedUsers();
@@ -199,16 +199,16 @@ const AddFriendModal = ({ onClose }) => {
             </div>
           )}
 
-          {/* 2. Registered Users / Search Results List */}
+          {/* 2. Search Results List */}
           <div>
             <div className="flex items-center justify-between px-1 mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 {searchQuery.trim().length > 0
                   ? `Search Results (${searchResults.length})`
-                  : `All Registered Users (${searchResults.length})`}
+                  : "Find People on Pulse"}
               </span>
               <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
-                {searchQuery.trim().length > 0 ? "Filtered" : "Browse & Connect"}
+                {searchQuery.trim().length > 0 ? "Filtered" : "By username or email"}
               </span>
             </div>
 
@@ -221,11 +221,13 @@ const AddFriendModal = ({ onClose }) => {
                 <div className="w-12 h-12 rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex items-center justify-center mx-auto mb-3 text-zinc-400">
                   <UserPlus size={20} />
                 </div>
-                <p className="text-xs text-zinc-700 dark:text-zinc-300 font-semibold mb-1">No users found</p>
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 font-semibold mb-1">
+                  {searchQuery.trim().length > 0 ? "No users found" : "Search by username or email"}
+                </p>
                 <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
                   {searchQuery.trim().length > 0
                     ? `No registered user matches "${searchQuery}"`
-                    : "No other registered users yet."}
+                    : "Enter a name or email above to connect with friends."}
                 </p>
               </div>
             ) : (
@@ -235,6 +237,11 @@ const AddFriendModal = ({ onClose }) => {
                   const isFriend = user.relationship === "friend";
                   const isPendingOut = user.relationship === "pending_outgoing";
                   const isPendingIn = user.relationship === "pending_incoming";
+                  const matchingReq = isPendingIn
+                    ? incomingRequests.find(
+                        (r) => (r.sender?._id || r.sender)?.toString() === user._id?.toString()
+                      )
+                    : null;
 
                   return (
                     <div
@@ -254,7 +261,7 @@ const AddFriendModal = ({ onClose }) => {
                           <div className="flex items-center gap-1.5">
                             <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{user.username}</p>
                             {isSelf && (
-                              <span className="text-[10px] font-bold text-white bg-zinc-900 dark:text-black dark:bg-white px-1.5 py-0.2 rounded-full leading-tight">
+                              <span className="text-[10px] font-bold text-white bg-zinc-900 dark:text-black dark:bg-white px-1.5 py-0.5 rounded-full leading-tight">
                                 You
                               </span>
                             )}
@@ -282,12 +289,9 @@ const AddFriendModal = ({ onClose }) => {
                         ) : isPendingIn ? (
                           <button
                             onClick={() => {
-                              const matchingReq = incomingRequests.find(
-                                (r) => (r.sender?._id || r.sender)?.toString() === user._id?.toString()
-                              );
                               if (matchingReq) handleAccept(matchingReq._id);
                             }}
-                            disabled={actionLoadingId === user._id}
+                            disabled={!matchingReq || actionLoadingId === matchingReq._id}
                             className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-bold text-xs shadow-sm hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
                           >
                             <Check size={12} />

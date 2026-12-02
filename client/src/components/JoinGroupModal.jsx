@@ -8,6 +8,7 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
   const [code, setCode] = useState("");
   const [isJoining, setIsJoining] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useBackHandler(true, onClose, "join-group");
 
@@ -16,10 +17,16 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
     if (!clean || isJoining) return;
     setIsJoining(true);
     setError("");
+    setNotice("");
     const res = await joinGroupByCode(clean);
     setIsJoining(false);
     if (res.success && res.room) {
       const room = res.room;
+      if (room.requested || !room._id) {
+        setNotice(`Join request sent to ${room.name ? room.name.replace(/^#/, "") : "the group"}. An admin will review it.`);
+        setCode("");
+        return;
+      }
       setSelectedChat({
         id: room._id,
         _id: room._id,
@@ -78,6 +85,9 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
             className="w-full glass-input rounded-xl px-3 py-2.5 text-sm font-mono text-center tracking-wider text-theme-main border border-[var(--glass-border)]"
           />
           {error && <p className="text-[11px] text-red-400 text-center">{error}</p>}
+          {notice && (
+            <p className="text-[11px] text-emerald-400 text-center" aria-live="polite">{notice}</p>
+          )}
           <button
             type="button"
             onClick={handleJoin}

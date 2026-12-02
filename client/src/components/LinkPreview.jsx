@@ -43,10 +43,17 @@ const LinkPreview = ({ url }) => {
 
   useEffect(() => {
     if (!isVisible) return;
-    if (previewCache.has(url)) {
-      return;
-    }
     let isMounted = true;
+    if (previewCache.has(url)) {
+      queueMicrotask(() => {
+        if (!isMounted) return;
+        setPreview(previewCache.get(url));
+        setLoading(false);
+      });
+      return () => {
+        isMounted = false;
+      };
+    }
 
     const fetchPreview = async () => {
       try {
@@ -66,6 +73,7 @@ const LinkPreview = ({ url }) => {
           setPreview(null);
         }
       } catch (error) {
+        if (isMounted) setPreview(null);
         console.error("Failed to fetch link preview:", error);
       } finally {
         if (isMounted) setLoading(false);
@@ -93,9 +101,15 @@ const LinkPreview = ({ url }) => {
 
   if (!preview) return null;
 
+  const safeHref = /^https?:\/\//i.test(url || "") ? url : undefined;
+
   return (
     <a
-      href={url}
+      href={safeHref}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!safeHref) e.preventDefault();
+      }}
       target="_blank"
       rel="noopener noreferrer"
       className="mt-2 flex flex-col sm:flex-row overflow-hidden rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)] hover:bg-[var(--glass-hover)] transition-all cursor-pointer shadow-glass group max-w-sm"

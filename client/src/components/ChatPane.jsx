@@ -52,7 +52,6 @@ import {
   StickyNote, FileCode, FileText
 } from "lucide-react";
 import { resolveThemeStyles, CHAT_DOODLE_SVG } from "../lib/chatThemes";
-import GroupCallModal from "./GroupCallModal";
 import MessageBubble from "./MessageBubble";
 import ChatLockGate from "./ChatLockGate";
 import { isChatLockedAnywhere } from "../lib/chatLock";
@@ -397,12 +396,12 @@ const ChatPane = ({ onBack }) => {
   // Multi-frame scroll locking on initial load / chat switch
   const performInitialScrollToBottom = useCallback(() => {
     scrollToBottom("instant");
+    let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       scrollToBottom("instant");
-      const raf2 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
         scrollToBottom("instant");
       });
-      return () => cancelAnimationFrame(raf2);
     });
     const t1 = setTimeout(() => scrollToBottom("instant"), 50);
     const t2 = setTimeout(() => scrollToBottom("instant"), 150);
@@ -411,6 +410,7 @@ const ChatPane = ({ onBack }) => {
 
     return () => {
       cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
@@ -643,8 +643,14 @@ const ChatPane = ({ onBack }) => {
     };
   }, []);
 
+  const isSelectedChatLocked = isChatLockedAnywhere(
+    selectedChat?.id,
+    authUser?.chatPreferences,
+    unlockedChats
+  );
+
   useEffect(() => {
-    if (!selectedChat) return;
+    if (!selectedChat || isSelectedChatLocked) return;
     if (loadedChatIdRef.current !== selectedChat.id) {
       loadedChatIdRef.current = selectedChat.id;
       initialPinUntilRef.current = Date.now() + 3000;
@@ -657,7 +663,7 @@ const ChatPane = ({ onBack }) => {
       }
       setShowAnnouncementsOnly(false);
     }
-  }, [selectedChat, getMessages, getScheduledMessages, getAnnouncements, setShowAnnouncementsOnly]);
+  }, [selectedChat, isSelectedChatLocked, getMessages, getScheduledMessages, getAnnouncements, setShowAnnouncementsOnly]);
 
   useEffect(() => {
     if (prevSelectedChatIdRef.current !== selectedChat?.id) {
@@ -1310,7 +1316,7 @@ const ChatPane = ({ onBack }) => {
                   else setContactInfoUserId(selectedChat.id);
                 }}
                 title={selectedChat.type === "room" ? "Group info" : "Contact info"}
-                className="flex items-center gap-2.5 sm:gap-3 min-w-0 cursor-pointer group select-none py-0.5 pr-2 rounded-2xl hover:bg-[var(--glass-hover)]/60 bouncy-card"
+                className="flex items-center gap-2.5 sm:gap-3 min-w-0 cursor-pointer group select-none py-0.5 pr-2 rounded-2xl hover:bg-[var(--glass-hover)] bouncy-card"
               >
                 <div key={selectedChat.id} className="flex items-center gap-2.5 sm:gap-3 min-w-0 animate-header-flow">
                 {selectedChat.type === "room" ? (
@@ -1479,7 +1485,7 @@ const ChatPane = ({ onBack }) => {
                       setIsQuickNotesOpen(true);
                       setShowChatOptions(false);
                     }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors sm:hidden"
+                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors lg:hidden"
                   >
                     <StickyNote size={14} className="text-amber-500" /> Scratchpad & Notes
                   </button>
@@ -1488,7 +1494,7 @@ const ChatPane = ({ onBack }) => {
                       setIsTasksOpen(true);
                       setShowChatOptions(false);
                     }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors sm:hidden"
+                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors lg:hidden"
                   >
                     <span className="material-symbols-outlined text-[15px] text-accent-primary">task_alt</span> Tasks
                   </button>
@@ -1553,7 +1559,7 @@ const ChatPane = ({ onBack }) => {
                       const success = await toggleArchiveChat(selectedChat.id);
                       if (success) {
                         setShowChatOptions(false);
-                        onBack();
+                        onBack?.();
                       }
                     }}
                     className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
@@ -1637,7 +1643,7 @@ const ChatPane = ({ onBack }) => {
         activeGroupCalls?.[(selectedChat.id || selectedChat._id)?.toString()] &&
         (groupCallState === "idle" ||
           groupCallRoomId !== (selectedChat.id || selectedChat._id)?.toString()) && (
-          <div className="mx-3 sm:mx-4 mt-2 px-3.5 py-2 rounded-2xl bg-emerald-500/12 border border-emerald-500/30 backdrop-blur-xl flex items-center justify-between gap-2 animate-slideDown z-20">
+          <div className="mx-3 sm:mx-4 mt-2 px-3.5 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 backdrop-blur-xl flex items-center justify-between gap-2 animate-slideDown z-20">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
               <span className="text-xs font-semibold text-emerald-500 dark:text-emerald-300 truncate">
@@ -1665,7 +1671,10 @@ const ChatPane = ({ onBack }) => {
 
       {/* Bulk Action Header for Selection Mode */}
       {isSelectionMode && (
-        <div className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-4 xl:px-6 py-3 bg-surface-container-highest backdrop-blur-xl border-b border-outline-variant/20 shadow-md animate-slideDown">
+        <div
+          className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-4 xl:px-6 py-3 bg-surface-container-highest backdrop-blur-xl border-b border-[var(--glass-border)] shadow-md animate-slideDown"
+          style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 12px)" }}
+        >
           <div className="flex items-center gap-4">
             <button
               onClick={() => setSelectedMessageIds([])}
@@ -1734,10 +1743,10 @@ const ChatPane = ({ onBack }) => {
             title={showAnnouncementsOnly ? "Show all messages" : "Show announcements only"}
           >
             <span className="material-symbols-outlined text-base text-amber-500 shrink-0">campaign</span>
-            <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-500 font-label-mono text-[10px] uppercase font-bold shrink-0">
+            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 font-mono text-[10px] uppercase font-bold shrink-0">
               {showAnnouncementsOnly ? "Showing" : "Announcements"}
             </span>
-            <span className="font-body-md text-xs text-on-surface-variant truncate">
+            <span className="text-xs text-on-surface-variant truncate">
               {announcements.length} announcement{announcements.length === 1 ? "" : "s"} — tap to {showAnnouncementsOnly ? "see everything" : "filter"}
             </span>
           </button>
@@ -1746,16 +1755,16 @@ const ChatPane = ({ onBack }) => {
 
       {/* Sticky Pinned Message Banner (Stitch Specification) */}
       {currentPinned && (
-        <div className="flex items-center justify-between px-4 xl:px-6 py-2 bg-surface-container-high/70 backdrop-blur-md border-b border-outline-variant/15 shadow-sm z-20 animate-slideDown">
+        <div className="flex items-center justify-between px-4 xl:px-6 py-2 bg-surface-container-high/70 backdrop-blur-md border-b border-[var(--glass-border)] shadow-sm z-20 animate-slideDown">
           <div className="flex items-center gap-space-md min-w-0 flex-1">
             <div className="flex items-center justify-center w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 shrink-0">
               <span className="material-symbols-outlined text-sm">push_pin</span>
             </div>
             <div className="flex items-center gap-space-sm min-w-0 flex-1 cursor-pointer" onClick={() => scrollToMessage(currentPinned._id)}>
-              <span className="px-1.5 py-0.2 rounded bg-surface-container-highest text-amber-400 font-label-mono text-[10px] uppercase font-bold shrink-0">
+              <span className="px-1.5 py-0.5 rounded bg-surface-container-highest text-amber-400 font-mono text-[10px] uppercase font-bold shrink-0">
                 PINNED {pinnedMessages.length > 1 && `${pinnedIndex + 1}/${pinnedMessages.length}`}
               </span>
-              <p className="font-body-md text-xs text-on-surface-variant truncate">
+              <p className="text-xs text-on-surface-variant truncate">
                 {getPinnedPreview(currentPinned, pinnedDecryptedText)}
               </p>
             </div>
@@ -1805,9 +1814,9 @@ const ChatPane = ({ onBack }) => {
               <span>Syncing messages...</span>
             </div>
           </div>
-        ) : displayedMessages.length === 0 ? (
+        ) : visibleMessages.length === 0 ? (
           <div key={selectedChat.id} className="flex-1 flex items-center justify-center px-5 py-8 select-none animate-conversation-flow">
-            {searchQuery ? (
+            {searchQuery.trim() ? (
               <div className="px-5 py-4 rounded-2xl chat-date-pill backdrop-blur-xl text-center max-w-xs space-y-1.5 animate-fadeIn">
                 <Search size={20} className="mx-auto text-theme-muted opacity-70" />
                 <p className="text-[13px] font-semibold text-theme-main">No matching messages</p>
@@ -2046,7 +2055,7 @@ const ChatPane = ({ onBack }) => {
       )}
 
       {/* Delete confirmation */}
-      {messageToDelete && (
+      {messageToDelete && typeof document !== "undefined" && createPortal(
         <div onClick={() => setMessageToDelete(null)} className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn">
           <div onClick={(e) => e.stopPropagation()} className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl p-6 max-w-sm w-full shadow-glass space-y-4 animate-scaleIn text-theme-main">
             <div className="flex items-start gap-3.5">
@@ -2062,7 +2071,8 @@ const ChatPane = ({ onBack }) => {
                 className="px-4 py-2 rounded-xl text-[12px] font-medium text-white bg-red-500 hover:bg-red-600 shadow-md transition-all active:scale-[0.97]">Delete</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <Suspense fallback={CHAT_MODAL_FALLBACK}>
@@ -2098,7 +2108,7 @@ const ChatPane = ({ onBack }) => {
       </Suspense>
 
       {/* Full Reaction Emoji Picker Modal */}
-      {fullReactionPickerMsgId && (
+      {fullReactionPickerMsgId && typeof document !== "undefined" && createPortal(
         <div
           onClick={() => setFullReactionPickerMsgId(null)}
           className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
@@ -2136,10 +2146,10 @@ const ChatPane = ({ onBack }) => {
               </Suspense>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      <GroupCallModal />
       <QuickNotesDrawer
         isOpen={isQuickNotesOpen}
         onClose={() => setIsQuickNotesOpen(false)}

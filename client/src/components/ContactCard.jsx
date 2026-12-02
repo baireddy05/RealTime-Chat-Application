@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { 
   Phone, 
   Mail, 
@@ -23,6 +23,11 @@ const ContactCard = ({ contact, isMine = false }) => {
   const [copied, setCopied] = useState(false);
   const [isAddingFriend, setIsAddingFriend] = useState(false);
   const [friendRequested, setFriendRequested] = useState(false);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   if (!contact) return null;
 
@@ -65,7 +70,11 @@ const ContactCard = ({ contact, isMine = false }) => {
 
     navigator.clipboard.writeText(details).then(() => {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     }).catch(() => {});
   };
 
@@ -74,8 +83,10 @@ const ContactCard = ({ contact, isMine = false }) => {
     if (!contactUserId || isSelf || isAlreadyFriend || friendRequested) return;
     setIsAddingFriend(true);
     try {
-      await sendFriendRequest(contactUserId);
-      setFriendRequested(true);
+      const res = await sendFriendRequest(contactUserId);
+      if (res?.success) {
+        setFriendRequested(true);
+      }
     } catch {
       // ignore
     } finally {
@@ -96,14 +107,17 @@ const ContactCard = ({ contact, isMine = false }) => {
       {/* Contact Header Card */}
       <div className="p-3 sm:p-3.5 flex items-center gap-3">
         {/* Avatar */}
-        <div className="relative w-12 h-12 rounded-2xl overflow-hidden shrink-0 border border-current/20 shadow-sm bg-black/10">
+        <div
+          className="relative w-12 h-12 rounded-2xl overflow-hidden shrink-0 border shadow-sm bg-black/10"
+          style={{ borderColor: "color-mix(in srgb, currentColor 20%, transparent)" }}
+        >
           <img
             src={avatarSrc}
             alt={contactName}
             className="w-full h-full object-cover"
           />
           {contactUserId && (
-            <div className="absolute -bottom-0.5 -right-0.5 bg-accent-primary text-white p-0.5 rounded-full ring-2 ring-current/20">
+            <div className="absolute -bottom-0.5 -right-0.5 bg-accent-primary text-white p-0.5 rounded-full ring-2 ring-black/20">
               <ShieldCheck size={10} />
             </div>
           )}
@@ -125,7 +139,10 @@ const ContactCard = ({ contact, isMine = false }) => {
 
       {/* Optional Contact Fields (Phone & Email) */}
       {(phone || email) && (
-        <div className="px-3 pb-2.5 space-y-1 text-[11px] opacity-85 border-t border-current/10 pt-2">
+        <div
+          className="px-3 pb-2.5 space-y-1 text-[11px] opacity-85 border-t pt-2"
+          style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}
+        >
           {phone && (
             <div className="flex items-center gap-2 truncate">
               <Phone size={12} className="opacity-70 shrink-0" />
@@ -146,13 +163,19 @@ const ContactCard = ({ contact, isMine = false }) => {
       )}
 
       {/* Action Buttons Bar */}
-      <div className="grid grid-cols-3 divide-x divide-current/15 border-t border-current/15 bg-current/5 text-[11px] font-semibold">
+      <div
+        className="grid grid-cols-3 divide-x divide-black/10 dark:divide-white/10 border-t text-[11px] font-semibold"
+        style={{
+          backgroundColor: "color-mix(in srgb, currentColor 5%, transparent)",
+          borderColor: "color-mix(in srgb, currentColor 15%, transparent)",
+        }}
+      >
         {/* Button 1: Message if user registered */}
         {contactUserId && !isSelf ? (
           <button
             type="button"
             onClick={handleMessageClick}
-            className="py-2 px-1 flex items-center justify-center gap-1 hover:bg-current/10 active:scale-95 transition-all cursor-pointer"
+            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all cursor-pointer"
             title="Start chat with this contact"
           >
             <MessageSquare size={12} />
@@ -162,7 +185,7 @@ const ContactCard = ({ contact, isMine = false }) => {
           <button
             type="button"
             onClick={handleCopyDetails}
-            className="py-2 px-1 flex items-center justify-center gap-1 hover:bg-current/10 active:scale-95 transition-all cursor-pointer"
+            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all cursor-pointer"
             title="Copy contact details"
           >
             {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
@@ -174,7 +197,7 @@ const ContactCard = ({ contact, isMine = false }) => {
         <button
           type="button"
           onClick={handleDownloadVCard}
-          className="py-2 px-1 flex items-center justify-center gap-1 hover:bg-current/10 active:scale-95 transition-all cursor-pointer"
+          className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all cursor-pointer"
           title="Download vCard (.vcf) to save in phone contacts"
         >
           <Download size={12} />
@@ -187,7 +210,7 @@ const ContactCard = ({ contact, isMine = false }) => {
             type="button"
             disabled={isAddingFriend || friendRequested}
             onClick={handleAddFriend}
-            className="py-2 px-1 flex items-center justify-center gap-1 hover:bg-current/10 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
             title="Send friend request"
           >
             {friendRequested ? <Check size={12} className="text-emerald-400" /> : <UserPlus size={12} />}
@@ -197,7 +220,7 @@ const ContactCard = ({ contact, isMine = false }) => {
           <button
             type="button"
             onClick={handleCopyDetails}
-            className="py-2 px-1 flex items-center justify-center gap-1 hover:bg-current/10 active:scale-95 transition-all cursor-pointer"
+            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all cursor-pointer"
             title="Copy contact details"
           >
             {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}

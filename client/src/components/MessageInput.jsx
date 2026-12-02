@@ -1819,8 +1819,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
             onClose={() => setShowPollModal(false)}
             onSubmit={async (pollData) => {
               window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
-              await sendMessage({ text: "", poll: pollData });
+              const res = await sendMessage({ text: "", poll: pollData });
               window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
+              return res;
             }}
           />
         </Suspense>

@@ -88,7 +88,10 @@ img.emoji {
   --accent-emerald-rgb: 0 255 157;         /* Neon Mint */
 
   --bg-gradient: linear-gradient(135deg, #050b14 0%, #08101e 50%, #03060c 100%);
+  --glass-surface: rgba(14, 13, 19, 0.72);
+  --glass-bg: var(--glass-surface);
   --glass-border: rgba(0, 240, 255, 0.08);
+  --glass-border-hover: var(--border-glass-hover);
   --glass-border-top: rgba(0, 255, 157, 0.18);
   --glass-border-specular: rgba(0, 240, 255, 0.30);
   --glass-divider: rgba(255, 255, 255, 0.07);
@@ -175,7 +178,9 @@ img.emoji {
 
   --bg-gradient: linear-gradient(135deg, #f4f4f5 0%, #ffffff 50%, #e4e4e7 100%);
   --glass-surface: rgba(255, 255, 255, 0.80);
+  --glass-bg: var(--glass-surface);
   --glass-border: rgba(0, 0, 0, 0.08);
+  --glass-border-hover: var(--border-glass-hover);
   --glass-border-top: rgba(255, 255, 255, 1);
   --glass-border-specular: rgba(255, 255, 255, 0.98);
   --glass-divider: rgba(0, 0, 0, 0.08);

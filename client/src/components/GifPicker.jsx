@@ -58,11 +58,11 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
 
   const updateWidth = useCallback(() => {
     if (containerRef.current) {
-      const measured = containerRef.current.offsetWidth;
+      const measured = containerRef.current.clientWidth;
       if (measured > 50) {
-        setWidth(Math.max(180, measured - 16));
+        setWidth(Math.max(180, measured - 20));
       } else if (typeof window !== 'undefined') {
-        const fallback = Math.min(window.innerWidth - 32, 360) - 16;
+        const fallback = Math.min(window.innerWidth - 32, 360) - 20;
         setWidth(Math.max(180, fallback));
       }
     }
@@ -91,17 +91,14 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
   // Debounced search input (raw query -> debounced term) prevents a Grid remount + fetch per keystroke.
   const [debouncedQuery, setDebouncedQuery] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 350);
+    const trimmed = searchQuery.trim();
+    const t = setTimeout(() => setDebouncedQuery(trimmed), trimmed ? 350 : 0);
     return () => clearTimeout(t);
   }, [searchQuery]);
   const fetchGifs = useCallback(async (offset) => {
     const isStickers = activeTab === 'stickers';
     const normOffset = Math.max(0, Number(offset) || 0);
-    // Search query takes precedence over category selection (they are mutually
-    // exclusive in the UI — use the raw query here so a just-cleared input
-    // can't leave a stale debounced value overriding a new category click).
-    const rawQ = searchQuery.trim();
-    let term = rawQ;
+    let term = debouncedQuery;
     if (!term) {
       term = isStickers
         ? (STICKER_SEARCH_TERMS[selectedCategory] ?? selectedCategory)
@@ -146,7 +143,7 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
         pagination: { total_count: filtered.length, count: page.length, offset: normOffset }
       };
     }
-  }, [activeTab, selectedCategory, searchQuery]);
+  }, [activeTab, selectedCategory, debouncedQuery]);
 
   // Key to force Grid re-render when search/tab changes (debounced to avoid scroll reset per keystroke)
   const gridKey = `${activeTab}-${selectedCategory}-${debouncedQuery}`;
