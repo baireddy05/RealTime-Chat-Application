@@ -113,7 +113,7 @@ const MiniChat = ({ typingAnimationStyle, typingShockwavesEnabled }) => (
           className="max-w-[90%] px-2 py-1 rounded-xl rounded-tl-sm"
           style={{
             background: T("--bubble-incoming-surface"),
-            color: R("--bubble-incoming-text"),
+            color: T("--bubble-incoming-text"),
             border: `1px solid ${T("--bubble-incoming-border")}`,
             fontSize: 9,
           }}
@@ -122,9 +122,9 @@ const MiniChat = ({ typingAnimationStyle, typingShockwavesEnabled }) => (
             Ava
           </span>
           Hey, do the new colors look right?
-          <span className="flex justify-end items-center gap-0.5 opacity-70" style={{ fontSize: 8 }}>
-            <span style={{ color: R("--bubble-incoming-subtext") }}>10:42</span>
-            <span style={{ color: R("--bubble-incoming-ticks") }}>✓✓</span>
+          <span className="flex justify-end items-center gap-0.5" style={{ fontSize: 8 }}>
+            <span style={{ color: T("--bubble-incoming-subtext") }}>10:42</span>
+            <span style={{ color: T("--bubble-incoming-ticks") }}>✓✓</span>
           </span>
         </div>
       </div>
@@ -133,15 +133,15 @@ const MiniChat = ({ typingAnimationStyle, typingShockwavesEnabled }) => (
           className="max-w-[90%] px-2 py-1 rounded-xl rounded-tr-sm"
           style={{
             background: T("--bubble-outgoing-gradient"),
-            color: R("--bubble-outgoing-text"),
+            color: T("--bubble-outgoing-text"),
             border: `1px solid ${T("--bubble-outgoing-border")}`,
             fontSize: 9,
           }}
         >
           Perfect match!
-          <span className="flex justify-end items-center gap-0.5 opacity-80" style={{ fontSize: 8 }}>
-            <span style={{ color: R("--bubble-outgoing-subtext") }}>10:43</span>
-            <span className="font-bold" style={{ color: R("--bubble-outgoing-ticks") }}>
+          <span className="flex justify-end items-center gap-0.5" style={{ fontSize: 8 }}>
+            <span style={{ color: T("--bubble-outgoing-subtext") }}>10:43</span>
+            <span className="font-bold" style={{ color: T("--bubble-outgoing-ticks") }}>
               ✓✓
             </span>
           </span>
@@ -271,7 +271,7 @@ export default function CustomColorsPreview() {
             className="max-w-[92%] px-2 py-1 rounded-xl rounded-tl-sm"
             style={{
               background: T("--bubble-incoming-surface"),
-              color: R("--bubble-incoming-text"),
+              color: T("--bubble-incoming-text"),
               border: `1px solid ${T("--bubble-incoming-border")}`,
               fontSize: 9,
             }}
@@ -279,8 +279,8 @@ export default function CustomColorsPreview() {
             <span className="block font-bold" style={{ color: T("--sender-3"), fontSize: 8 }}>Maya</span>
             Their bubble — border, text, time
             <span className="flex justify-end items-center gap-0.5" style={{ fontSize: 8 }}>
-              <span style={{ color: R("--bubble-incoming-subtext") }}>10:42</span>
-              <span style={{ color: R("--bubble-incoming-ticks") }}>✓✓</span>
+              <span style={{ color: T("--bubble-incoming-subtext") }}>10:42</span>
+              <span style={{ color: T("--bubble-incoming-ticks") }}>✓✓</span>
             </span>
           </div>
         </div>
@@ -289,15 +289,15 @@ export default function CustomColorsPreview() {
             className="max-w-[92%] px-2 py-1 rounded-xl rounded-tr-sm"
             style={{
               background: T("--bubble-outgoing-gradient"),
-              color: R("--bubble-outgoing-text"),
+              color: T("--bubble-outgoing-text"),
               border: `1px solid ${T("--bubble-outgoing-border")}`,
               fontSize: 9,
             }}
           >
             My bubble — border, text, time
             <span className="flex justify-end items-center gap-0.5" style={{ fontSize: 8 }}>
-              <span style={{ color: R("--bubble-outgoing-subtext") }}>10:43</span>
-              <span className="font-bold" style={{ color: R("--bubble-outgoing-ticks") }}>✓✓</span>
+              <span style={{ color: T("--bubble-outgoing-subtext") }}>10:43</span>
+              <span className="font-bold" style={{ color: T("--bubble-outgoing-ticks") }}>✓✓</span>
             </span>
           </div>
         </div>

@@ -127,6 +127,10 @@ const ChatPreviewMini = ({ styles }) => (
           }}
         >
           Stunning! Bubbles and background match 🚀
+          <div className="flex justify-end items-center gap-1 mt-0.5 text-[8.5px]" style={{ color: styles.bubbleOutgoingSubtext }}>
+            <span>10:43 AM</span>
+            <CheckCheck size={11} strokeWidth={2.5} style={{ color: styles.bubbleOutgoingTicks }} />
+          </div>
         </div>
       </div>
     </div>
@@ -740,7 +744,10 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                   }}
                 >
                   <p>Hey! How does this chat theme look in real-time? ✨</p>
-                  <div className="flex justify-end items-center gap-1 mt-1 text-[9.5px] opacity-70">
+                  <div
+                    className="flex justify-end items-center gap-1 mt-1 text-[9.5px]"
+                    style={{ color: styles.bubbleIncomingSubtext }}
+                  >
                     <span>10:42 AM</span>
                   </div>
                 </div>
@@ -756,9 +763,9 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                   }}
                 >
                   <p>It looks stunning! The bubbles and background match perfectly 🚀</p>
-                  <div className="flex justify-end items-center gap-1 mt-1 text-[9.5px] opacity-80">
-                    <span>10:43 AM</span>
-                    <CheckCheck size={13} strokeWidth={2.5} className="text-sky-300 ml-0.5" />
+                  <div className="flex justify-end items-center gap-1 mt-1 text-[9.5px]">
+                    <span style={{ color: styles.bubbleOutgoingSubtext }}>10:43 AM</span>
+                    <CheckCheck size={13} strokeWidth={2.5} className="ml-0.5" style={{ color: styles.bubbleOutgoingTicks }} />
                   </div>
                 </div>
               </div>
@@ -772,7 +779,10 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                     color: styles.bubbleOutgoingText,
                   }}
                 >
-                  <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
+                  <div
+                    className="w-7 h-7 rounded-full flex items-center justify-center"
+                    style={{ backgroundColor: "color-mix(in srgb, currentColor 18%, transparent)" }}
+                  >
                     <Mic size={13} />
                   </div>
                   <div className="flex-1 space-y-1">
@@ -785,11 +795,11 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                         />
                       ))}
                     </div>
-                    <div className="flex justify-between items-center text-[9px] opacity-80 font-mono">
-                      <span>0:14</span>
+                    <div className="flex justify-between items-center text-[9px] font-mono">
+                      <span style={{ color: styles.bubbleOutgoingSubtext }}>0:14</span>
                       <span className="flex items-center gap-0.5 font-sans">
-                        <span>10:44 AM</span>
-                        <CheckCheck size={11} strokeWidth={2.5} className="text-sky-300" />
+                        <span style={{ color: styles.bubbleOutgoingSubtext }}>10:44 AM</span>
+                        <CheckCheck size={11} strokeWidth={2.5} style={{ color: styles.bubbleOutgoingTicks }} />
                       </span>
                     </div>
                   </div>

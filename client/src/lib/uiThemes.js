@@ -1,3 +1,5 @@
+import { applyOppositeBubbleVars } from "./uiCustomColors.js";
+
 // Whole-app UI themes. Each theme owns the COMPLETE CSS variable set so
 // switching themes never leaves stale values behind. Applied by
 // useThemeStore via inline custom properties on <html> (overriding the
@@ -150,7 +152,7 @@ const DAYLIGHT_VARS = {
   "--sender-6": "#71717a",
 };
 
-export const UI_THEMES = [
+const RAW_UI_THEMES = [
   {
     id: "midnight",
     name: "Midnight Pulse",
@@ -758,6 +760,11 @@ export const UI_THEMES = [
     },
   },
 ];
+
+export const UI_THEMES = RAW_UI_THEMES.map((theme) => ({
+  ...theme,
+  vars: applyOppositeBubbleVars(theme.vars),
+}));
 
 export const getUiTheme = (id) =>
   UI_THEMES.find((t) => t.id === id) || UI_THEMES[0];

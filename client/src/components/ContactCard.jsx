@@ -98,11 +98,13 @@ const ContactCard = ({ contact, isMine = false }) => {
 
   return (
     <div 
-      className={`rounded-2xl overflow-hidden my-1.5 transition-all border select-none w-full max-w-sm ${
-        isMine 
-          ? "bg-black/20 border-white/20 text-white" 
-          : "bg-[var(--glass-surface)] border-[var(--glass-border)] text-theme-main shadow-sm"
-      }`}
+      className="rounded-2xl overflow-hidden my-1.5 transition-all border select-none w-full max-w-sm text-current shadow-sm"
+      style={{
+        backgroundColor: isMine
+          ? "color-mix(in srgb, currentColor 8%, transparent)"
+          : "color-mix(in srgb, currentColor 5%, transparent)",
+        borderColor: "color-mix(in srgb, currentColor 18%, transparent)",
+      }}
     >
       {/* Contact Header Card */}
       <div className="p-3 sm:p-3.5 flex items-center gap-3">

@@ -62,7 +62,7 @@ const fetchExactAudioDuration = async (url, signal) => {
   return 0;
 };
 
-const AudioMessagePlayer = ({ audioUrl, isMine }) => {
+const AudioMessagePlayer = ({ audioUrl }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(() => (audioUrl ? audioDurationCache.get(audioUrl) || 0 : 0));
@@ -281,11 +281,11 @@ const AudioMessagePlayer = ({ audioUrl, isMine }) => {
       <button
         type="button"
         onClick={togglePlay}
-        className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-transform active:scale-90 shadow-md ${
-          isMine
-            ? "bg-white text-zinc-900 dark:bg-white dark:text-zinc-900"
-            : "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
-        }`}
+        className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-transform active:scale-90 shadow-md text-current border"
+        style={{
+          backgroundColor: "color-mix(in srgb, currentColor 18%, transparent)",
+          borderColor: "color-mix(in srgb, currentColor 28%, transparent)",
+        }}
         title={isPlaying ? "Pause" : "Play voice note"}
       >
         {isPlaying ? (

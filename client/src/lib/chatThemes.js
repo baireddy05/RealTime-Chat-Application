@@ -1,3 +1,5 @@
+import { computeOppositeBubblePalette, cssToHex } from "./uiCustomColors.js";
+
 // Standard Chat Themes & Acoustic Visual Presets for Pulse Chat
 
 // WhatsApp-style doodle wallpaper: a dense hand-drawn tile (chat bubbles,
@@ -185,33 +187,61 @@ const readUiVar = (name, fallback) => {
   }
 };
 
+const getActiveChatBackdropHex = (isDark) => {
+  const fallback = isDark ? "#050b14" : "#f4f4f5";
+  const raw = readUiVar("--bg-chat-rgb", "");
+  return cssToHex(raw)?.hex || fallback;
+};
+
 const resolveDefaultPreset = (preset, isDark) => {
-  // Fallbacks mirror the signature Neon Cyber dark / monochrome light looks
-  const fallbackOutgoing = isDark
-    ? "linear-gradient(135deg, #00f0ff 0%, #00d2ff 100%)"
-    : preset.bubbleOutgoing;
+  const backdropHex = getActiveChatBackdropHex(isDark);
+  const bubbleOutgoingGradient = readUiVar(
+    "--bubble-outgoing-gradient",
+    isDark ? "linear-gradient(135deg, #00f0ff 0%, #00d2ff 100%)" : preset.bubbleOutgoing
+  );
+  const bubbleIncomingSurface = readUiVar(
+    "--bubble-incoming-surface",
+    isDark ? "rgba(255, 255, 255, 0.08)" : preset.bubbleIncoming
+  );
+  const outOpp = computeOppositeBubblePalette(bubbleOutgoingGradient, backdropHex);
+  const inOpp = computeOppositeBubblePalette(bubbleIncomingSurface, backdropHex);
+
   return {
     id: preset.id,
     name: preset.name,
     accentColor: preset.accentColor,
-    bubbleOutgoingGradient: readUiVar("--bubble-outgoing-gradient", fallbackOutgoing),
-    bubbleOutgoingText: readUiVar(
-      "--bubble-outgoing-text",
-      isDark ? "#04080f" : preset.bubbleOutgoingText
-    ),
-    bubbleIncomingSurface: readUiVar(
-      "--bubble-incoming-surface",
-      isDark ? "rgba(255, 255, 255, 0.08)" : preset.bubbleIncoming
-    ),
-    bubbleIncomingText: readUiVar(
-      "--bubble-incoming-text",
-      isDark ? "#f4f4f6" : preset.bubbleIncomingText
-    ),
+    bubbleOutgoingGradient,
+    bubbleOutgoingText: readUiVar("--bubble-outgoing-text", outOpp.text),
+    bubbleOutgoingSubtext: readUiVar("--bubble-outgoing-subtext", outOpp.subtext),
+    bubbleOutgoingTicks: readUiVar("--bubble-outgoing-ticks", outOpp.ticks),
+    bubbleIncomingSurface,
+    bubbleIncomingText: readUiVar("--bubble-incoming-text", inOpp.text),
+    bubbleIncomingSubtext: readUiVar("--bubble-incoming-subtext", inOpp.subtext),
+    bubbleIncomingTicks: readUiVar("--bubble-incoming-ticks", inOpp.ticks),
     wallpaperGradient: preset.wallpaperGradient || "transparent",
     hasDoodles: preset.hasDoodles ?? true,
     doodleSvg: isDark ? CHAT_DOODLE_SVG : CHAT_DOODLE_SVG_LIGHT,
     customWallpaperUrl: null,
     wallpaperOpacity: 0.25,
+  };
+};
+
+const resolvePresetColors = (preset, isDark, customBubbleColor = null) => {
+  const backdropHex = getActiveChatBackdropHex(isDark);
+  const bubbleOutgoingGradient =
+    customBubbleColor || (isDark ? preset.bubbleOutgoingDark : preset.bubbleOutgoing);
+  const bubbleIncomingSurface = isDark ? preset.bubbleIncomingDark : preset.bubbleIncoming;
+  const outOpp = computeOppositeBubblePalette(bubbleOutgoingGradient, backdropHex);
+  const inOpp = computeOppositeBubblePalette(bubbleIncomingSurface, backdropHex);
+  return {
+    bubbleOutgoingGradient,
+    bubbleOutgoingText: outOpp.text,
+    bubbleOutgoingSubtext: outOpp.subtext,
+    bubbleOutgoingTicks: outOpp.ticks,
+    bubbleIncomingSurface,
+    bubbleIncomingText: inOpp.text,
+    bubbleIncomingSubtext: inOpp.subtext,
+    bubbleIncomingTicks: inOpp.ticks,
   };
 };
 
@@ -231,10 +261,7 @@ export const resolveThemeStyles = (themeConfigOrId, isDark = true) => {
       id: preset.id,
       name: preset.name,
       accentColor: preset.accentColor,
-      bubbleOutgoingGradient: isDark ? preset.bubbleOutgoingDark : preset.bubbleOutgoing,
-      bubbleOutgoingText: isDark ? preset.bubbleOutgoingTextDark : preset.bubbleOutgoingText,
-      bubbleIncomingSurface: isDark ? preset.bubbleIncomingDark : preset.bubbleIncoming,
-      bubbleIncomingText: isDark ? preset.bubbleIncomingTextDark : preset.bubbleIncomingText,
+      ...resolvePresetColors(preset, isDark),
       wallpaperGradient: preset.wallpaperGradient || "transparent",
       hasDoodles: preset.hasDoodles ?? true,
       doodleSvg: isDark ? CHAT_DOODLE_SVG : CHAT_DOODLE_SVG_LIGHT,
@@ -245,15 +272,23 @@ export const resolveThemeStyles = (themeConfigOrId, isDark = true) => {
 
   // If it's a custom theme object
   const preset = getThemeById(themeConfigOrId?.presetId || "default");
-  // A "default"-based custom theme without its own bubble color still
-  // follows the active whole-app UI theme.
-  if (preset.id === "default" && !themeConfigOrId?.customBubbleColor) {
+  // A "default"-based custom theme inherits incoming/outgoing defaults from the active
+  // whole-app UI theme, while deriving opposite colors whenever a custom bubble gradient is set.
+  if (preset.id === "default") {
     const base = resolveDefaultPreset(preset, isDark);
+    const customBubble = themeConfigOrId?.customBubbleColor || null;
+    const customOut = customBubble
+      ? computeOppositeBubblePalette(customBubble, getActiveChatBackdropHex(isDark))
+      : null;
     return {
       ...base,
       id: "custom",
       name: themeConfigOrId?.name || preset.name,
       accentColor: themeConfigOrId?.accentColor || preset.accentColor,
+      bubbleOutgoingGradient: customBubble || base.bubbleOutgoingGradient,
+      bubbleOutgoingText: customOut ? customOut.text : base.bubbleOutgoingText,
+      bubbleOutgoingSubtext: customOut ? customOut.subtext : base.bubbleOutgoingSubtext,
+      bubbleOutgoingTicks: customOut ? customOut.ticks : base.bubbleOutgoingTicks,
       wallpaperGradient: preset.wallpaperGradient || "transparent",
       hasDoodles: themeConfigOrId?.hasDoodles ?? preset.hasDoodles,
       doodleSvg: isDark ? CHAT_DOODLE_SVG : CHAT_DOODLE_SVG_LIGHT,
@@ -265,11 +300,7 @@ export const resolveThemeStyles = (themeConfigOrId, isDark = true) => {
     id: themeConfigOrId?.presetId || "custom",
     name: themeConfigOrId?.name || preset.name,
     accentColor: themeConfigOrId?.accentColor || preset.accentColor,
-    bubbleOutgoingGradient:
-      themeConfigOrId?.customBubbleColor || (isDark ? preset.bubbleOutgoingDark : preset.bubbleOutgoing),
-    bubbleOutgoingText: isDark ? preset.bubbleOutgoingTextDark : preset.bubbleOutgoingText,
-    bubbleIncomingSurface: isDark ? preset.bubbleIncomingDark : preset.bubbleIncoming,
-    bubbleIncomingText: isDark ? preset.bubbleIncomingTextDark : preset.bubbleIncomingText,
+    ...resolvePresetColors(preset, isDark, themeConfigOrId?.customBubbleColor || null),
     wallpaperGradient: preset.wallpaperGradient || "transparent",
     hasDoodles: themeConfigOrId?.hasDoodles ?? preset.hasDoodles,
     doodleSvg: isDark ? CHAT_DOODLE_SVG : CHAT_DOODLE_SVG_LIGHT,

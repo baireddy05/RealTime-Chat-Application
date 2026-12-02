@@ -130,17 +130,17 @@ img.emoji {
   /* Neon Cyan Outgoing Chat Bubbles */
   --bubble-outgoing-bg: #00f0ff;
   --bubble-outgoing-gradient: linear-gradient(135deg, #00f0ff 0%, #00d2ff 100%);
-  --bubble-outgoing-text: #04080f;
-  --bubble-outgoing-subtext: rgba(4, 8, 15, 0.7);
-  --bubble-outgoing-ticks: #04080f;
+  --bubble-outgoing-text: #821405;
+  --bubble-outgoing-subtext: rgba(130, 20, 5, 0.78);
+  --bubble-outgoing-ticks: #8c1303;
   --bubble-outgoing-border: rgba(0, 240, 255, 0.5);
 
   --bubble-incoming-bg: rgba(255, 255, 255, 0.08);
   --bubble-incoming-surface: rgba(255, 255, 255, 0.08);
   --bubble-incoming-border: rgba(255, 255, 255, 0.12);
-  --bubble-incoming-text: #f4f4f6;
-  --bubble-incoming-subtext: #8e8a97;
-  --bubble-incoming-ticks: #ffffff;
+  --bubble-incoming-text: #f3c991;
+  --bubble-incoming-subtext: rgba(243, 201, 145, 0.78);
+  --bubble-incoming-ticks: #fbca88;
 
   /* Monochromatic Sender Colors */
   --sender-1: #ffffff;
@@ -218,17 +218,17 @@ img.emoji {
   /* Chat Bubbles in Light Mode */
   --bubble-outgoing-bg: #09090b;
   --bubble-outgoing-gradient: linear-gradient(135deg, #09090b 0%, #18181b 100%);
-  --bubble-outgoing-text: #ffffff;
-  --bubble-outgoing-subtext: #a1a1aa;
-  --bubble-outgoing-ticks: #ffffff;
+  --bubble-outgoing-text: #96d6ee;
+  --bubble-outgoing-subtext: rgba(150, 214, 238, 0.78);
+  --bubble-outgoing-ticks: #8ddaf6;
   --bubble-outgoing-border: rgba(0, 0, 0, 0.20);
 
   --bubble-incoming-bg: #ffffff;
   --bubble-incoming-surface: #ffffff;
   --bubble-incoming-border: rgba(0, 0, 0, 0.08);
-  --bubble-incoming-text: #09090b;
-  --bubble-incoming-subtext: #71717a;
-  --bubble-incoming-ticks: #09090b;
+  --bubble-incoming-text: #143f7b;
+  --bubble-incoming-subtext: rgba(20, 63, 123, 0.78);
+  --bubble-incoming-ticks: #0a3d85;
 
   /* Monochromatic Sender Colors in Light Mode */
   --sender-1: #09090b;
@@ -1697,7 +1697,7 @@ img.emoji {
 }
 
 .tick-read {
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4)) drop-shadow(0 0 3px rgba(56, 189, 248, 0.55));
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.28));
 }
 
 .tick-svg {

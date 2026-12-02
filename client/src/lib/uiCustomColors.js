@@ -191,6 +191,172 @@ export const hexToCssValue = (hex, current, varName = "") => {
   return rgbToHex(...rgb);
 };
 
+const clampUnit = (n) => Math.max(0, Math.min(1, n));
+
+const rgbToHsl = (r, g, b) => {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  const l = (max + min) / 2;
+  if (d === 0) return [0, 0, l];
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  return [h * 60, s, l];
+};
+
+const hslToRgb = (h, s, l) => {
+  const hn = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (hn < 60) [r, g, b] = [c, x, 0];
+  else if (hn < 120) [r, g, b] = [x, c, 0];
+  else if (hn < 180) [r, g, b] = [0, c, x];
+  else if (hn < 240) [r, g, b] = [0, x, c];
+  else if (hn < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return [
+    Math.round((r + m) * 255),
+    Math.round((g + m) * 255),
+    Math.round((b + m) * 255),
+  ];
+};
+
+const relativeLuminance = ([r, g, b]) => {
+  const linearize = (v) => {
+    const n = v / 255;
+    return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
+};
+
+const contrastRatio = (rgbA, rgbB) => {
+  const lumA = relativeLuminance(rgbA);
+  const lumB = relativeLuminance(rgbB);
+  return (Math.max(lumA, lumB) + 0.05) / (Math.min(lumA, lumB) + 0.05);
+};
+
+const extractBubbleStops = (bubbleCss, backdropHex = "#0a1220") => {
+  const backRgb = hexToRgb(backdropHex) || [10, 18, 32];
+  if (typeof bubbleCss !== "string" || !bubbleCss.trim()) return [backRgb];
+  const tokens = bubbleCss.match(/#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)/g) || [];
+  const stops = [];
+  for (const token of tokens) {
+    const parsed = cssToHex(token);
+    if (!parsed) continue;
+    const rgb = hexToRgb(parsed.hex);
+    if (!rgb) continue;
+    const alpha = clampUnit(parsed.alpha ?? 1);
+    if (alpha < 0.99) {
+      stops.push([
+        Math.round(rgb[0] * alpha + backRgb[0] * (1 - alpha)),
+        Math.round(rgb[1] * alpha + backRgb[1] * (1 - alpha)),
+        Math.round(rgb[2] * alpha + backRgb[2] * (1 - alpha)),
+      ]);
+    } else {
+      stops.push(rgb);
+    }
+  }
+  return stops.length > 0 ? stops : [backRgb];
+};
+
+/**
+ * Compute colorful complementary text, subtext, and delivery-tick colors
+ * opposite in hue and high-contrast against a bubble's background or gradient
+ * (never falling back to flat black or white).
+ */
+export const computeOppositeBubblePalette = (bubbleCss, backdropHex = "#0a1220") => {
+  const stops = extractBubbleStops(bubbleCss, backdropHex);
+  const avg = stops
+    .reduce((acc, c) => [acc[0] + c[0], acc[1] + c[1], acc[2] + c[2]], [0, 0, 0])
+    .map((sum) => Math.round(sum / stops.length));
+
+  const delta = Math.max(...avg) - Math.min(...avg);
+  const [h, s] = rgbToHsl(...avg);
+  const avgLum = relativeLuminance(avg);
+  const isChromatic = delta >= 14 || (s >= 0.25 && delta >= 2);
+  const oppositeHue = isChromatic ? (h + 180) % 360 : avgLum > 0.45 ? 215 : 196;
+  const textSat = isChromatic ? (s >= 0.30 ? clampUnit(s * 0.92) : 0.80) : 0.72;
+  const finalTextSat = isChromatic ? Math.max(0.65, Math.min(0.92, textSat)) : 0.72;
+  const ticksSat = Math.max(0.80, Math.min(0.96, finalTextSat + 0.14));
+
+  const pickBest = (sat, targetContrast) => {
+    let bestDark = null;
+    let bestLight = null;
+    for (let l = 0.28; l >= 0.12; l -= 0.015) {
+      const rgb = hslToRgb(oppositeHue, sat, l);
+      const minC = Math.min(...stops.map((st) => contrastRatio(rgb, st)));
+      if (!bestDark || minC > bestDark.mc) bestDark = { rgb, mc: minC };
+      if (minC >= targetContrast) {
+        bestDark = { rgb, mc: minC };
+        break;
+      }
+    }
+    for (let l = 0.76; l <= 0.92; l += 0.015) {
+      const rgb = hslToRgb(oppositeHue, sat, l);
+      const minC = Math.min(...stops.map((st) => contrastRatio(rgb, st)));
+      if (!bestLight || minC > bestLight.mc) bestLight = { rgb, mc: minC };
+      if (minC >= targetContrast) {
+        bestLight = { rgb, mc: minC };
+        break;
+      }
+    }
+    let chosen = bestDark.mc >= bestLight.mc ? bestDark : bestLight;
+    // Widen slightly on saturated mid-luminance gradients (e.g. bright emerald/crimson)
+    // to keep crisp legibility without collapsing to flat black or pure white.
+    if (chosen.mc < 3.8) {
+      for (const l of [0.105, 0.095]) {
+        const rgb = hslToRgb(oppositeHue, sat, l);
+        const minC = Math.min(...stops.map((st) => contrastRatio(rgb, st)));
+        if (minC > chosen.mc) chosen = { rgb, mc: minC };
+      }
+      for (const l of [0.93, 0.945]) {
+        const rgb = hslToRgb(oppositeHue, sat, l);
+        const minC = Math.min(...stops.map((st) => contrastRatio(rgb, st)));
+        if (minC > chosen.mc) chosen = { rgb, mc: minC };
+      }
+    }
+    return chosen.rgb;
+  };
+
+  const textRgb = pickBest(finalTextSat, 5.5);
+  const ticksRgb = pickBest(ticksSat, 5.0);
+
+  return {
+    text: rgbToHex(...textRgb),
+    subtext: `rgba(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]}, 0.78)`,
+    ticks: rgbToHex(...ticksRgb),
+  };
+};
+
+/** Derive opposite message text, subtext, and tick colors for a complete theme vars map. */
+export const applyOppositeBubbleVars = (vars) => {
+  if (!vars || typeof vars !== "object") return vars;
+  const chatBackdrop = cssToHex(vars["--bg-chat-rgb"])?.hex || "#0a1220";
+  const outgoingSource = vars["--bubble-outgoing-gradient"] || vars["--bubble-outgoing-bg"];
+  const incomingSource = vars["--bubble-incoming-surface"] || vars["--bubble-incoming-bg"];
+  const outPalette = computeOppositeBubblePalette(outgoingSource, chatBackdrop);
+  const inPalette = computeOppositeBubblePalette(incomingSource, chatBackdrop);
+  return {
+    ...vars,
+    "--bubble-outgoing-text": outPalette.text,
+    "--bubble-outgoing-subtext": outPalette.subtext,
+    "--bubble-outgoing-ticks": outPalette.ticks,
+    "--bubble-incoming-text": inPalette.text,
+    "--bubble-incoming-subtext": inPalette.subtext,
+    "--bubble-incoming-ticks": inPalette.ticks,
+  };
+};
+
 /** Darken a hex color by `amount` (0-1) for gradient depth. */
 export const darkenHex = (hex, amount = 0.18) => {
   const rgb = hexToRgb(hex);
@@ -229,8 +395,8 @@ export const fieldCurrentHex = (field, fallback = "#888888", computedStyle = nul
   return fallback;
 };
 
-/** Build the { var: value } map a field selection produces, including the
- *  derived outgoing-bubble gradient so the new color is actually visible. */
+/** Build the { var: value } map a field selection produces, including derived
+ *  bubble gradients and matching opposite text/subtext/tick colors. */
 export const fieldToVars = (field, hex) => {
   const out = {};
   if (!field || !Array.isArray(field.vars) || !hexToRgb(hex)) return out;
@@ -239,6 +405,18 @@ export const fieldToVars = (field, hex) => {
   }
   if (field.gradient) {
     out[field.gradient] = `linear-gradient(135deg, ${hex} 0%, ${darkenHex(hex)} 100%)`;
+  }
+  if (field.id === "out-bg") {
+    const opp = computeOppositeBubblePalette(out[field.gradient] || hex);
+    out["--bubble-outgoing-text"] = opp.text;
+    out["--bubble-outgoing-subtext"] = opp.subtext;
+    out["--bubble-outgoing-ticks"] = opp.ticks;
+  } else if (field.id === "in-bg") {
+    const backdropHex = cssToHex(readLiveVar("--bg-chat-rgb"))?.hex || "#0a1220";
+    const opp = computeOppositeBubblePalette(out["--bubble-incoming-surface"] || out["--bubble-incoming-bg"] || hex, backdropHex);
+    out["--bubble-incoming-text"] = opp.text;
+    out["--bubble-incoming-subtext"] = opp.subtext;
+    out["--bubble-incoming-ticks"] = opp.ticks;
   }
   return out;
 };

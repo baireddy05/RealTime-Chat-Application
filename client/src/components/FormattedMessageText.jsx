@@ -123,7 +123,7 @@ export const SpoilerSpan = memo(({ children }) => {
 // Helper to recursively parse text nodes for Spoiler, Emoji, URLs, Mentions
 // and Search Highlights. highlightNames lists group member usernames whose
 // @mentions render as accent pills (E2EE-safe: pure render-time matching).
-const processText = (textStr, searchQuery, highlightNames = []) => {
+const processText = (textStr, searchQuery, highlightNames = [], isMine = false) => {
   if (typeof textStr !== "string") return textStr;
 
   const mentionSet = new Set((highlightNames || []).filter(Boolean).map((n) => String(n).toLowerCase()));
@@ -140,7 +140,19 @@ const processText = (textStr, searchQuery, highlightNames = []) => {
         return (
           <span
             key={`${keyPrefix}-m-${k}`}
-            className="font-bold text-accent-primary bg-accent-primary/15 border border-accent-primary/30 px-1 rounded-md whitespace-nowrap"
+            className={
+              isMine
+                ? "font-bold text-current px-1 rounded-md whitespace-nowrap border"
+                : "font-bold text-accent-primary bg-accent-primary/15 border border-accent-primary/30 px-1 rounded-md whitespace-nowrap"
+            }
+            style={
+              isMine
+                ? {
+                    backgroundColor: "color-mix(in srgb, currentColor 14%, transparent)",
+                    borderColor: "color-mix(in srgb, currentColor 28%, transparent)",
+                  }
+                : undefined
+            }
           >
             {chunk}
           </span>
@@ -164,7 +176,7 @@ const processText = (textStr, searchQuery, highlightNames = []) => {
       const spoilerInner = part.slice(2, -2);
       return (
         <SpoilerSpan key={`spoiler-${sIdx}`}>
-          {processText(spoilerInner, searchQuery, highlightNames)}
+          {processText(spoilerInner, searchQuery, highlightNames, isMine)}
         </SpoilerSpan>
       );
     }
@@ -229,18 +241,21 @@ export const FormattedMessageText = memo(({ text, isMine, searchQuery, highlight
 
   if (!text) return null;
 
+  const proseClass =
+    "space-y-1 select-text break-words [overflow-wrap:anywhere] [word-break:break-word] min-w-0 max-w-full prose prose-sm text-inherit [--tw-prose-body:currentColor] [--tw-prose-headings:currentColor] [--tw-prose-lead:currentColor] [--tw-prose-links:currentColor] [--tw-prose-bold:currentColor] [--tw-prose-counters:currentColor] [--tw-prose-bullets:currentColor] [--tw-prose-hr:currentColor] [--tw-prose-quotes:currentColor] [--tw-prose-quote-borders:currentColor] [--tw-prose-captions:currentColor] [--tw-prose-code:currentColor] [--tw-prose-th-borders:currentColor] [--tw-prose-td-borders:currentColor] prose-p:my-1 prose-a:text-current prose-a:underline hover:prose-a:opacity-80 prose-pre:bg-transparent prose-pre:p-0 prose-pre:m-0";
+
   if (plain) {
     return (
-      <div className={`space-y-1 select-text break-words [overflow-wrap:anywhere] [word-break:break-word] min-w-0 max-w-full prose prose-sm ${isMine ? 'prose-invert' : ''} dark:prose-invert prose-p:my-1 prose-a:text-accent-primary prose-a:no-underline hover:prose-a:underline prose-pre:bg-transparent prose-pre:p-0 prose-pre:m-0`}>
+      <div className={proseClass} style={{ color: "inherit" }}>
         <div className="whitespace-pre-wrap leading-relaxed my-1">
-          {processText(text, searchQuery, highlightNames)}
+          {processText(text, searchQuery, highlightNames, isMine)}
         </div>
       </div>
     );
   }
 
   return (
-    <div className={`space-y-1 select-text break-words [overflow-wrap:anywhere] [word-break:break-word] min-w-0 max-w-full prose prose-sm ${isMine ? 'prose-invert' : ''} dark:prose-invert prose-p:my-1 prose-a:text-accent-primary prose-a:no-underline hover:prose-a:underline prose-pre:bg-transparent prose-pre:p-0 prose-pre:m-0`}>
+    <div className={proseClass} style={{ color: "inherit" }}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -279,11 +294,11 @@ export const FormattedMessageText = memo(({ text, isMine, searchQuery, highlight
                 {Array.isArray(children)
                   ? children.map((child, i) => (
                       <span key={i}>
-                        {typeof child === 'string' ? processText(child, searchQuery, highlightNames) : child}
+                        {typeof child === 'string' ? processText(child, searchQuery, highlightNames, isMine) : child}
                       </span>
                     ))
                   : typeof children === 'string'
-                  ? processText(children, searchQuery, highlightNames)
+                  ? processText(children, searchQuery, highlightNames, isMine)
                   : children}
               </div>
             );
@@ -294,11 +309,11 @@ export const FormattedMessageText = memo(({ text, isMine, searchQuery, highlight
                 {Array.isArray(children)
                   ? children.map((child, i) => (
                       <span key={i}>
-                        {typeof child === 'string' ? processText(child, searchQuery, highlightNames) : child}
+                        {typeof child === 'string' ? processText(child, searchQuery, highlightNames, isMine) : child}
                       </span>
                     ))
                   : typeof children === 'string'
-                  ? processText(children, searchQuery, highlightNames)
+                  ? processText(children, searchQuery, highlightNames, isMine)
                   : children}
               </li>
             );

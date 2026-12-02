@@ -372,7 +372,7 @@ export default function KeystrokePreview({
             className="px-2.5 py-1 rounded-2xl rounded-tr-sm text-[10.5px] font-medium shadow-xs"
             style={{
               background: "var(--bubble-outgoing-gradient)",
-              color: "rgb(var(--bubble-outgoing-text))",
+              color: "var(--bubble-outgoing-text)",
               border: "1px solid var(--bubble-outgoing-border)",
             }}
           >

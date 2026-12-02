@@ -1164,8 +1164,12 @@ const ChatPane = ({ onBack }) => {
       style={{
         "--bubble-outgoing-gradient": themeStyles.bubbleOutgoingGradient,
         "--bubble-outgoing-text": themeStyles.bubbleOutgoingText,
+        "--bubble-outgoing-subtext": themeStyles.bubbleOutgoingSubtext,
+        "--bubble-outgoing-ticks": themeStyles.bubbleOutgoingTicks,
         "--bubble-incoming-surface": themeStyles.bubbleIncomingSurface,
         "--bubble-incoming-text": themeStyles.bubbleIncomingText,
+        "--bubble-incoming-subtext": themeStyles.bubbleIncomingSubtext,
+        "--bubble-incoming-ticks": themeStyles.bubbleIncomingTicks,
         "--chat-accent": themeStyles.accentColor || "rgb(var(--accent-primary-rgb))",
       }}
       className="h-full w-full flex flex-col overflow-hidden no-focus-scroll relative text-on-surface bg-transparent"

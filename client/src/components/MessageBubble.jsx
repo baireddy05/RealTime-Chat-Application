@@ -1064,16 +1064,23 @@ const MessageBubble = memo(({
                           type="button"
                           onClick={handleOpenViewOnce}
                           disabled={openingViewOnce}
-                          className="mb-1.5 min-w-[220px] max-w-[300px] p-3 rounded-2xl border border-[var(--glass-border)] bg-black/10 dark:bg-white/5 flex items-center gap-2.5 cursor-pointer hover:bg-black/15 dark:hover:bg-white/10 active:scale-[0.99] transition-all disabled:opacity-60"
+                          className="mb-1.5 min-w-[220px] max-w-[300px] p-3 rounded-2xl border flex items-center gap-2.5 cursor-pointer transition-all active:scale-[0.99] disabled:opacity-60 text-current"
+                          style={{
+                            backgroundColor: "color-mix(in srgb, currentColor 7%, transparent)",
+                            borderColor: "color-mix(in srgb, currentColor 16%, transparent)",
+                          }}
                         >
-                          <span className="w-9 h-9 rounded-full bg-accent-primary/20 text-accent-primary flex items-center justify-center shrink-0">
+                          <span
+                            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-current"
+                            style={{ backgroundColor: "color-mix(in srgb, currentColor 15%, transparent)" }}
+                          >
                             <span className="material-symbols-outlined text-[18px]">mic</span>
                           </span>
                           <span className="text-left">
-                            <span className="block text-[11px] font-semibold text-theme-main">
+                            <span className="block text-[11px] font-semibold text-current">
                               {openingViewOnce ? "Opening…" : "View-once voice note"}
                             </span>
-                            <span className="block text-[10px] text-theme-muted">Tap to listen once</span>
+                            <span className="block text-[10px] text-current opacity-75">Tap to listen once</span>
                           </span>
                         </button>
                       )}
@@ -1091,12 +1098,18 @@ const MessageBubble = memo(({
                         <LiveLocationCard message={message} isMine={isMine} />
                       )}
                       {message.poll?.options?.length > 0 && (
-                        <div className={`mt-1 mb-2 p-3 rounded-2xl border ${isMine ? 'bg-black/10 border-white/10 text-white' : 'bg-black/5 dark:bg-white/5 border-black/5 dark:border-white/5 text-zinc-900 dark:text-zinc-100'}`}>
+                        <div
+                          className="mt-1 mb-2 p-3 rounded-2xl border text-current"
+                          style={{
+                            backgroundColor: "color-mix(in srgb, currentColor 7%, transparent)",
+                            borderColor: "color-mix(in srgb, currentColor 16%, transparent)",
+                          }}
+                        >
                           <div className="flex items-start gap-2 mb-3">
                             <span className="material-symbols-outlined text-lg mt-0.5">poll</span>
                             <div className="flex flex-col">
                               <span className="text-sm font-bold leading-tight">{message.poll.question}</span>
-                              <span className="text-[10px] opacity-70 mt-0.5 select-none">{message.poll.multipleAnswers ? "Select one or more" : "Select one"}</span>
+                              <span className="text-[10px] opacity-75 mt-0.5 select-none">{message.poll.multipleAnswers ? "Select one or more" : "Select one"}</span>
                             </div>
                           </div>
                           <div className="flex flex-col gap-2">
@@ -1106,20 +1119,45 @@ const MessageBubble = memo(({
                               const percentage = totalVotes === 0 ? 0 : Math.round((votes.length / totalVotes) * 100);
                               const hasVoted = myId != null && votes.map(String).includes(String(myId));
                               return (
-                                <div key={i} className="relative overflow-hidden rounded-xl bg-black/10 dark:bg-white/10 border border-transparent hover:border-black/20 dark:hover:border-white/20 transition-colors cursor-pointer" onClick={() => {
-                                  useChatStore.getState().votePoll(message._id, i);
-                                }}>
-                                  <div className="absolute top-0 left-0 bottom-0 bg-accent-primary/30 transition-all duration-500 ease-out" style={{ width: `${percentage}%` }} />
+                                <div
+                                  key={i}
+                                  className="relative overflow-hidden rounded-xl border transition-colors cursor-pointer"
+                                  style={{
+                                    backgroundColor: "color-mix(in srgb, currentColor 9%, transparent)",
+                                    borderColor: "color-mix(in srgb, currentColor 14%, transparent)",
+                                  }}
+                                  onClick={() => {
+                                    useChatStore.getState().votePoll(message._id, i);
+                                  }}
+                                >
+                                  <div
+                                    className="absolute top-0 left-0 bottom-0 transition-all duration-500 ease-out"
+                                    style={{
+                                      width: `${percentage}%`,
+                                      backgroundColor: "color-mix(in srgb, currentColor 20%, transparent)",
+                                    }}
+                                  />
                                   <div className="relative z-10 flex items-center justify-between p-2.5">
                                     <div className="flex items-center gap-2">
-                                      <div className={`w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center transition-colors ${hasVoted ? 'border-accent-primary bg-accent-primary text-white' : 'border-current opacity-50'}`}>
+                                      <div
+                                        className="w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center transition-colors border-current text-current"
+                                        style={{
+                                          backgroundColor: hasVoted ? "color-mix(in srgb, currentColor 22%, transparent)" : "transparent",
+                                          opacity: hasVoted ? 1 : 0.6,
+                                        }}
+                                      >
                                         {hasVoted && <span className="material-symbols-outlined text-[10px] font-bold">check</span>}
                                       </div>
                                       <span className="text-xs font-semibold">{opt.text}</span>
                                     </div>
                                     {totalVotes > 0 && (
-                                      <div className="flex items-center gap-1.5 opacity-80">
-                                        <span className="text-[10px] bg-black/20 dark:bg-white/20 px-1.5 py-0.5 rounded-full">{opt.votes.length}</span>
+                                      <div className="flex items-center gap-1.5 opacity-85">
+                                        <span
+                                          className="text-[10px] px-1.5 py-0.5 rounded-full"
+                                          style={{ backgroundColor: "color-mix(in srgb, currentColor 16%, transparent)" }}
+                                        >
+                                          {opt.votes.length}
+                                        </span>
                                       </div>
                                     )}
                                   </div>
@@ -1141,19 +1179,32 @@ const MessageBubble = memo(({
                             <div className={`${isJustEmoji ? "text-[42px] leading-tight emoji-text drop-shadow-md" : "text-[15.5px] leading-relaxed break-words [overflow-wrap:anywhere] [word-break:break-word] whitespace-pre-wrap font-normal min-w-0 max-w-full"}`}>
                               <FormattedMessageText text={message.decryptedText || message.text} isMine={isMine} searchQuery={searchQuery} highlightNames={mentionNames} />
                             </div>
-                            <div className="inline-flex items-center gap-1 text-[10px] select-none ml-auto self-end flex-shrink-0 -mb-0.5 pb-0.5 opacity-70">
-                              {message.isEdited && <span className="italic text-[9px] opacity-75">(edited)</span>}
+                            <div
+                              className="inline-flex items-center gap-1 text-[10px] select-none ml-auto self-end flex-shrink-0 -mb-0.5 pb-0.5"
+                              style={
+                                !isJustEmoji
+                                  ? { color: isMine ? "var(--bubble-outgoing-subtext)" : "var(--bubble-incoming-subtext)" }
+                                  : undefined
+                              }
+                            >
+                              {message.isEdited && <span className="italic text-[9px] opacity-85">(edited)</span>}
                               <span className={isJustEmoji ? "text-theme-muted drop-shadow-sm font-semibold" : ""}>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                               {isMine && !message.isDeleted && (
                                 message.isOptimistic ? (
-                                  <Clock size={11} className={`opacity-70 animate-pulse ${isJustEmoji ? "text-theme-muted drop-shadow-sm" : ""}`} title="Sending..." />
+                                  <Clock
+                                    size={11}
+                                    className={`opacity-70 animate-pulse ${isJustEmoji ? "text-theme-muted drop-shadow-sm" : ""}`}
+                                    style={!isJustEmoji ? { color: "var(--bubble-outgoing-ticks)" } : undefined}
+                                    title="Sending..."
+                                  />
                                 ) : (
                                   <MessageTicks
                                     messageId={message._id}
                                     status={isReadByRecipient ? "read" : isDeliveredToRecipient ? "delivered" : "sent"}
                                     title={statusTitle}
                                     size={14}
-                                    className={isJustEmoji ? "text-theme-muted drop-shadow-sm" : "opacity-70"}
+                                    bubbleSide={!isJustEmoji ? "outgoing" : undefined}
+                                    className={isJustEmoji ? "text-theme-muted drop-shadow-sm" : ""}
                                   />
                                 )
                               )}
@@ -1166,7 +1217,7 @@ const MessageBubble = memo(({
                               <button
                                 type="button"
                                 onClick={handleToggleSpeech}
-                                className="ml-1 p-0.5 rounded-full hover:bg-white/20 text-white"
+                                className="ml-1 p-0.5 rounded-full hover:bg-current/15 text-current"
                                 title="Stop Read Aloud"
                               >
                                 <VolumeX size={11} />
@@ -1257,20 +1308,29 @@ const MessageBubble = memo(({
                       })()}
 
                       {!message.text && !isStickerOnly && !isJustEmoji && !isCleanPhotoCard && (
-                        <div className="flex items-center justify-end gap-1 mt-1 select-none opacity-75 tabular-nums">
-                          {message.isEdited && <span className="text-[9px] italic opacity-75">(edited)</span>}
+                        <div
+                          className="flex items-center justify-end gap-1 mt-1 select-none tabular-nums"
+                          style={{ color: isMine ? "var(--bubble-outgoing-subtext)" : "var(--bubble-incoming-subtext)" }}
+                        >
+                          {message.isEdited && <span className="text-[9px] italic opacity-85">(edited)</span>}
                           <span className="text-[10px] font-medium">
                             {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                           </span>
                           {isMine && !message.isDeleted && (
                             message.isOptimistic ? (
-                              <Clock size={11} className="opacity-70 animate-pulse" title="Sending..." />
+                              <Clock
+                                size={11}
+                                className="opacity-70 animate-pulse"
+                                style={{ color: "var(--bubble-outgoing-ticks)" }}
+                                title="Sending..."
+                              />
                             ) : (
                               <MessageTicks
                                 messageId={message._id}
                                 status={isReadByRecipient ? "read" : isDeliveredToRecipient ? "delivered" : "sent"}
                                 title={statusTitle}
                                 size={14}
+                                bubbleSide="outgoing"
                               />
                             )
                           )}

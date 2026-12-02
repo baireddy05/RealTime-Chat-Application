@@ -23,6 +23,7 @@ const MessageTicks = memo(({
   animated = true,
   messageId = null,
   scope = "chat",
+  bubbleSide = null,
 }) => {
   const gradientId = `tick-grad-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const spanRef = useRef(null);
@@ -31,7 +32,13 @@ const MessageTicks = memo(({
 
   const isRead = status === "read";
   const isDouble = status === "delivered" || isRead;
-  const stroke = isRead ? `url(#${gradientId})` : "currentColor";
+  const bubbleTickColor =
+    bubbleSide === "outgoing"
+      ? "var(--bubble-outgoing-ticks, var(--bubble-outgoing-text, currentColor))"
+      : bubbleSide === "incoming"
+      ? "var(--bubble-incoming-ticks, var(--bubble-incoming-text, currentColor))"
+      : null;
+  const stroke = isRead && !bubbleTickColor ? `url(#${gradientId})` : "currentColor";
 
   useEffect(() => {
     const el = spanRef.current;
@@ -95,15 +102,15 @@ const MessageTicks = memo(({
   }, [status, messageId, scope, animated]);
 
   const pathProps = {
-    strokeWidth: 2,
+    strokeWidth: bubbleTickColor ? (isRead ? 2.25 : 1.85) : 2,
     strokeLinecap: "round",
     strokeLinejoin: "round",
     pathLength: 1,
   };
   const haloProps = {
     stroke: "currentColor",
-    strokeWidth: 4.5,
-    opacity: 0.8,
+    strokeWidth: bubbleTickColor ? 3.5 : 4.5,
+    opacity: bubbleTickColor ? 0.24 : 0.8,
     strokeLinecap: "round",
     strokeLinejoin: "round",
     pathLength: 1,
@@ -113,6 +120,11 @@ const MessageTicks = memo(({
     <span
       ref={spanRef}
       title={title}
+      style={
+        bubbleTickColor
+          ? { color: bubbleTickColor, opacity: isRead ? 1 : 0.66 }
+          : undefined
+      }
       className={`inline-flex items-center shrink-0 ${title ? "cursor-help" : ""} ${isRead ? "tick-read" : ""} ${className}`}
     >
       <svg
@@ -123,7 +135,7 @@ const MessageTicks = memo(({
         aria-hidden="true"
         className="tick-svg"
       >
-        {isRead && (
+        {isRead && !bubbleTickColor && (
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="20" y2="14" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#22d3ee" />
