@@ -4,6 +4,7 @@ import { useAuthStore } from "./useAuthStore";
 import { useChatStore } from "./useChatStore";
 import { getConversationKey, decryptMessage, isEncryptedMessage } from "../lib/crypto";
 import { normalizeLegacyBio } from "../lib/bio";
+import { idStr, mergeLastMessage } from "../lib/messageSync";
 
 export const useFriendStore = create((set, get) => ({
   friends: [],
@@ -19,31 +20,50 @@ export const useFriendStore = create((set, get) => ({
     try {
       const res = await axiosInstance.get("/friends");
       const authUser = useAuthStore.getState().authUser;
-      const unreadCounts = { ...useChatStore.getState().unreadCounts };
-      const lastMessages = { ...useChatStore.getState().lastMessages };
+      const fetchedUnread = {};
+      const fetchedLast = {};
 
-      const decryptedFriends = await Promise.all(res.data.map(async (f) => {
+      const decryptedFriends = await Promise.all((res.data || []).map(async (f) => {
+        const fid = idStr(f._id);
+        if (!fid) return f;
         if (f.unreadCount !== undefined) {
-          unreadCounts[f._id] = f.unreadCount;
+          fetchedUnread[fid] = f.unreadCount;
         }
         if (f.lastMessage) {
           let lastMsg = f.lastMessage;
           if (lastMsg.isEncrypted || isEncryptedMessage(lastMsg.text)) {
-            const key = getConversationKey({ id: f._id, type: "user" }, authUser?._id);
+            const key = getConversationKey({ id: fid, type: "user" }, authUser?._id);
             const dec = await decryptMessage(lastMsg.text, key);
             lastMsg = { ...lastMsg, decryptedText: dec };
           }
           f.lastMessage = lastMsg;
-          lastMessages[f._id] = lastMsg;
+          fetchedLast[fid] = lastMsg;
+        } else {
+          fetchedLast[fid] = null;
         }
         return f;
       }));
 
-      // Merge (not overwrite) to avoid racing getUsers/getRooms.
-      useChatStore.setState((s) => ({
-        lastMessages: { ...s.lastMessages, ...lastMessages },
-        unreadCounts: { ...s.unreadCounts, ...unreadCounts },
-      }));
+      // Atomic merge against fresh store state so in-flight HTTP never clobbers newer socket updates.
+      useChatStore.setState((s) => {
+        const nextUnread = { ...(s.unreadCounts || {}) };
+        const nextLast = { ...(s.lastMessages || {}) };
+        const activeId = s.selectedChat?.type === "user" ? idStr(s.selectedChat.id) : null;
+        const isVisible = typeof document === "undefined" || !document.hidden;
+
+        for (const [fid, count] of Object.entries(fetchedUnread)) {
+          nextUnread[fid] = activeId && fid === activeId && isVisible ? 0 : count;
+        }
+        for (const [fid, msg] of Object.entries(fetchedLast)) {
+          const merged = mergeLastMessage(nextLast[fid], msg);
+          if (merged) nextLast[fid] = merged;
+          else delete nextLast[fid];
+        }
+        return {
+          lastMessages: nextLast,
+          unreadCounts: nextUnread,
+        };
+      });
       set({ friends: decryptedFriends });
     } catch (error) {
       console.error("Error fetching friends:", error);

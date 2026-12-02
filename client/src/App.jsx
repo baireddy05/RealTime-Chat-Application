@@ -37,6 +37,7 @@ function App() {
       const sub = CapApp.addListener("appStateChange", ({ isActive }) => {
         if (isActive && useAuthStore.getState().authUser) {
           useAuthStore.getState().connectSocket();
+          useAuthStore.getState().resyncAppState?.();
           // Check if notification or deep link opened the app while in background
           getPendingNativeChat().then((pending) => {
             if (pending && pending.chatId) {

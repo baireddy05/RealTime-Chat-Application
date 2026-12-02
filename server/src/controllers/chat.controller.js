@@ -9,6 +9,9 @@ import crypto from "crypto";
 import { getReceiverSocketId, io } from "../lib/socket.js";
 import { notifyNewMessage } from "../lib/notify.js";
 
+export const LAST_MESSAGE_SELECT =
+  "text image file audio videoNote location poll contact createdAt senderId receiverId isDeleted isEdited isEncrypted viewOnce viewedOnceBy deliveries reads readBy";
+
 // Shared helper: room membership + admin checks for collaboration endpoints
 const getRoomRole = async (roomId, userId) => {
   if (!roomId || !mongoose.Types.ObjectId.isValid(roomId)) {
@@ -161,15 +164,21 @@ export const getUsersForSidebar = async (req, res) => {
           contact: { $first: "$contact" },
           createdAt: { $first: "$createdAt" },
           senderId: { $first: "$senderId" },
+          receiverId: { $first: "$receiverId" },
+          msgId: { $first: "$_id" },
           isDeleted: { $first: "$isDeleted" },
+          isEdited: { $first: "$isEdited" },
           isEncrypted: { $first: "$isEncrypted" },
           viewOnce: { $first: "$viewOnce" },
           viewedOnceBy: { $first: "$viewedOnceBy" },
+          deliveries: { $first: "$deliveries" },
+          reads: { $first: "$reads" },
+          readBy: { $first: "$readBy" },
         },
       },
       {
         $project: {
-          _id: 0,
+          _id: "$msgId",
           otherId: "$_id",
           text: 1,
           image: 1,
@@ -181,10 +190,15 @@ export const getUsersForSidebar = async (req, res) => {
           contact: 1,
           createdAt: 1,
           senderId: 1,
+          receiverId: 1,
           isDeleted: 1,
+          isEdited: 1,
           isEncrypted: 1,
           viewOnce: 1,
           viewedOnceBy: 1,
+          deliveries: 1,
+          reads: 1,
+          readBy: 1,
         },
       },
     ]);
@@ -261,10 +275,15 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           contact: { $first: "$contact" },
           createdAt: { $first: "$createdAt" },
           senderId: { $first: "$senderId" },
+          msgId: { $first: "$_id" },
           isDeleted: { $first: "$isDeleted" },
+          isEdited: { $first: "$isEdited" },
           isEncrypted: { $first: "$isEncrypted" },
           viewOnce: { $first: "$viewOnce" },
           viewedOnceBy: { $first: "$viewedOnceBy" },
+          deliveries: { $first: "$deliveries" },
+          reads: { $first: "$reads" },
+          readBy: { $first: "$readBy" },
         },
       },
       {
@@ -278,7 +297,7 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
       { $unwind: { path: "$sender", preserveNullAndEmptyArrays: true } },
       {
         $project: {
-          _id: 0,
+          _id: "$msgId",
           roomId: "$_id",
           text: 1,
           image: 1,
@@ -290,9 +309,13 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           contact: 1,
           createdAt: 1,
           isDeleted: 1,
+          isEdited: 1,
           isEncrypted: 1,
           viewOnce: 1,
           viewedOnceBy: 1,
+          deliveries: 1,
+          reads: 1,
+          readBy: 1,
           senderId: {
             _id: "$sender._id",
             username: "$sender.username",
@@ -474,11 +497,13 @@ export const getMessages = async (req, res) => {
       const visible = scrubViewOnce(messages, myId);
 
       // Mark un-delivered messages as delivered
-      await Message.updateMany(
+      const delivRes = await Message.updateMany(
         { roomId: id, senderId: { $ne: myId }, "deliveries.userId": { $ne: myId } },
         { $push: { deliveries: { userId: myId, at: new Date() } } }
       );
-      io.to(id).emit("messageDelivered", { chatId: id, delivererId: myId, type: "room" });
+      if (delivRes?.modifiedCount > 0) {
+        io.to(id).emit("messageDelivered", { chatId: id, delivererId: myId, type: "room" });
+      }
 
       return res.status(200).json(visible);
     } else {
@@ -506,11 +531,13 @@ export const getMessages = async (req, res) => {
       messages.reverse();
       const visible = scrubViewOnce(messages, myId);
 
-      await Message.updateMany(
+      const delivRes = await Message.updateMany(
         { senderId: id, receiverId: myId, "deliveries.userId": { $ne: myId } },
         { $push: { deliveries: { userId: myId, at: new Date() } } }
       );
-      io.to(id.toString()).emit("messageDelivered", { chatId: myId, delivererId: myId, type: "user" });
+      if (delivRes?.modifiedCount > 0) {
+        io.to(id.toString()).emit("messageDelivered", { chatId: myId, delivererId: myId, type: "user" });
+      }
 
       return res.status(200).json(visible);
     }
@@ -913,7 +940,43 @@ export const hideMessageForMe = async (req, res) => {
     }
 
     await Message.findByIdAndUpdate(messageId, { $addToSet: { hiddenFor: userId } });
-    res.status(200).json({ success: true, messageId });
+
+    const uidStr = userId.toString();
+    const chatId = message.roomId
+      ? message.roomId.toString()
+      : message.senderId?.toString() === uidStr
+        ? message.receiverId?.toString()
+        : message.senderId?.toString();
+
+    let newLastMessage = null;
+    if (chatId) {
+      const now = new Date();
+      const notExpired = { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] };
+      const baseFilter = message.roomId
+        ? { roomId: message.roomId }
+        : {
+            $or: [
+              { senderId: userId, receiverId: chatId },
+              { senderId: chatId, receiverId: userId },
+            ],
+          };
+      let latestQuery = Message.findOne({
+        $and: [baseFilter, notExpired],
+        parentMessageId: null,
+        hiddenFor: { $ne: userId },
+        isScheduled: { $ne: true },
+      })
+        .sort({ createdAt: -1 })
+        .select(LAST_MESSAGE_SELECT);
+      if (message.roomId) {
+        latestQuery = latestQuery.populate("senderId", "username profilePic");
+      }
+      const latestDoc = await latestQuery.lean();
+      newLastMessage = latestDoc ? scrubViewOnce([latestDoc], userId)[0] : null;
+    }
+
+    io.to(uidStr).emit("messageHidden", { messageId, chatId, newLastMessage });
+    res.status(200).json({ success: true, messageId, chatId, newLastMessage });
   } catch (error) {
     console.error("Error in hideMessageForMe controller:", error.message);
     res.status(500).json({ error: "Internal server error" });
@@ -1079,9 +1142,8 @@ export const markMessagesAsRead = async (req, res) => {
       // Always notify the reader's own devices so unread badges clear on
       // phone + laptop even when read receipts to the other side are off.
       io.to(myId.toString()).emit("messagesRead", { chatId: id, readerId: myId, type: "user", selfSync: true });
-      if (sendReadReceipts) {
+      if (sendReadReceipts && id.toString() !== myId.toString()) {
         io.to(id.toString()).emit("messagesRead", { chatId: myId, readerId: myId, type: "user" });
-        io.to(myId.toString()).emit("messagesRead", { chatId: id, readerId: myId, type: "user" });
       }
     }
 
@@ -2668,7 +2730,22 @@ export const getMySyncState = async (req, res) => {
       const entries = raw instanceof Map ? raw.entries() : Object.entries(raw);
       for (const [k, v] of entries) chatPreferences[k] = v;
     }
-    res.status(200).json({ chatPreferences, pinnedChats: user.pinnedChats || [] });
+    const now = new Date();
+    const notExpired = { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] };
+    const latestSelf = await Message.findOne({
+      $and: [
+        { senderId: req.user._id, receiverId: req.user._id, roomId: null },
+        notExpired,
+      ],
+      parentMessageId: null,
+      hiddenFor: { $ne: req.user._id },
+      isScheduled: { $ne: true },
+    })
+      .sort({ createdAt: -1 })
+      .select(LAST_MESSAGE_SELECT)
+      .lean();
+    const selfLastMessage = latestSelf ? scrubViewOnce([latestSelf], req.user._id)[0] : null;
+    res.status(200).json({ chatPreferences, pinnedChats: user.pinnedChats || [], selfLastMessage });
   } catch (error) {
     console.error("Error in getMySyncState: ", error.message);
     res.status(500).json({ error: "Internal server error" });

@@ -87,6 +87,8 @@ const getMessageSnippet = (msg) => {
   if (msg.isDeleted || msg.text === "This message was deleted" || msg.decryptedText === "This message was deleted") {
     return "🚫 This message was deleted";
   }
+  if (msg.poll?.question) return `📊 ${msg.poll.question}`;
+  if (msg.videoNote) return "🎥 Video note";
   if (msg.audio) return "🎤 Voice note";
   if (msg.image) {
     const stickerOnly = msg.isSticker || isStickerUrl(msg.image);
@@ -94,6 +96,7 @@ const getMessageSnippet = (msg) => {
     return imageSnippet(msg);
   }
   if (msg.file) return `📎️ ${msg.file.name || "Attachment"}`;
+  if (msg.location) return `📍 ${msg.location.label || "Location"}`;
   if (msg.contact) return `👤 Contact: ${msg.contact.fullName || msg.contact.username || msg.contact.name || "Shared Contact"}`;
 
   const text = msg.decryptedText || msg.text || "";
@@ -1095,10 +1098,14 @@ const Sidebar = ({
                 </div>
               ) : previewText ? (
                 <>
-                  {isOutgoing && (
-                    <span className={`material-symbols-outlined text-[13px] shrink-0 ${isSelected ? "text-white dark:text-black" : "text-zinc-400"}`}>
-                      done
-                    </span>
+                  {isOutgoing && !lastMsg?.isDeleted && !lastMsg?.isSystemMessage && (
+                    <MessageTicks
+                      messageId={lastMsg?._id}
+                      scope="sidebar"
+                      status="sent"
+                      size={13}
+                      className={isSelected ? "text-white dark:text-black" : "text-zinc-400"}
+                    />
                   )}
                   {senderUsername && (
                     <span className={`font-medium shrink-0 ${isSelected ? "text-white dark:text-black" : "text-zinc-700 dark:text-zinc-300"}`}>
@@ -1151,9 +1158,21 @@ const Sidebar = ({
     const friendLocked = isChatLockedAnywhere(friendId, authUser?.chatPreferences, unlockedChats);
     const previewText = friendLocked ? "🔒 Locked chat" : getMessageSnippet(lastMsg);
     const msgSenderId = (lastMsg?.senderId?._id || lastMsg?.senderId)?.toString();
-    const isOutgoing = msgSenderId === authUserId;
-    const isRead = lastMsg && ((lastMsg.reads || []).some(r => (r.userId?._id || r.userId)?.toString() === friendId) || (lastMsg.readBy || []).some(id => (id?._id || id)?.toString() === friendId));
-    const isDelivered = lastMsg && (lastMsg.deliveries || []).some(d => (d.userId?._id || d.userId)?.toString() === friendId);
+    const isOutgoing = Boolean(msgSenderId && authUserId && msgSenderId === authUserId);
+    const isRead = Boolean(
+      lastMsg &&
+      !lastMsg.isDeleted &&
+      !lastMsg.isSystemMessage &&
+      authUser?.readReceipts !== false &&
+      ((lastMsg.reads || []).some((r) => (r.userId?._id || r.userId)?.toString() === friendId) ||
+        (lastMsg.readBy || []).some((id) => (id?._id || id)?.toString() === friendId))
+    );
+    const isDelivered = Boolean(
+      lastMsg &&
+      !lastMsg.isDeleted &&
+      !lastMsg.isSystemMessage &&
+      (lastMsg.deliveries || []).some((d) => (d.userId?._id || d.userId)?.toString() === friendId)
+    );
     const typers = (typingUsers[friendId] || []).filter((u) => u && u !== authUser?.username);
     const isTyping = typers.length > 0;
     const draftText = friendLocked ? null : drafts[friendId];
@@ -1252,7 +1271,7 @@ const Sidebar = ({
                 </div>
               ) : previewText ? (
                 <>
-                  {isOutgoing && (
+                  {isOutgoing && !lastMsg?.isDeleted && !lastMsg?.isSystemMessage && (
                     <MessageTicks
                       messageId={lastMsg?._id}
                       scope="sidebar"

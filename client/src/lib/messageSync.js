@@ -1,0 +1,153 @@
+// Pure message & receipt merge utilities shared by useChatStore and useFriendStore.
+// Prevents in-flight HTTP list fetches from clobbering newer live socket updates
+// (new messages, read receipts, delivery ticks, edits, deletes) and keeps ID
+// comparisons normalized across Mongo ObjectIds and strings.
+
+export const idStr = (val) => {
+  if (!val) return "";
+  if (typeof val === "string") return val;
+  return (val._id || val.id || val)?.toString() || "";
+};
+
+export const mergeIdList = (a = [], b = []) => {
+  const seen = new Set();
+  const out = [];
+  for (const item of [...(a || []), ...(b || [])]) {
+    const key = idStr(item);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+};
+
+export const mergeReceiptEntries = (a = [], b = []) => {
+  const byUser = new Map();
+  for (const entry of [...(a || []), ...(b || [])]) {
+    const uid = idStr(entry?.userId || entry);
+    if (!uid) continue;
+    const prev = byUser.get(uid);
+    if (!prev || (!prev.at && entry?.at)) {
+      byUser.set(uid, typeof entry === "object" ? { ...entry, userId: uid } : { userId: uid });
+    }
+  }
+  return Array.from(byUser.values());
+};
+
+const getMsgTimestamp = (msg) => {
+  const t = msg?.createdAt ? new Date(msg.createdAt).getTime() : 0;
+  return Number.isFinite(t) ? t : 0;
+};
+
+/**
+ * Merges a newly fetched `lastMessage` into the existing local `lastMessages[chatId]`
+ * entry without losing live socket receipts, decryption, or newer messages.
+ */
+export const mergeLastMessage = (existing, incoming) => {
+  if (!incoming) {
+    if (!existing) return null;
+    // If a live optimistic or very recent (<4s) message arrived while an HTTP
+    // list request was already in flight, keep it until the next sync tick.
+    if (existing.isOptimistic || Date.now() - getMsgTimestamp(existing) < 4000) {
+      return existing;
+    }
+    return null;
+  }
+
+  if (!existing) return incoming;
+
+  const existingId = idStr(existing._id);
+  const incomingId = idStr(incoming._id);
+
+  // Same message: union receipts/reactions and keep decrypted text + latest edits/deletes
+  if (existingId && incomingId && existingId === incomingId) {
+    const isDeleted = Boolean(existing.isDeleted || incoming.isDeleted);
+    const isEdited = Boolean(existing.isEdited || incoming.isEdited);
+    const useIncomingText = Boolean(incoming.isDeleted || (incoming.isEdited && !existing.isEdited));
+    return {
+      ...existing,
+      ...incoming,
+      text: isDeleted
+        ? "This message was deleted"
+        : useIncomingText
+          ? incoming.text
+          : existing.text || incoming.text,
+      decryptedText: isDeleted
+        ? "This message was deleted"
+        : useIncomingText
+          ? incoming.decryptedText || existing.decryptedText
+          : existing.decryptedText || incoming.decryptedText,
+      isDeleted,
+      isEdited,
+      viewOnceOpened: Boolean(existing.viewOnceOpened || incoming.viewOnceOpened),
+      isPinned: incoming.isPinned ?? existing.isPinned,
+      deliveries: mergeReceiptEntries(existing.deliveries, incoming.deliveries),
+      reads: mergeReceiptEntries(existing.reads, incoming.reads),
+      readBy: mergeIdList(existing.readBy, incoming.readBy),
+      reactions:
+        (incoming.reactions?.length || 0) >= (existing.reactions?.length || 0)
+          ? incoming.reactions
+          : existing.reactions,
+    };
+  }
+
+  // Optimistic message not yet replaced by server ack: keep optimistic at top
+  if (existing.isOptimistic) {
+    return existing;
+  }
+
+  // Different IDs: prefer whichever has the newer createdAt timestamp
+  const existingTs = getMsgTimestamp(existing);
+  const incomingTs = getMsgTimestamp(incoming);
+  if (existingTs > incomingTs + 50) {
+    return existing;
+  }
+  return incoming;
+};
+
+/**
+ * Checks whether a refreshed message list differs materially from current store state
+ * (covering new/removed IDs as well as delivery/read receipt, edit, delete, reaction,
+ * pin, or view-once changes that occurred while a device was backgrounded).
+ */
+export const haveConversationMessagesChanged = (prevList = [], nextList = []) => {
+  if (prevList.length !== nextList.length) return true;
+  for (let i = 0; i < nextList.length; i += 1) {
+    const a = prevList[i];
+    const b = nextList[i];
+    if (idStr(a?._id) !== idStr(b?._id)) return true;
+    if (Boolean(a?.isDeleted) !== Boolean(b?.isDeleted)) return true;
+    if (Boolean(a?.isEdited) !== Boolean(b?.isEdited)) return true;
+    if (Boolean(a?.isPinned) !== Boolean(b?.isPinned)) return true;
+    if (Boolean(a?.viewOnceOpened) !== Boolean(b?.viewOnceOpened)) return true;
+    if ((a?.text || "") !== (b?.text || "")) return true;
+    if ((a?.deliveries?.length || 0) !== (b?.deliveries?.length || 0)) return true;
+    if ((a?.reads?.length || 0) !== (b?.reads?.length || 0)) return true;
+    if ((a?.readBy?.length || 0) !== (b?.readBy?.length || 0)) return true;
+    if ((a?.reactions?.length || 0) !== (b?.reactions?.length || 0)) return true;
+    if ((a?.threadCount || 0) !== (b?.threadCount || 0)) return true;
+    if (String(a?.liveUntil || "") !== String(b?.liveUntil || "")) return true;
+    const aVotes = (a?.poll?.options || []).reduce((s, o) => s + (o?.votes?.length || 0), 0);
+    const bVotes = (b?.poll?.options || []).reduce((s, o) => s + (o?.votes?.length || 0), 0);
+    if (aVotes !== bVotes) return true;
+  }
+  return false;
+};
+
+/**
+ * Patches all matching `lastMessages` entries by messageId cleanly.
+ */
+export const patchLastMessagesById = (lastMessages = {}, messageId, updater) => {
+  const targetId = idStr(messageId);
+  if (!targetId) return lastMessages;
+  let changed = false;
+  const next = { ...lastMessages };
+  for (const key of Object.keys(next)) {
+    const msg = next[key];
+    if (msg && idStr(msg._id) === targetId) {
+      next[key] = updater(msg);
+      changed = true;
+    }
+  }
+  return changed ? next : lastMessages;
+};

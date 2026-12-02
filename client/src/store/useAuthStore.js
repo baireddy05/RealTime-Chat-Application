@@ -16,6 +16,27 @@ const stripToken = (data) => {
 };
 
 let visibilityHandler = null;
+let lastForegroundResyncAt = 0;
+
+const triggerForegroundResync = (force = false) => {
+  const now = Date.now();
+  if (!force && now - lastForegroundResyncAt < 1000) return;
+  lastForegroundResyncAt = now;
+  import("./useChatStore").then(({ useChatStore }) => {
+    const cs = useChatStore.getState();
+    cs.resyncCurrentChat?.();
+    cs.getUsers?.();
+    cs.getRooms?.();
+    cs.getChannels?.();
+    // Converge anything whose live event was missed while hidden:
+    // stars/labels/pins/preferences/Saved Messages are self-synced live, this is the backstop.
+    cs.getLabels?.();
+    cs.refreshMySyncState?.();
+  }).catch(() => {});
+  import("./useFriendStore").then(({ useFriendStore }) => {
+    useFriendStore.getState().getFriends?.();
+  }).catch(() => {});
+};
 
 export const useAuthStore = create((set, get) => ({
   authUser: null,
@@ -230,19 +251,22 @@ export const useAuthStore = create((set, get) => ({
         newSocket.emit("userVisibilityChange", { isHidden: document.hidden });
       }
       if (!document.hidden) {
-        import("./useChatStore").then(({ useChatStore }) => {
-          useChatStore.getState().resyncCurrentChat?.();
-          useChatStore.getState().getUsers?.();
-          useChatStore.getState().getRooms?.();
-          // Converge anything whose live event was missed while hidden:
-          // stars/labels/pins/preferences are self-synced live, this is the backstop.
-          useChatStore.getState().getLabels?.();
-          useChatStore.getState().refreshMySyncState?.();
-        }).catch(() => {});
+        triggerForegroundResync();
       }
     };
     document.addEventListener("visibilitychange", visibilityHandler);
     window.addEventListener("focus", visibilityHandler);
+  },
+
+  resyncAppState: (force = false) => {
+    const s = get().socket;
+    const isHidden = typeof document !== "undefined" ? document.hidden : false;
+    if (s?.connected) {
+      s.emit("userVisibilityChange", { isHidden });
+    }
+    if (!isHidden) {
+      triggerForegroundResync(force);
+    }
   },
 
   disconnectSocket: () => {

@@ -14,6 +14,14 @@ import {
 import { imageSnippet } from "../lib/attachments";
 import { normalizeKeystrokeAnimation } from "../lib/keystrokeAnimations";
 import { markMessageTickJustSent } from "../lib/tickState";
+import {
+  idStr,
+  mergeIdList,
+  mergeReceiptEntries,
+  mergeLastMessage,
+  haveConversationMessagesChanged,
+  patchLastMessagesById,
+} from "../lib/messageSync";
 
 // Typing-indicator TTL timers (module scope: survives re-subscribes so a
 // lost `stopTyping` can never leave a permanent ghost "typing..." badge).
@@ -140,6 +148,11 @@ export const useChatStore = create((set, get) => ({
       const prefs = res.data?.chatPreferences || {};
       const pinnedChats = Array.isArray(res.data?.pinnedChats) ? res.data.pinnedChats : null;
       const authState = useAuthStore.getState();
+      const myIdStr = idStr(authState?.authUser?._id);
+      const rawSelfLast = res.data?.selfLastMessage;
+      const decSelfLast =
+        rawSelfLast && myIdStr ? await decryptMessageDoc(rawSelfLast, myIdStr) : rawSelfLast;
+
       if (authState?.authUser) {
         useAuthStore.setState({
           authUser: {
@@ -149,7 +162,7 @@ export const useChatStore = create((set, get) => ({
           },
         });
       }
-      // Reconcile archived flags + per-chat themes from server truth.
+      // Reconcile archived flags, per-chat themes, and Saved Messages lastMessage from server truth.
       set((state) => {
         const archived = Object.entries(prefs)
           .filter(([, p]) => p && p.archived)
@@ -178,12 +191,30 @@ export const useChatStore = create((set, get) => ({
             }
           }
         }
+
+        let selfLastChanged = false;
+        let nextLast = state.lastMessages;
+        if (myIdStr && res.data && "selfLastMessage" in res.data) {
+          const prevSelf = state.lastMessages?.[myIdStr];
+          const mergedSelf = mergeLastMessage(prevSelf, decSelfLast || null);
+          if (mergedSelf !== prevSelf) {
+            nextLast = { ...(state.lastMessages || {}) };
+            if (mergedSelf) nextLast[myIdStr] = mergedSelf;
+            else delete nextLast[myIdStr];
+            selfLastChanged = true;
+          }
+        }
+
         if (srv.size !== cur.size) changed = true;
-        if (!changed && !themesChanged) return state;
+        if (!changed && !themesChanged && !selfLastChanged) return state;
         const nextArchived = [...srv];
         try { localStorage.setItem("pulse-archived-chats", JSON.stringify(nextArchived)); } catch {}
         try { if (themesChanged) localStorage.setItem("pulse-chat-themes", JSON.stringify(nextThemes)); } catch {}
-        return { archivedChats: nextArchived, chatThemes: nextThemes };
+        return {
+          ...(changed ? { archivedChats: nextArchived } : {}),
+          ...(themesChanged ? { chatThemes: nextThemes } : {}),
+          ...(selfLastChanged ? { lastMessages: nextLast } : {}),
+        };
       });
       return true;
     } catch {
@@ -496,23 +527,45 @@ export const useChatStore = create((set, get) => ({
     set({ isUsersLoading: true });
     try {
       const res = await axiosInstance.get("/chat/users");
-      const unread = { ...get().unreadCounts };
-      const last = { ...get().lastMessages };
       const authUser = useAuthStore.getState().authUser;
+      const fetchedUnread = {};
+      const fetchedLast = {};
 
-      await Promise.all(res.data.map(async (u) => {
-        if (u.unreadCount !== undefined) unread[u._id] = u.unreadCount;
+      await Promise.all((res.data || []).map(async (u) => {
+        const uid = idStr(u._id);
+        if (!uid) return;
+        if (u.unreadCount !== undefined) fetchedUnread[uid] = u.unreadCount;
         if (u.lastMessage) {
           let lastMsg = u.lastMessage;
           if (lastMsg.isEncrypted || isEncryptedMessage(lastMsg.text)) {
-            const key = getConversationKey({ id: u._id, type: "user" }, authUser?._id);
+            const key = getConversationKey({ id: uid, type: "user" }, authUser?._id);
             const dec = await decryptMessage(lastMsg.text, key);
             lastMsg = { ...lastMsg, decryptedText: dec };
           }
-          last[u._id] = lastMsg;
+          u.lastMessage = lastMsg;
+          fetchedLast[uid] = lastMsg;
+        } else {
+          fetchedLast[uid] = null;
         }
       }));
-      set({ users: res.data, unreadCounts: unread, lastMessages: last });
+
+      set((state) => {
+        const nextUnread = { ...(state.unreadCounts || {}) };
+        const nextLast = { ...(state.lastMessages || {}) };
+        const activeId =
+          state.selectedChat?.type === "user" ? idStr(state.selectedChat.id) : null;
+        const isVisible = typeof document === "undefined" || !document.hidden;
+
+        for (const [uid, count] of Object.entries(fetchedUnread)) {
+          nextUnread[uid] = activeId && uid === activeId && isVisible ? 0 : count;
+        }
+        for (const [uid, msg] of Object.entries(fetchedLast)) {
+          const merged = mergeLastMessage(nextLast[uid], msg);
+          if (merged) nextLast[uid] = merged;
+          else delete nextLast[uid];
+        }
+        return { users: res.data || [], unreadCounts: nextUnread, lastMessages: nextLast };
+      });
 
       // If active selectedChat was opened from notification before users finished fetching, enrich it
       const currentSelected = get().selectedChat;
@@ -629,23 +682,45 @@ export const useChatStore = create((set, get) => ({
     set({ isRoomsLoading: true });
     try {
       const res = await axiosInstance.get("/chat/rooms");
-      const unread = { ...get().unreadCounts };
-      const last = { ...get().lastMessages };
       const authUser = useAuthStore.getState().authUser;
+      const fetchedUnread = {};
+      const fetchedLast = {};
 
-      await Promise.all(res.data.map(async (r) => {
-        if (r.unreadCount !== undefined) unread[r._id] = r.unreadCount;
+      await Promise.all((res.data || []).map(async (r) => {
+        const rid = idStr(r._id);
+        if (!rid) return;
+        if (r.unreadCount !== undefined) fetchedUnread[rid] = r.unreadCount;
         if (r.lastMessage) {
           let lastMsg = r.lastMessage;
           if (lastMsg.isEncrypted || isEncryptedMessage(lastMsg.text)) {
-            const key = getConversationKey({ id: r._id, type: "room" }, authUser?._id);
+            const key = getConversationKey({ id: rid, type: "room" }, authUser?._id);
             const dec = await decryptMessage(lastMsg.text, key);
             lastMsg = { ...lastMsg, decryptedText: dec };
           }
-          last[r._id] = lastMsg;
+          r.lastMessage = lastMsg;
+          fetchedLast[rid] = lastMsg;
+        } else {
+          fetchedLast[rid] = null;
         }
       }));
-      set({ rooms: res.data, unreadCounts: unread, lastMessages: last });
+
+      set((state) => {
+        const nextUnread = { ...(state.unreadCounts || {}) };
+        const nextLast = { ...(state.lastMessages || {}) };
+        const activeId =
+          state.selectedChat?.type === "room" ? idStr(state.selectedChat.id) : null;
+        const isVisible = typeof document === "undefined" || !document.hidden;
+
+        for (const [rid, count] of Object.entries(fetchedUnread)) {
+          nextUnread[rid] = activeId && rid === activeId && isVisible ? 0 : count;
+        }
+        for (const [rid, msg] of Object.entries(fetchedLast)) {
+          const merged = mergeLastMessage(nextLast[rid], msg);
+          if (merged) nextLast[rid] = merged;
+          else delete nextLast[rid];
+        }
+        return { rooms: res.data || [], unreadCounts: nextUnread, lastMessages: nextLast };
+      });
 
       // If active selectedChat was opened from notification before rooms finished fetching, enrich it
       const currentSelected = get().selectedChat;
@@ -718,17 +793,30 @@ export const useChatStore = create((set, get) => ({
 
       // Ignore stale responses if the user switched to another chat mid-flight
       const cur = get().selectedChat;
-      if (!cur || cur.id?.toString() !== chatId?.toString() || cur.type !== type) {
+      const chatKey = idStr(chatId);
+      if (!cur || idStr(cur.id) !== chatKey || cur.type !== type) {
         return;
       }
 
-      set({ messages: decryptedMessages });
-      get().markMessagesAsRead(chatId, type);
+      const latestMsg = decryptedMessages[decryptedMessages.length - 1] || null;
+      set((state) => {
+        const nextLast = { ...(state.lastMessages || {}) };
+        const mergedLast = mergeLastMessage(nextLast[chatKey], latestMsg);
+        if (mergedLast) nextLast[chatKey] = mergedLast;
+        else delete nextLast[chatKey];
+        return {
+          messages: decryptedMessages,
+          lastMessages: nextLast,
+        };
+      });
+      if (typeof document === "undefined" || !document.hidden) {
+        get().markMessagesAsRead(chatId, type);
+      }
     } catch (error) {
       console.error(error);
     } finally {
       const cur = get().selectedChat;
-      if (!cur || (cur.id?.toString() === chatId?.toString() && cur.type === type)) {
+      if (!cur || (idStr(cur.id) === idStr(chatId) && cur.type === type)) {
         set({ isMessagesLoading: false });
       }
     }
@@ -737,13 +825,18 @@ export const useChatStore = create((set, get) => ({
   resyncCurrentChat: async () => {
     const { selectedChat, isSending } = get();
     if (!selectedChat || isSending) return;
+    const targetId = idStr(selectedChat.id);
+    const targetType = selectedChat.type;
+    if (!targetId) return;
+
     try {
       const authUser = useAuthStore.getState().authUser;
-      const res = await axiosInstance.get(`/chat/${selectedChat.id}?type=${selectedChat.type}`);
-      const key = getConversationKey(selectedChat, authUser?._id);
+      const myIdStr = idStr(authUser?._id);
+      const res = await axiosInstance.get(`/chat/${targetId}?type=${targetType}`);
+      const key = getConversationKey({ id: targetId, type: targetType }, myIdStr);
 
       const decryptedMessages = await Promise.all(
-        res.data.map(async (m) => {
+        (res.data || []).map(async (m) => {
           let msg = m;
           if (m.isEncrypted || isEncryptedMessage(m.text)) {
             const dec = await decryptMessage(m.text, key);
@@ -759,21 +852,65 @@ export const useChatStore = create((set, get) => ({
         })
       );
 
+      // Ignore stale responses if the user switched chats mid-flight
+      const cur = get().selectedChat;
+      if (!cur || idStr(cur.id) !== targetId || cur.type !== targetType) {
+        return;
+      }
+
       set((state) => {
-        const currentIds = new Set(state.messages.map((m) => m._id));
-        const hasNew = decryptedMessages.some((m) => !currentIds.has(m._id));
-        const nonOptimisticCount = state.messages.filter((m) => !m.isOptimistic).length;
-        if (hasNew || nonOptimisticCount !== decryptedMessages.length) {
-          const serverIds = new Set(decryptedMessages.map((m) => m._id));
-          // Drop optimistic twins already acked by server (match by tempId or text+sender+time window is overkill;
-          // server echo carries same _id, and socket insert already strips optimistics).
-          const optimistic = state.messages.filter((m) => m.isOptimistic && !serverIds.has(m._id) && !serverIds.has(m.tempId));
-          return {
-            messages: [...decryptedMessages, ...optimistic],
-          };
+        const existingById = new Map();
+        for (const m of state.messages || []) {
+          const mid = idStr(m._id);
+          if (mid && !m.isOptimistic) existingById.set(mid, m);
         }
-        return state;
+
+        const mergedServerMsgs = decryptedMessages.map((srvMsg) => {
+          const prev = existingById.get(idStr(srvMsg._id));
+          if (!prev) return srvMsg;
+          return {
+            ...srvMsg,
+            deliveries: mergeReceiptEntries(prev.deliveries, srvMsg.deliveries),
+            reads: mergeReceiptEntries(prev.reads, srvMsg.reads),
+            readBy: mergeIdList(prev.readBy, srvMsg.readBy),
+          };
+        });
+
+        const serverIds = new Set(mergedServerMsgs.map((m) => idStr(m._id)));
+        const optimistic = (state.messages || []).filter(
+          (m) => m.isOptimistic && !serverIds.has(idStr(m._id)) && !serverIds.has(m.tempId)
+        );
+        const nextMessages = [...mergedServerMsgs, ...optimistic];
+        const msgsChanged = haveConversationMessagesChanged(state.messages || [], nextMessages);
+
+        const latestServer = mergedServerMsgs[mergedServerMsgs.length - 1] || null;
+        const prevLast = state.lastMessages?.[targetId] || null;
+        const mergedLast = mergeLastMessage(prevLast, latestServer);
+        const lastChanged = mergedLast !== prevLast;
+
+        if (!msgsChanged && !lastChanged) return state;
+
+        const nextLast = { ...(state.lastMessages || {}) };
+        if (mergedLast) nextLast[targetId] = mergedLast;
+        else delete nextLast[targetId];
+
+        return {
+          ...(msgsChanged ? { messages: nextMessages } : {}),
+          ...(lastChanged ? { lastMessages: nextLast } : {}),
+        };
       });
+
+      const isVisible = typeof document === "undefined" || !document.hidden;
+      if (isVisible && myIdStr) {
+        const hasUnreadIncoming = decryptedMessages.some(
+          (m) =>
+            idStr(m.senderId) !== myIdStr &&
+            !(m.readBy || []).some((r) => idStr(r) === myIdStr)
+        );
+        if (hasUnreadIncoming || (get().unreadCounts?.[targetId] || 0) > 0) {
+          get().markMessagesAsRead(targetId, targetType);
+        }
+      }
     } catch (err) {
       console.error("Error in resyncCurrentChat:", err.message);
     }
@@ -869,37 +1006,44 @@ export const useChatStore = create((set, get) => ({
   },
 
   markMessagesAsRead: async (chatId, type) => {
-    if (!chatId) return;
+    const chatKey = idStr(chatId);
+    if (!chatKey) return;
     try {
-      notificationManager.clearNotification(chatId);
+      notificationManager.clearNotification(chatKey);
     } catch {}
-    const prevUnread = get().unreadCounts?.[chatId];
+    const prevUnread = get().unreadCounts?.[chatKey];
     const prevRooms = get().rooms;
+    const prevChannels = get().channels;
+    const prevUsers = get().users;
     const prevFriends = useFriendStore.getState()?.friends;
     try {
       set((state) => ({
         unreadCounts: {
           ...state.unreadCounts,
-          [chatId]: 0,
+          [chatKey]: 0,
         },
-        rooms: (state.rooms || []).map((r) => ((r._id || r.id)?.toString() === chatId?.toString() ? { ...r, unreadCount: 0 } : r)),
+        rooms: (state.rooms || []).map((r) => (idStr(r._id || r.id) === chatKey ? { ...r, unreadCount: 0 } : r)),
+        channels: (state.channels || []).map((c) => (idStr(c._id || c.id) === chatKey ? { ...c, unreadCount: 0 } : c)),
+        users: (state.users || []).map((u) => (idStr(u._id || u.id) === chatKey ? { ...u, unreadCount: 0 } : u)),
       }));
 
       const friendStore = useFriendStore.getState();
       if (friendStore?.friends) {
         useFriendStore.setState({
-          friends: friendStore.friends.map((f) => ((f._id || f.id)?.toString() === chatId?.toString() ? { ...f, unreadCount: 0 } : f)),
+          friends: friendStore.friends.map((f) => (idStr(f._id || f.id) === chatKey ? { ...f, unreadCount: 0 } : f)),
         });
       }
 
-      await axiosInstance.post(`/chat/${chatId}/read?type=${type}`);
+      await axiosInstance.post(`/chat/${chatKey}/read?type=${type}`);
     } catch (error) {
       console.error("Error marking messages as read:", error);
       // Restore badge on failure so unread isn't silently lost.
       try {
         set((state) => ({
-          unreadCounts: { ...state.unreadCounts, [chatId]: prevUnread ?? state.unreadCounts?.[chatId] ?? 0 },
+          unreadCounts: { ...state.unreadCounts, [chatKey]: prevUnread ?? state.unreadCounts?.[chatKey] ?? 0 },
           rooms: prevRooms ?? state.rooms,
+          channels: prevChannels ?? state.channels,
+          users: prevUsers ?? state.users,
         }));
         if (prevFriends) useFriendStore.setState({ friends: prevFriends });
       } catch {}
@@ -909,11 +1053,16 @@ export const useChatStore = create((set, get) => ({
   reactToMessage: async (messageId, emoji) => {
     try {
       const res = await axiosInstance.post(`/chat/${messageId}/react`, { emoji });
-      const { messages } = get();
-      const updatedMessages = messages.map((m) =>
-        m._id === messageId ? { ...m, reactions: res.data.reactions } : m
-      );
-      set({ messages: updatedMessages });
+      const targetId = idStr(messageId);
+      set((state) => ({
+        messages: state.messages.map((m) =>
+          idStr(m._id) === targetId ? { ...m, reactions: res.data.reactions } : m
+        ),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, (lm) => ({
+          ...lm,
+          reactions: res.data.reactions,
+        })),
+      }));
     } catch (error) {
       console.error("Error reacting to message:", error);
     }
@@ -922,11 +1071,16 @@ export const useChatStore = create((set, get) => ({
   votePoll: async (messageId, optionIndex) => {
     try {
       const res = await axiosInstance.post(`/chat/${messageId}/vote`, { optionIndex });
-      const { messages } = get();
-      const updatedMessages = messages.map((m) =>
-        m._id === messageId ? { ...m, poll: res.data.poll } : m
-      );
-      set({ messages: updatedMessages });
+      const targetId = idStr(messageId);
+      set((state) => ({
+        messages: state.messages.map((m) =>
+          idStr(m._id) === targetId ? { ...m, poll: res.data.poll } : m
+        ),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, (lm) => ({
+          ...lm,
+          poll: res.data.poll,
+        })),
+      }));
     } catch (error) {
       console.error("Error voting on poll:", error);
     }
@@ -948,15 +1102,20 @@ export const useChatStore = create((set, get) => ({
     } catch (error) {
       if (error.response?.status === 410) {
         // Already opened/gone: reflect the consumed state locally too
-        const { messages } = get();
-        const idStr = messageId?.toString();
-        set({
-          messages: messages.map((m) =>
-            (m._id || m.id)?.toString() === idStr
+        const targetId = idStr(messageId);
+        set((state) => ({
+          messages: state.messages.map((m) =>
+            idStr(m._id || m.id) === targetId
               ? { ...m, image: null, audio: null, viewOnceOpened: true }
               : m
           ),
-        });
+          lastMessages: patchLastMessagesById(state.lastMessages, targetId, (lm) => ({
+            ...lm,
+            image: null,
+            audio: null,
+            viewOnceOpened: true,
+          })),
+        }));
         return { success: false, gone: true, error: error.response?.data?.error };
       }
       console.error("Error opening view-once media:", error);
@@ -1123,7 +1282,7 @@ export const useChatStore = create((set, get) => ({
 
   editMessage: async (messageId, text) => {
     try {
-      const { selectedChat, messages, editingMessage } = get();
+      const { selectedChat, editingMessage } = get();
       const authUser = useAuthStore.getState().authUser;
       let textToSend = text;
       if (textToSend) {
@@ -1131,13 +1290,16 @@ export const useChatStore = create((set, get) => ({
         textToSend = await encryptMessage(textToSend, key);
       }
       const res = await axiosInstance.put(`/chat/message/${messageId}`, { text: textToSend });
-      const updated = messages.map((m) =>
-        m._id === messageId ? { ...m, text: res.data.text, decryptedText: text, isEdited: true, updatedAt: res.data.updatedAt } : m
-      );
-      set({
-        messages: updated,
-        editingMessage: editingMessage?._id === messageId ? null : editingMessage,
-      });
+      const targetId = idStr(messageId);
+      const patch = (m) =>
+        idStr(m._id) === targetId
+          ? { ...m, text: res.data.text, decryptedText: text, isEdited: true, updatedAt: res.data.updatedAt }
+          : m;
+      set((state) => ({
+        messages: state.messages.map(patch),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, patch),
+        editingMessage: idStr(editingMessage?._id) === targetId ? null : editingMessage,
+      }));
       return { success: true };
     } catch (error) {
       console.error("Error editing message:", error);
@@ -1295,6 +1457,7 @@ export const useChatStore = create((set, get) => ({
     socket.off("chatPreferencesUpdated");
     socket.off("labelsUpdated");
     socket.off("draftSync");
+    socket.off("messageHidden");
     socket.off("chat:reconnect-resync");
 
     const { selectedChat } = get();
@@ -1312,6 +1475,8 @@ export const useChatStore = create((set, get) => ({
       get().resyncCurrentChat();
       get().getUsers();
       get().getRooms();
+      get().getChannels?.();
+      try { useFriendStore.getState?.()?.getFriends?.(); } catch {}
       get().getLabels?.();
       get().refreshMySyncState?.();
       const current = get().selectedChat;
@@ -1327,61 +1492,102 @@ export const useChatStore = create((set, get) => ({
 
     socket.on("newMessage", async (newMessage) => {
       const myId = useAuthStore.getState().authUser?._id;
-      const myIdStr = myId?.toString();
-      const senderIdStr = (newMessage.senderId?._id || newMessage.senderId)?.toString();
-      const receiverIdStr = (newMessage.receiverId?._id || newMessage.receiverId)?.toString();
-      const isMyMessage = senderIdStr === myIdStr;
-      const chatId = newMessage.roomId || (isMyMessage ? receiverIdStr : senderIdStr);
+      const myIdStr = idStr(myId);
+      const senderIdStr = idStr(newMessage.senderId);
+      const receiverIdStr = idStr(newMessage.receiverId);
+      const roomIdStr = idStr(newMessage.roomId);
+      const isMyMessage = Boolean(senderIdStr && myIdStr && senderIdStr === myIdStr);
+      const chatId = roomIdStr || (isMyMessage ? receiverIdStr : senderIdStr);
+      if (!chatId) return;
 
       let processedMessage = newMessage;
       if (processedMessage.isEncrypted || isEncryptedMessage(processedMessage.text)) {
-        let key;
-        if (newMessage.roomId) {
-          key = `pulse-room-key-${newMessage.roomId}`;
-        } else {
-          const otherId = isMyMessage ? receiverIdStr : senderIdStr;
-          const ids = [String(myIdStr), String(otherId)].sort();
-          key = `pulse-dm-key-${ids[0]}-${ids[1]}`;
-        }
+        const key = getConversationKey(
+          { id: roomIdStr || chatId, type: roomIdStr ? "room" : "user" },
+          myIdStr
+        );
         const dec = await decryptMessage(processedMessage.text, key);
         processedMessage = { ...processedMessage, decryptedText: dec };
       }
 
-      // Always update last message in store so sidebar re-sorts & shows preview
+      // Always update last message in store so sidebar re-sorts & shows preview.
+      // When I send a message (e.g. from my other device), also clear that chat's unread badge.
       set((state) => {
         let newUsers = state.users || [];
         const otherUserObj = isMyMessage ? newMessage.receiverId : newMessage.senderId;
-        
-        if (otherUserObj && typeof otherUserObj === 'object' && otherUserObj._id) {
-          if (!newUsers.some((u) => u._id === otherUserObj._id)) {
+
+        if (otherUserObj && typeof otherUserObj === "object" && otherUserObj._id) {
+          const otherId = idStr(otherUserObj._id);
+          if (otherId && !newUsers.some((u) => idStr(u._id || u.id) === otherId)) {
             newUsers = [...newUsers, { ...otherUserObj, id: otherUserObj._id }];
           }
         }
 
+        const nextLast = {
+          ...(state.lastMessages || {}),
+          [chatId]: mergeLastMessage(state.lastMessages?.[chatId], processedMessage),
+        };
+
+        if (isMyMessage) {
+          return {
+            lastMessages: nextLast,
+            users: newUsers.map((u) => (idStr(u._id || u.id) === chatId ? { ...u, unreadCount: 0 } : u)),
+            rooms: (state.rooms || []).map((r) => (idStr(r._id || r.id) === chatId ? { ...r, unreadCount: 0 } : r)),
+            channels: (state.channels || []).map((c) => (idStr(c._id || c.id) === chatId ? { ...c, unreadCount: 0 } : c)),
+            unreadCounts: { ...(state.unreadCounts || {}), [chatId]: 0 },
+          };
+        }
+
         return {
-          lastMessages: {
-            ...state.lastMessages,
-            [chatId]: processedMessage,
-          },
+          lastMessages: nextLast,
           users: newUsers,
         };
       });
 
+      if (isMyMessage) {
+        try {
+          const fs = useFriendStore.getState();
+          if (fs?.friends) {
+            useFriendStore.setState({
+              friends: fs.friends.map((f) => (idStr(f._id || f.id) === chatId ? { ...f, unreadCount: 0 } : f)),
+            });
+          }
+        } catch {}
+      }
+
       const activeSelectedChat = get().selectedChat;
-      const activeChatIdStr = activeSelectedChat?.id?.toString();
-      const isRoomMsg = activeSelectedChat?.type === "room" && processedMessage.roomId?.toString() === activeChatIdStr;
+      const activeChatIdStr = idStr(activeSelectedChat?.id);
+      const isRoomMsg = activeSelectedChat?.type === "room" && Boolean(roomIdStr) && roomIdStr === activeChatIdStr;
       const isUserMsg =
         activeSelectedChat?.type === "user" &&
-        !processedMessage.roomId &&
+        !roomIdStr &&
         (activeChatIdStr === myIdStr
           ? senderIdStr === myIdStr && receiverIdStr === myIdStr
           : (senderIdStr === activeChatIdStr && receiverIdStr === myIdStr) ||
             (senderIdStr === myIdStr && receiverIdStr === activeChatIdStr));
+      const isWindowVisible = typeof document === "undefined" || !document.hidden;
 
       if (isRoomMsg || isUserMsg) {
+        const msgId = idStr(processedMessage._id);
         set((state) => {
-          const exists = state.messages.some((m) => m._id === processedMessage._id);
-          if (exists) return state;
+          const exists = state.messages.some((m) => idStr(m._id) === msgId);
+          if (exists) {
+            return {
+              messages: state.messages.map((m) =>
+                idStr(m._id) === msgId
+                  ? {
+                      ...m,
+                      ...processedMessage,
+                      decryptedText: m.decryptedText || processedMessage.decryptedText,
+                      deliveries: mergeReceiptEntries(m.deliveries, processedMessage.deliveries),
+                      reads: mergeReceiptEntries(m.reads, processedMessage.reads),
+                      readBy: mergeIdList(m.readBy, processedMessage.readBy),
+                    }
+                  : m
+              ),
+              scheduledMessages: state.scheduledMessages.filter((m) => idStr(m._id) !== msgId),
+            };
+          }
 
           let currentMessages = state.messages;
           if (isMyMessage) {
@@ -1394,18 +1600,27 @@ export const useChatStore = create((set, get) => ({
 
           return {
             messages: [...currentMessages, processedMessage],
-            scheduledMessages: state.scheduledMessages.filter((m) => m._id !== processedMessage._id),
+            scheduledMessages: state.scheduledMessages.filter((m) => idStr(m._id) !== msgId),
           };
         });
-        get().markMessagesAsRead(activeSelectedChat.id, activeSelectedChat.type);
 
         if (!isMyMessage) {
           const socket = useAuthStore.getState().socket;
           if (socket) {
             socket.emit("messageDelivered", {
               messageId: processedMessage._id,
-              senderId: processedMessage.senderId?._id || processedMessage.senderId
+              senderId: idStr(processedMessage.senderId),
             });
+          }
+          if (isWindowVisible) {
+            get().markMessagesAsRead(activeSelectedChat.id, activeSelectedChat.type);
+          } else {
+            set((state) => ({
+              unreadCounts: {
+                ...(state.unreadCounts || {}),
+                [chatId]: ((state.unreadCounts || {})[chatId] || 0) + 1,
+              },
+            }));
           }
           soundManager.playReceiveSound(
             useAuthStore.getState().authUser?.chatPreferences?.[activeSelectedChat.id]?.tone
@@ -1424,7 +1639,7 @@ export const useChatStore = create((set, get) => ({
             );
           const chatTitle = activeSelectedChat.type === "room" ? activeSelectedChat.name : senderName;
           // When actively inside this chat, suppress notification banner/tray alert if window is visible
-          if (typeof document !== "undefined" && document.hidden) {
+          if (!isWindowVisible) {
             notificationManager.sendNotification({
               title: mentioned ? `${senderName} mentioned you in ${activeSelectedChat.name}` : title,
               chatTitle,
@@ -1434,7 +1649,7 @@ export const useChatStore = create((set, get) => ({
               data: {
                 type: "message",
                 chatType: activeSelectedChat.type,
-                chatId: (activeSelectedChat._id || activeSelectedChat.id || chatId)?.toString(),
+                chatId: idStr(activeSelectedChat._id || activeSelectedChat.id) || chatId,
                 messageId: processedMessage._id,
                 senderName,
               },
@@ -1452,29 +1667,29 @@ export const useChatStore = create((set, get) => ({
           if (socket) {
             socket.emit("messageDelivered", {
               messageId: processedMessage._id,
-              senderId: processedMessage.senderId?._id || processedMessage.senderId
+              senderId: idStr(processedMessage.senderId),
             });
           }
           set((state) => ({
             unreadCounts: {
-              ...state.unreadCounts,
-              [chatId]: (state.unreadCounts[chatId] || 0) + 1,
+              ...(state.unreadCounts || {}),
+              [chatId]: ((state.unreadCounts || {})[chatId] || 0) + 1,
             },
           }));
           soundManager.playReceiveSound(
             useAuthStore.getState().authUser?.chatPreferences?.[chatId]?.tone
           );
           const senderName = processedMessage.senderId?.username || "Pulse User";
-          const room = newMessage.roomId
-            ? (get().rooms || []).find((r) => (r._id || r.id)?.toString() === newMessage.roomId?.toString())
+          const room = roomIdStr
+            ? [...(get().rooms || []), ...(get().channels || [])].find((r) => idStr(r._id || r.id) === roomIdStr)
             : null;
           const roomName = room?.name || "Group Chat";
-          const chatTitle = newMessage.roomId ? roomName : senderName;
-          const title = newMessage.roomId ? `${roomName} • ${senderName}` : senderName;
+          const chatTitle = roomIdStr ? roomName : senderName;
+          const title = roomIdStr ? `${roomName} • ${senderName}` : senderName;
           const body = processedMessage.decryptedText || processedMessage.text || (processedMessage.image ? imageSnippet(processedMessage) : processedMessage.file ? `📎 ${processedMessage.file.name}` : processedMessage.audio ? "🎤 Voice Note" : "New message");
           const myUsername = useAuthStore.getState().authUser?.username || "";
           const mentioned =
-            !!newMessage.roomId &&
+            !!roomIdStr &&
             !!myUsername &&
             new RegExp(`@${myUsername.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(
               typeof body === "string" ? body : ""
@@ -1488,7 +1703,7 @@ export const useChatStore = create((set, get) => ({
             force: true,
             data: {
               type: "message",
-              chatType: newMessage.roomId ? "room" : "user",
+              chatType: roomIdStr ? "room" : "user",
               chatId,
               messageId: processedMessage._id,
               senderName,
@@ -1498,7 +1713,7 @@ export const useChatStore = create((set, get) => ({
                 new CustomEvent("pulse:open-chat", {
                   detail: {
                     type: "message",
-                    chatType: newMessage.roomId ? "room" : "user",
+                    chatType: roomIdStr ? "room" : "user",
                     chatId,
                     messageId: processedMessage._id,
                   },
@@ -1554,45 +1769,26 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time message expiration (self-destruct)
     socket.on("messageExpired", ({ messageId }) => {
-      set((state) => {
-        const updated = state.messages.map((m) =>
-          m._id === messageId
-            ? {
-                ...m,
-                isDeleted: true,
-                text: "This message has expired and self-destructed",
-                decryptedText: "This message has expired and self-destructed",
-                image: null,
-                audio: null,
-                file: null,
-                videoNote: null,
-                location: null,
-                poll: null,
-                contact: null,
-                reactions: [],
-              }
-            : m
-        );
-        const nextLast = { ...state.lastMessages };
-        Object.keys(nextLast).forEach((key) => {
-          if (nextLast[key]?._id === messageId) {
-            nextLast[key] = {
-              ...nextLast[key],
-              isDeleted: true,
-              text: "This message has expired and self-destructed",
-              decryptedText: "This message has expired and self-destructed",
-              image: null,
-              audio: null,
-              file: null,
-              videoNote: null,
-              location: null,
-              poll: null,
-              contact: null,
-            };
-          }
-        });
-        return { messages: updated, lastMessages: nextLast };
+      const targetId = idStr(messageId);
+      if (!targetId) return;
+      const expirePatch = (m) => ({
+        ...m,
+        isDeleted: true,
+        text: "This message has expired and self-destructed",
+        decryptedText: "This message has expired and self-destructed",
+        image: null,
+        audio: null,
+        file: null,
+        videoNote: null,
+        location: null,
+        poll: null,
+        contact: null,
+        reactions: [],
       });
+      set((state) => ({
+        messages: state.messages.map((m) => (idStr(m._id) === targetId ? expirePatch(m) : m)),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, expirePatch),
+      }));
     });
 
     // Real-time status updates
@@ -1671,33 +1867,29 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time message edited
     socket.on("messageEdited", async (payload) => {
-      const myId = useAuthStore.getState().authUser?._id?.toString();
+      const targetId = idStr(payload?.messageId);
+      if (!targetId) return;
+      const myId = idStr(useAuthStore.getState().authUser?._id);
       let textDecrypted = payload.text;
       if (isEncryptedMessage(payload.text)) {
-        const msgSenderId = (payload.senderId?._id || payload.senderId)?.toString();
-        const msgReceiverId = (payload.receiverId?._id || payload.receiverId)?.toString();
+        const msgSenderId = idStr(payload.senderId);
+        const msgReceiverId = idStr(payload.receiverId);
         const convTarget = payload.roomId
-          ? { id: payload.roomId, type: "room" }
+          ? { id: idStr(payload.roomId), type: "room" }
           : { id: msgSenderId === myId ? msgReceiverId : msgSenderId, type: "user" };
         const key = getConversationKey(convTarget, myId);
         textDecrypted = await decryptMessage(payload.text, key);
       }
       const patch = (m) =>
-        m._id === payload.messageId
+        idStr(m._id) === targetId
           ? { ...m, text: payload.text, decryptedText: textDecrypted, isEdited: true, updatedAt: payload.updatedAt }
           : m;
-      set((state) => {
-        const nextLast = { ...state.lastMessages };
-        Object.keys(nextLast).forEach((key) => {
-          if (nextLast[key]?._id === payload.messageId) nextLast[key] = patch(nextLast[key]);
-        });
-        return {
-          messages: state.messages.map(patch),
-          threadReplies: state.threadReplies.map(patch),
-          starredMessages: (state.starredMessages || []).map(patch),
-          lastMessages: nextLast,
-        };
-      });
+      set((state) => ({
+        messages: state.messages.map(patch),
+        threadReplies: state.threadReplies.map(patch),
+        starredMessages: (state.starredMessages || []).map(patch),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, patch),
+      }));
     });
 
     // Real-time room updates (name, avatar, description, members, admins)
@@ -1776,28 +1968,32 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time reactions
     socket.on("messageReaction", ({ messageId, reactions }) => {
-      const { messages, lastMessages } = get();
-      const updated = messages.map((m) =>
-        m._id === messageId ? { ...m, reactions } : m
-      );
-      const nextLast = { ...lastMessages };
-      Object.keys(nextLast).forEach((key) => {
-        if (nextLast[key]?._id === messageId) nextLast[key] = { ...nextLast[key], reactions };
-      });
-      set({ messages: updated, lastMessages: nextLast });
+      const targetId = idStr(messageId);
+      if (!targetId) return;
+      set((state) => ({
+        messages: state.messages.map((m) =>
+          idStr(m._id) === targetId ? { ...m, reactions } : m
+        ),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, (lm) => ({
+          ...lm,
+          reactions,
+        })),
+      }));
     });
 
     // Real-time polls
     socket.on("pollUpdated", ({ messageId, poll }) => {
-      const { messages, lastMessages } = get();
-      const updated = messages.map((m) =>
-        m._id === messageId ? { ...m, poll } : m
-      );
-      const nextLast = { ...lastMessages };
-      Object.keys(nextLast).forEach((key) => {
-        if (nextLast[key]?._id === messageId) nextLast[key] = { ...nextLast[key], poll };
-      });
-      set({ messages: updated, lastMessages: nextLast });
+      const targetId = idStr(messageId);
+      if (!targetId) return;
+      set((state) => ({
+        messages: state.messages.map((m) =>
+          idStr(m._id) === targetId ? { ...m, poll } : m
+        ),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, (lm) => ({
+          ...lm,
+          poll,
+        })),
+      }));
     });
 
     // Real-time typing indicators. Entries self-expire: a lost
@@ -1855,183 +2051,160 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time message delivered receipts
     socket.on("messageDelivered", ({ messageId, delivererId, chatId }) => {
-      const { messages, selectedChat, lastMessages } = get();
-      
-      let updatedLastMessages = { ...lastMessages };
-      const lastMsg = updatedLastMessages[chatId];
-      if (lastMsg) {
-        if (!messageId || lastMsg._id === messageId) {
-          const deliveries = lastMsg.deliveries || [];
-          if (!deliveries.some(d => d.userId === delivererId)) {
-            updatedLastMessages[chatId] = {
+      const delivId = idStr(delivererId);
+      const chatKey = idStr(chatId);
+      const msgKey = idStr(messageId);
+      if (!delivId || !chatKey) return;
+      const nowIso = new Date().toISOString();
+
+      set((state) => {
+        const updatedLastMessages = { ...(state.lastMessages || {}) };
+        const lastMsg = updatedLastMessages[chatKey];
+        if (lastMsg && (!msgKey || idStr(lastMsg._id) === msgKey)) {
+          const mergedDeliveries = mergeReceiptEntries(lastMsg.deliveries, [{ userId: delivId, at: nowIso }]);
+          if (mergedDeliveries.length !== (lastMsg.deliveries?.length || 0)) {
+            updatedLastMessages[chatKey] = {
               ...lastMsg,
-              deliveries: [...deliveries, { userId: delivererId, at: new Date().toISOString() }]
+              deliveries: mergedDeliveries,
             };
           }
         }
-      }
 
-      const updates = { lastMessages: updatedLastMessages };
-
-      if (selectedChat && selectedChat.id === chatId) {
-        const updated = messages.map((m) => {
-          if (messageId && m._id !== messageId) return m;
-          const deliveries = m.deliveries || [];
-          if (!deliveries.some(d => d.userId === delivererId)) {
-            return { ...m, deliveries: [...deliveries, { userId: delivererId, at: new Date().toISOString() }] };
-          }
-          return m;
-        });
-        updates.messages = updated;
-      }
-      
-      set(updates);
+        const updates = { lastMessages: updatedLastMessages };
+        if (state.selectedChat && idStr(state.selectedChat.id) === chatKey) {
+          updates.messages = state.messages.map((m) => {
+            if (msgKey && idStr(m._id) !== msgKey) return m;
+            const mergedDeliveries = mergeReceiptEntries(m.deliveries, [{ userId: delivId, at: nowIso }]);
+            if (mergedDeliveries.length === (m.deliveries?.length || 0)) return m;
+            return { ...m, deliveries: mergedDeliveries };
+          });
+        }
+        return updates;
+      });
     });
 
     // Real-time read receipts
     socket.on("messagesRead", ({ chatId, readerId, type: _type }) => {
-      const { messages, selectedChat, lastMessages } = get();
-      const myId = useAuthStore.getState().authUser?._id?.toString();
-      const isMyRead = readerId?.toString() === myId;
-      const chatKey = chatId?.toString();
+      const myId = idStr(useAuthStore.getState().authUser?._id);
+      const readerKey = idStr(readerId);
+      const chatKey = idStr(chatId);
+      if (!readerKey || !chatKey) return;
+      const isMyRead = readerKey === myId;
+      const nowIso = new Date().toISOString();
 
-      // My own read from another device (phone/laptop): clear the badge
-      // everywhere, even for chats not currently open.
-      if (isMyRead && chatKey) {
-        set((state) => ({
-          unreadCounts: { ...state.unreadCounts, [chatKey]: 0 },
-          rooms: (state.rooms || []).map((r) =>
-            ((r._id || r.id)?.toString() === chatKey ? { ...r, unreadCount: 0 } : r)
-          ),
-        }));
+      if (isMyRead) {
         try {
           const fs = useFriendStore.getState();
           if (fs?.friends) {
             useFriendStore.setState({
               friends: fs.friends.map((f) =>
-                ((f._id || f.id)?.toString() === chatKey ? { ...f, unreadCount: 0 } : f)
+                idStr(f._id || f.id) === chatKey ? { ...f, unreadCount: 0 } : f
               ),
             });
           }
         } catch {}
       }
-      
-      let updatedLastMessages = { ...lastMessages };
-      const lastMsg = updatedLastMessages[chatId];
-      if (lastMsg) {
-        const readBy = lastMsg.readBy || [];
-        const reads = lastMsg.reads || [];
-        if (!readBy.includes(readerId)) {
-          updatedLastMessages[chatId] = {
-            ...lastMsg,
-            readBy: [...readBy, readerId],
-            reads: [...reads, { userId: readerId, at: new Date().toISOString() }]
-          };
+
+      set((state) => {
+        const updatedLastMessages = { ...(state.lastMessages || {}) };
+        const lastMsg = updatedLastMessages[chatKey];
+        if (lastMsg) {
+          const mergedReadBy = mergeIdList(lastMsg.readBy, [readerKey]);
+          const mergedReads = mergeReceiptEntries(lastMsg.reads, [{ userId: readerKey, at: nowIso }]);
+          if (
+            mergedReadBy.length !== (lastMsg.readBy?.length || 0) ||
+            mergedReads.length !== (lastMsg.reads?.length || 0)
+          ) {
+            updatedLastMessages[chatKey] = {
+              ...lastMsg,
+              readBy: mergedReadBy,
+              reads: mergedReads,
+            };
+          }
         }
-      }
 
-      const updates = { lastMessages: updatedLastMessages };
+        const updates = {
+          lastMessages: updatedLastMessages,
+          ...(isMyRead
+            ? {
+                unreadCounts: { ...(state.unreadCounts || {}), [chatKey]: 0 },
+                rooms: (state.rooms || []).map((r) =>
+                  idStr(r._id || r.id) === chatKey ? { ...r, unreadCount: 0 } : r
+                ),
+                channels: (state.channels || []).map((c) =>
+                  idStr(c._id || c.id) === chatKey ? { ...c, unreadCount: 0 } : c
+                ),
+                users: (state.users || []).map((u) =>
+                  idStr(u._id || u.id) === chatKey ? { ...u, unreadCount: 0 } : u
+                ),
+              }
+            : {}),
+        };
 
-      if (selectedChat && selectedChat.id === chatId) {
-        const updated = messages.map((m) => {
-          const readBy = m.readBy || [];
-          const reads = m.reads || [];
-          let modified = false;
-          let newReadBy = [...readBy];
-          let newReads = [...reads];
-          
-          if (!newReadBy.includes(readerId)) {
-            newReadBy.push(readerId);
-            modified = true;
-          }
-          if (!newReads.some(r => r.userId === readerId)) {
-            newReads.push({ userId: readerId, at: new Date().toISOString() });
-            modified = true;
-          }
-          if (modified) {
-            return { ...m, readBy: newReadBy, reads: newReads };
-          }
-          return m;
-        });
-        updates.messages = updated;
-      }
+        if (state.selectedChat && idStr(state.selectedChat.id) === chatKey) {
+          updates.messages = state.messages.map((m) => {
+            const mergedReadBy = mergeIdList(m.readBy, [readerKey]);
+            const mergedReads = mergeReceiptEntries(m.reads, [{ userId: readerKey, at: nowIso }]);
+            if (
+              mergedReadBy.length === (m.readBy?.length || 0) &&
+              mergedReads.length === (m.reads?.length || 0)
+            ) {
+              return m;
+            }
+            return { ...m, readBy: mergedReadBy, reads: mergedReads };
+          });
+        }
 
-      set(updates);
+        return updates;
+      });
     });
 
     // Real-time message deletion
     socket.on("messageDeleted", ({ messageId }) => {
-      set((state) => {
-        const updated = state.messages.map((m) =>
-          m._id === messageId
-            ? {
-                ...m,
-                isDeleted: true,
-                text: "This message was deleted",
-                decryptedText: "This message was deleted",
-                image: null,
-                audio: null,
-                file: null,
-                videoNote: null,
-                location: null,
-                poll: null,
-                contact: null,
-                reactions: [],
-              }
-            : m
-        );
-        const newLastMessages = { ...state.lastMessages };
-        Object.keys(newLastMessages).forEach((key) => {
-          if (newLastMessages[key]?._id === messageId) {
-            newLastMessages[key] = {
-              ...newLastMessages[key],
-              isDeleted: true,
-              text: "This message was deleted",
-              decryptedText: "This message was deleted",
-              image: null,
-              audio: null,
-              file: null,
-              videoNote: null,
-              location: null,
-              poll: null,
-              contact: null,
-            };
-          }
-        });
-        return { messages: updated, lastMessages: newLastMessages };
+      const targetId = idStr(messageId);
+      if (!targetId) return;
+      const deletePatch = (m) => ({
+        ...m,
+        isDeleted: true,
+        text: "This message was deleted",
+        decryptedText: "This message was deleted",
+        image: null,
+        audio: null,
+        file: null,
+        videoNote: null,
+        location: null,
+        poll: null,
+        contact: null,
+        reactions: [],
       });
+      set((state) => ({
+        messages: state.messages.map((m) => (idStr(m._id) === targetId ? deletePatch(m) : m)),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, deletePatch),
+      }));
     });
 
     // View-once media fully consumed: wipe the payload everywhere
     socket.on("viewOnceConsumed", ({ messageId }) => {
-      if (!messageId) return;
-      const { messages, lastMessages } = get();
-      const idStr = messageId.toString();
-      const updated = messages.map((m) =>
-        (m._id || m.id)?.toString() === idStr
-          ? { ...m, image: null, audio: null, viewOnceOpened: true }
-          : m
-      );
-      const newLastMessages = { ...lastMessages };
-      Object.keys(newLastMessages).forEach((key) => {
-        if (newLastMessages[key]?._id?.toString() === idStr) {
-          newLastMessages[key] = { ...newLastMessages[key], image: null, audio: null, viewOnceOpened: true };
-        }
-      });
-      set({ messages: updated, lastMessages: newLastMessages });
+      const targetId = idStr(messageId);
+      if (!targetId) return;
+      const consumePatch = (m) => ({ ...m, image: null, audio: null, viewOnceOpened: true });
+      set((state) => ({
+        messages: state.messages.map((m) =>
+          idStr(m._id || m.id) === targetId ? consumePatch(m) : m
+        ),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, consumePatch),
+      }));
     });
 
     // Real-time message pinning
     socket.on("messagePinned", ({ messageId, isPinned }) => {
-      const { messages, lastMessages } = get();
-      const updated = messages.map((m) =>
-        m._id === messageId ? { ...m, isPinned } : m
-      );
-      const nextLast = { ...lastMessages };
-      Object.keys(nextLast).forEach((key) => {
-        if (nextLast[key]?._id === messageId) nextLast[key] = { ...nextLast[key], isPinned };
-      });
-      set({ messages: updated, lastMessages: nextLast });
+      const targetId = idStr(messageId);
+      if (!targetId) return;
+      const pinPatch = (m) => ({ ...m, isPinned });
+      set((state) => ({
+        messages: state.messages.map((m) => (idStr(m._id) === targetId ? pinPatch(m) : m)),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, pinPatch),
+      }));
     });
 
     // Real-time group deletion (leave-last-out, creator delete, kick cleanup)
@@ -2206,6 +2379,38 @@ export const useChatStore = create((set, get) => ({
     socket.on("draftSync", ({ chatId, text }) => {
       try { get().applyRemoteDraft?.(chatId, text); } catch {}
     });
+
+    // Delete-for-me synced from another signed-in device of the same user.
+    socket.on("messageHidden", async ({ messageId, chatId, newLastMessage }) => {
+      const hiddenId = idStr(messageId);
+      const chatKey = idStr(chatId);
+      if (!hiddenId) return;
+      const myIdStr = idStr(useAuthStore.getState().authUser?._id);
+      const decLast =
+        newLastMessage && myIdStr ? await decryptMessageDoc(newLastMessage, myIdStr) : newLastMessage || null;
+
+      set((state) => {
+        const nextLast = { ...(state.lastMessages || {}) };
+        let changedLast = false;
+        for (const key of Object.keys(nextLast)) {
+          if (idStr(nextLast[key]?._id) === hiddenId) {
+            if (decLast) nextLast[key] = decLast;
+            else delete nextLast[key];
+            changedLast = true;
+          }
+        }
+        if (chatKey && newLastMessage !== undefined && !nextLast[chatKey] && decLast) {
+          nextLast[chatKey] = decLast;
+          changedLast = true;
+        }
+        return {
+          messages: (state.messages || []).filter((m) => idStr(m._id || m.id) !== hiddenId),
+          threadReplies: (state.threadReplies || []).filter((r) => idStr(r._id || r.id) !== hiddenId),
+          starredMessages: (state.starredMessages || []).filter((m) => idStr(m._id || m.id) !== hiddenId),
+          ...(changedLast ? { lastMessages: nextLast } : {}),
+        };
+      });
+    });
   },
 
   unsubscribeFromMessages: () => {
@@ -2251,50 +2456,31 @@ export const useChatStore = create((set, get) => ({
     socket.off("chatPreferencesUpdated");
     socket.off("labelsUpdated");
     socket.off("draftSync");
+    socket.off("messageHidden");
   },
 
   deleteMessage: async (messageId) => {
     try {
       await axiosInstance.delete(`/chat/message/${messageId}`);
-      set((state) => {
-        const updated = state.messages.map((m) =>
-          m._id === messageId
-            ? {
-                ...m,
-                isDeleted: true,
-                text: "This message was deleted",
-                decryptedText: "This message was deleted",
-                image: null,
-                audio: null,
-                file: null,
-                videoNote: null,
-                location: null,
-                poll: null,
-                contact: null,
-                reactions: [],
-              }
-            : m
-        );
-        const newLastMessages = { ...state.lastMessages };
-        Object.keys(newLastMessages).forEach((key) => {
-          if (newLastMessages[key]?._id === messageId) {
-            newLastMessages[key] = {
-              ...newLastMessages[key],
-              isDeleted: true,
-              text: "This message was deleted",
-              decryptedText: "This message was deleted",
-              image: null,
-              audio: null,
-              file: null,
-              videoNote: null,
-              location: null,
-              poll: null,
-              contact: null,
-            };
-          }
-        });
-        return { messages: updated, lastMessages: newLastMessages };
+      const targetId = idStr(messageId);
+      const deletePatch = (m) => ({
+        ...m,
+        isDeleted: true,
+        text: "This message was deleted",
+        decryptedText: "This message was deleted",
+        image: null,
+        audio: null,
+        file: null,
+        videoNote: null,
+        location: null,
+        poll: null,
+        contact: null,
+        reactions: [],
       });
+      set((state) => ({
+        messages: state.messages.map((m) => (idStr(m._id) === targetId ? deletePatch(m) : m)),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, deletePatch),
+      }));
       return { success: true };
     } catch (error) {
       console.error("Error deleting message:", error);
@@ -2305,28 +2491,41 @@ export const useChatStore = create((set, get) => ({
   // Delete for me: hides any message from my own views only
   hideMessage: async (messageId) => {
     try {
-      await axiosInstance.post(`/chat/message/${messageId}/hide`);
-      const { messages, threadReplies, lastMessages, selectedChat } = get();
-      const idStr = messageId?.toString();
-      const newLastMessages = { ...lastMessages };
-      let changedLast = false;
-      Object.keys(newLastMessages).forEach((key) => {
-        if (newLastMessages[key]?._id?.toString() === idStr) {
-          // Recompute from the affected chat's own history, not the open
-          // chat's message list (which belongs to another conversation).
-          const mine =
-            selectedChat && key === selectedChat.id?.toString()
-              ? messages || []
-              : [];
-          const rest = mine.filter((m) => (m._id || m.id)?.toString() !== idStr);
-          newLastMessages[key] = rest[rest.length - 1] || null;
-          changedLast = true;
-        }
-      });
-      set({
-        messages: (messages || []).filter((m) => (m._id || m.id)?.toString() !== idStr),
-        threadReplies: (threadReplies || []).filter((r) => (r._id || r.id)?.toString() !== idStr),
-        ...(changedLast ? { lastMessages: newLastMessages } : {}),
+      const res = await axiosInstance.post(`/chat/message/${messageId}/hide`);
+      const hiddenId = idStr(messageId);
+      const myIdStr = idStr(useAuthStore.getState().authUser?._id);
+      const hasServerLast = res.data && "newLastMessage" in res.data;
+      const decServerLast =
+        hasServerLast && res.data.newLastMessage && myIdStr
+          ? await decryptMessageDoc(res.data.newLastMessage, myIdStr)
+          : res.data?.newLastMessage || null;
+
+      set((state) => {
+        const nextLast = { ...(state.lastMessages || {}) };
+        let changedLast = false;
+        Object.keys(nextLast).forEach((key) => {
+          if (idStr(nextLast[key]?._id) === hiddenId) {
+            if (hasServerLast) {
+              if (decServerLast) nextLast[key] = decServerLast;
+              else delete nextLast[key];
+            } else {
+              const mine =
+                state.selectedChat && key === idStr(state.selectedChat.id)
+                  ? state.messages || []
+                  : [];
+              const rest = mine.filter((m) => idStr(m._id || m.id) !== hiddenId);
+              if (rest.length > 0) nextLast[key] = rest[rest.length - 1];
+              else delete nextLast[key];
+            }
+            changedLast = true;
+          }
+        });
+        return {
+          messages: (state.messages || []).filter((m) => idStr(m._id || m.id) !== hiddenId),
+          threadReplies: (state.threadReplies || []).filter((r) => idStr(r._id || r.id) !== hiddenId),
+          starredMessages: (state.starredMessages || []).filter((m) => idStr(m._id || m.id) !== hiddenId),
+          ...(changedLast ? { lastMessages: nextLast } : {}),
+        };
       });
       return { success: true };
     } catch (error) {
@@ -2338,11 +2537,12 @@ export const useChatStore = create((set, get) => ({
   togglePinMessage: async (messageId) => {
     try {
       const res = await axiosInstance.post(`/chat/message/${messageId}/pin`);
-      const { messages } = get();
-      const updated = messages.map((m) =>
-        m._id === messageId ? { ...m, isPinned: res.data.isPinned } : m
-      );
-      set({ messages: updated });
+      const targetId = idStr(messageId);
+      const pinPatch = (m) => ({ ...m, isPinned: res.data.isPinned });
+      set((state) => ({
+        messages: state.messages.map((m) => (idStr(m._id) === targetId ? pinPatch(m) : m)),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, pinPatch),
+      }));
       return { success: true, isPinned: res.data.isPinned };
     } catch (error) {
       console.error("Error toggling pin message:", error);
@@ -2447,7 +2647,7 @@ export const useChatStore = create((set, get) => ({
     const current = get().selectedChat;
     const socket = useAuthStore.getState().socket;
     const unread = { ...get().unreadCounts };
-    const activeId = chat ? (chat.id || chat._id)?.toString() || null : null;
+    const activeId = chat ? idStr(chat.id || chat._id) || null : null;
     if (chat?.id) unread[chat.id] = 0;
     if (activeId) {
       unread[activeId] = 0;
@@ -2456,17 +2656,10 @@ export const useChatStore = create((set, get) => ({
     notificationManager.setActiveChat(activeId);
     setActiveNativeChat(activeId);
 
-    if (socket) {
-      const prevRoom = current?.type === "room" ? current?.id?.toString() : null;
-      const nextRoom = chat?.type === "room" ? chat?.id?.toString() : null;
-      if (prevRoom && prevRoom !== nextRoom) {
-        try {
-          socket.emit("leaveRoom", prevRoom);
-        } catch {}
-      }
-      if (nextRoom && prevRoom !== nextRoom) {
-        socket.emit("joinRoom", chat.id);
-      }
+    // Stay joined to all member room Socket.io channels (never emit `leaveRoom`
+    // on chat switch/close) so the Sidebar stays live for every group/channel.
+    if (socket && chat?.type === "room" && activeId) {
+      socket.emit("joinRoom", activeId);
     }
 
     const sameChat =
@@ -2741,8 +2934,47 @@ export const useChatStore = create((set, get) => ({
   getChannels: async () => {
     try {
       const res = await axiosInstance.get("/chat/channels");
-      set({ channels: res.data || [] });
-      return res.data;
+      const list = res.data || [];
+      const authUser = useAuthStore.getState().authUser;
+      const fetchedUnread = {};
+      const fetchedLast = {};
+
+      await Promise.all(list.map(async (c) => {
+        const cid = idStr(c._id);
+        if (!cid) return;
+        if (c.unreadCount !== undefined) fetchedUnread[cid] = c.unreadCount;
+        if (c.lastMessage) {
+          let lastMsg = c.lastMessage;
+          if (lastMsg.isEncrypted || isEncryptedMessage(lastMsg.text)) {
+            const key = getConversationKey({ id: cid, type: "room" }, authUser?._id);
+            const dec = await decryptMessage(lastMsg.text, key);
+            lastMsg = { ...lastMsg, decryptedText: dec };
+          }
+          c.lastMessage = lastMsg;
+          fetchedLast[cid] = lastMsg;
+        } else {
+          fetchedLast[cid] = null;
+        }
+      }));
+
+      set((state) => {
+        const nextUnread = { ...(state.unreadCounts || {}) };
+        const nextLast = { ...(state.lastMessages || {}) };
+        const activeId =
+          state.selectedChat?.type === "room" ? idStr(state.selectedChat.id) : null;
+        const isVisible = typeof document === "undefined" || !document.hidden;
+
+        for (const [cid, count] of Object.entries(fetchedUnread)) {
+          nextUnread[cid] = activeId && cid === activeId && isVisible ? 0 : count;
+        }
+        for (const [cid, msg] of Object.entries(fetchedLast)) {
+          const merged = mergeLastMessage(nextLast[cid], msg);
+          if (merged) nextLast[cid] = merged;
+          else delete nextLast[cid];
+        }
+        return { channels: list, unreadCounts: nextUnread, lastMessages: nextLast };
+      });
+      return list;
     } catch (error) {
       console.error("Error fetching channels:", error);
       return [];
