@@ -2390,9 +2390,9 @@ const Sidebar = ({
             onTouchMove={handleListTouchMove}
             onTouchEnd={handleListTouchEnd}
             onTouchCancel={handleListTouchEnd}
-            className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar"
+            className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
-            <div key={activeFilter} className="space-y-1 animate-tab-flow">
+            <div key={activeFilter} className="space-y-1 px-0.5 pt-0.5 pb-1 animate-tab-flow">
         {/* Empty States */}
         {activeFilter === "unread" && totalUnreadCount === 0 && (
           <div className="p-8 text-center text-zinc-500 text-xs">No unread chats.</div>
@@ -2554,7 +2554,7 @@ const Sidebar = ({
             onTouchMove={handleListTouchMove}
             onTouchEnd={handleListTouchEnd}
             onTouchCancel={handleListTouchEnd}
-            className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar"
+            className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
             {renderUpdatesTabContent()}
           </div>
@@ -2564,7 +2564,7 @@ const Sidebar = ({
             onTouchMove={handleListTouchMove}
             onTouchEnd={handleListTouchEnd}
             onTouchCancel={handleListTouchEnd}
-            className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar space-y-1"
+            className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar space-y-1"
           >
             {renderGroupsTabContent()}
           </div>
@@ -2574,7 +2574,7 @@ const Sidebar = ({
             onTouchMove={handleListTouchMove}
             onTouchEnd={handleListTouchEnd}
             onTouchCancel={handleListTouchEnd}
-            className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar"
+            className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
             {renderCallsTabContent()}
           </div>

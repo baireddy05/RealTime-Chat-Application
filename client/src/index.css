@@ -1572,8 +1572,7 @@ img.emoji {
 }
 @media (hover: hover) and (pointer: fine) {
   .bouncy-pill:not(:disabled):not([aria-disabled="true"]):hover {
-    scale: 1.055;
-    translate: 0 -1px;
+    scale: 1.05;
   }
 }
 .bouncy-pill:not(:disabled):not([aria-disabled="true"]):active,
@@ -1589,8 +1588,7 @@ img.emoji {
 }
 @media (hover: hover) and (pointer: fine) {
   .bouncy-card:not(:disabled):not([aria-disabled="true"]):hover {
-    scale: 1.014;
-    translate: 0 -1.5px;
+    scale: 1.012;
   }
 }
 .bouncy-card:not(:disabled):not([aria-disabled="true"]):active,
