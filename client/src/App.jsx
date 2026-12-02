@@ -115,7 +115,7 @@ function App() {
     );
 
   return (
-    <div className="h-full apple-ambient-bg flex flex-col">
+    <div className="h-full apple-ambient-bg flex flex-col overflow-hidden no-focus-scroll">
       <AppUpdateBanner />
       <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader className="size-8 animate-spin text-palette-mint" /></div>}>
         <Routes>

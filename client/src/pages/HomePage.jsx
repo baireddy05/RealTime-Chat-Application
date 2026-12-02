@@ -522,7 +522,7 @@ const HomePage = () => {
   return (
     <>
       <div
-        className="h-full w-full overflow-hidden flex flex-row p-0 sm:p-2 md:p-3 gap-0 sm:gap-2 md:gap-3 bg-transparent text-on-surface antialiased select-none relative font-sans transition-colors duration-200"
+        className="h-full w-full overflow-hidden no-focus-scroll flex flex-row p-0 sm:p-2 md:p-3 gap-0 sm:gap-2 md:gap-3 bg-transparent text-on-surface antialiased select-none relative font-sans transition-colors duration-200"
         style={{
           "--sidebar-width": `${sidebarWidth}px`,
         }}
@@ -794,7 +794,7 @@ const HomePage = () => {
 
       {/* 3. Zone 3: Master Active Chat Workstation or Command Center */}
       <main
-        className={`flex-1 min-w-0 h-full z-20 overflow-hidden flex flex-col glass-panel sm:rounded-2xl md:rounded-3xl border-x-0 sm:border-x border-y-0 sm:border-y border-[var(--glass-border)] sm:border-t-[var(--glass-border-top)] shadow-none sm:shadow-glass transition-colors duration-200 ${
+        className={`flex-1 min-w-0 h-full z-20 overflow-hidden no-focus-scroll flex flex-col glass-panel sm:rounded-2xl md:rounded-3xl border-x-0 sm:border-x border-y-0 sm:border-y border-[var(--glass-border)] sm:border-t-[var(--glass-border-top)] shadow-none sm:shadow-glass transition-colors duration-200 ${
           !selectedChat ? "hidden md:flex" : "flex animate-chat-enter md:animate-none"
         }`}
       >

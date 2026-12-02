@@ -433,11 +433,35 @@ const ChatPane = ({ onBack }) => {
       }
     };
 
+    const resetAncestorFocusScroll = (target) => {
+      try {
+        if (window.scrollY !== 0 || window.scrollX !== 0) {
+          window.scrollTo(0, 0);
+        }
+        let node = target?.parentElement;
+        while (node && node !== document.body) {
+          if (node !== scrollerElementRef.current && (node.scrollTop !== 0 || node.scrollLeft !== 0)) {
+            node.scrollTop = 0;
+            node.scrollLeft = 0;
+          }
+          node = node.parentElement;
+        }
+      } catch {}
+    };
+
     const onFocusIn = (e) => {
       if (e.target?.tagName === "TEXTAREA" || e.target?.tagName === "INPUT") {
-        wasAtBottomOnFocusRef.current = isAtBottomRef.current;
-        if (isAtBottomRef.current) {
-          focusRaf = requestAnimationFrame(pinIfBottom);
+        resetAncestorFocusScroll(e.target);
+        const scroller = scrollerElementRef.current;
+        const strictlyAtBottom = scroller
+          ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 24
+          : isAtBottomRef.current;
+        wasAtBottomOnFocusRef.current = strictlyAtBottom;
+        focusRaf = requestAnimationFrame(() => {
+          resetAncestorFocusScroll(e.target);
+          if (strictlyAtBottom) pinIfBottom();
+        });
+        if (strictlyAtBottom) {
           settleT1 = setTimeout(pinIfBottom, 110);
           settleT2 = setTimeout(pinIfBottom, 260);
         }
@@ -1132,7 +1156,7 @@ const ChatPane = ({ onBack }) => {
         "--bubble-incoming-text": themeStyles.bubbleIncomingText,
         "--chat-accent": themeStyles.accentColor || "rgb(var(--accent-primary-rgb))",
       }}
-      className="h-full w-full flex flex-col overflow-hidden relative text-on-surface bg-transparent"
+      className="h-full w-full flex flex-col overflow-hidden no-focus-scroll relative text-on-surface bg-transparent"
     >
       {/* 1. Dynamic Wallpaper Backdrop Layer (Custom Image or Gradient) */}
       {themeStyles.customWallpaperUrl ? (

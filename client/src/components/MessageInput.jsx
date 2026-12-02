@@ -1058,7 +1058,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       setDraft(selectedChat.id, "");
     }
     if (inputRef.current) {
-      inputRef.current.style.height = '36px';
+      inputRef.current.style.height = `${BASE_TEXTAREA_HEIGHT}px`;
     }
     removeImage();
     removeDocument();
@@ -1147,7 +1147,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
 
   return (
     <div
-      data-kb-open={isComposerActive ? "true" : "false"}
+      data-kb-open={isKeyboardOpen ? "true" : "false"}
       className="composer-dock-wrapper bg-transparent px-2.5 sm:px-4 md:px-6 pt-1.5 relative select-none flex flex-col gap-1.5 shrink-0 z-30"
     >
       {/* Replying Banner */}
