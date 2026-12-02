@@ -589,12 +589,17 @@ export const useChatStore = create((set, get) => ({
   },
 
   setDraft: (chatId, text, opts = {}) => {
+    if (!chatId) return;
+    const nextVal = !text || text.trim() === "" ? "" : String(text);
+    const prevVal = get().drafts?.[chatId] || "";
+    if (prevVal === nextVal) return;
+
     set((state) => {
       const newDrafts = { ...state.drafts };
-      if (!text || text.trim() === "") {
+      if (!nextVal) {
         delete newDrafts[chatId];
       } else {
-        newDrafts[chatId] = text;
+        newDrafts[chatId] = nextVal;
       }
       try {
         localStorage.setItem("pulse-chat-drafts", JSON.stringify(newDrafts));
@@ -604,13 +609,13 @@ export const useChatStore = create((set, get) => ({
       return { drafts: newDrafts };
     });
     // Mirror the draft to my other devices (phone <-> laptop). The composer
-    // already debounces keystrokes (~500ms), so this stays cheap. Remote
-    // applies never re-emit (no echo loop — see applyRemoteDraft).
+    // already debounces keystrokes (~500ms) or flushes on switch, so this stays cheap.
+    // Remote applies never re-emit (no echo loop — see applyRemoteDraft).
     if (!opts.remote) {
       try {
         useAuthStore.getState().socket?.emit?.("draftSync", {
           chatId: String(chatId),
-          text: !text || !text.trim() ? "" : String(text).slice(0, 4000),
+          text: nextVal ? nextVal.slice(0, 4000) : "",
         });
       } catch {}
     }

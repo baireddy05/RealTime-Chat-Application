@@ -184,6 +184,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   useEffect(() => {
     selectedChatRef.current = selectedChat;
   }, [selectedChat]);
+  const draftTextRef = useRef("");
+  const isEditingRef = useRef(false);
+  const hydratedDraftChatRef = useRef(null);
 
   // Live location sharing session (GPS watch pushing fixes to our live message)
   const [showLiveMenu, setShowLiveMenu] = useState(false);
@@ -246,6 +249,23 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   // in-flight typing on every keystroke (setDraft -> drafts change -> reset text).
   const chatKey = selectedChat?.id || selectedChat?._id;
   useEffect(() => {
+    draftTextRef.current = text;
+    isEditingRef.current = Boolean(editingMessage);
+  }, [text, editingMessage]);
+
+  // Flush the active chat's unsent text as a draft immediately when switching
+  // to another chat or leaving on mobile (even if switched faster than 500ms).
+  useEffect(() => {
+    const activeId = chatKey;
+    return () => {
+      if (activeId && hydratedDraftChatRef.current === activeId && !isEditingRef.current) {
+        setDraft(activeId, draftTextRef.current);
+        hydratedDraftChatRef.current = null;
+      }
+    };
+  }, [chatKey, setDraft]);
+
+  useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
@@ -256,8 +276,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       setIsViewOnce(false);
 
       if (chatKey && !editingMessage) {
-        const savedDraft = drafts[chatKey];
-        setText(savedDraft || "");
+        const savedDraft = drafts[chatKey] || "";
+        draftTextRef.current = savedDraft;
+        hydratedDraftChatRef.current = chatKey;
+        setText(savedDraft);
       }
     });
     return () => {
@@ -1030,6 +1052,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       }
     }
     
+    draftTextRef.current = "";
     setText("");
     if (selectedChat?.id) {
       setDraft(selectedChat.id, "");

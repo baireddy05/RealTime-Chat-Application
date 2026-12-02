@@ -1012,7 +1012,7 @@ const Sidebar = ({
     const senderUsername = isOutgoing ? "You" : lastMsg?.senderId?.username || "";
     const typers = (typingUsers[roomId] || []).filter((u) => u && u !== authUser?.username);
     const isTyping = typers.length > 0;
-    const draftText = roomLocked ? null : drafts[roomId];
+    const draftText = roomLocked || isSelected ? null : drafts[roomId];
 
     const menuChat = { id: roomId, chatType: "room", name: room.name?.replace(/^#/, ""), room };
 
@@ -1175,7 +1175,7 @@ const Sidebar = ({
     );
     const typers = (typingUsers[friendId] || []).filter((u) => u && u !== authUser?.username);
     const isTyping = typers.length > 0;
-    const draftText = friendLocked ? null : drafts[friendId];
+    const draftText = friendLocked || isSelected ? null : drafts[friendId];
 
     const menuChat = {
       id: friendId,
