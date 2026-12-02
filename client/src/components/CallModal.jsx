@@ -279,6 +279,14 @@ const CallModal = () => {
     !isPeerVideoOff &&
     Boolean(remoteStream && remoteStream.getVideoTracks().some((t) => t.readyState === "live"));
 
+  const hasLocalVideo =
+    callType === "video" &&
+    !isVideoOff &&
+    Boolean(
+      (isScreenSharing && screenStream) ||
+        (localStream && localStream.getVideoTracks().some((t) => t.readyState === "live"))
+    );
+
   useEffect(() => {
     const el = localVideoRef.current;
     if (!el) return;
@@ -383,13 +391,6 @@ const CallModal = () => {
   }
 
   const peerName = peerUser?.name || peerUser?.username || "Pulse User";
-  const hasLocalVideo =
-    callType === "video" &&
-    !isVideoOff &&
-    Boolean(
-      (isScreenSharing && screenStream) ||
-        (localStream && localStream.getVideoTracks().some((t) => t.readyState === "live"))
-    );
 
   const isLocalPortrait =
     localVideoSize.h > 0 && localVideoSize.w > 0
