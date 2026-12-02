@@ -601,7 +601,7 @@ const HomePage = () => {
               type="button"
             >
               <PulseLogo className="w-11 h-11 object-contain drop-shadow-sm transition-transform duration-300 ease-bounce-soft group-hover:scale-110" />
-            <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24]">
+            <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24]">
               Pulse Home
             </span>
           </button>
@@ -655,7 +655,7 @@ const HomePage = () => {
                   {unreadChatsCount}
                 </span>
               )}
-              <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
+              <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
                 Chats
               </span>
             </button>
@@ -677,7 +677,7 @@ const HomePage = () => {
               {hasUnreadStories && (
                 <span className="absolute bottom-1 right-1 w-2 h-2 rounded-full bg-emerald-500 dark:bg-white ring-1 ring-white dark:ring-[#09090b]" />
               )}
-              <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
+              <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
                 Updates
               </span>
             </button>
@@ -696,7 +696,7 @@ const HomePage = () => {
               type="button"
             >
               <span className="material-symbols-outlined text-xl">groups</span>
-              <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
+              <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
                 Groups
               </span>
             </button>
@@ -715,7 +715,7 @@ const HomePage = () => {
               type="button"
             >
               <span className="material-symbols-outlined text-xl">call_log</span>
-              <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
+              <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
                 Calls
               </span>
             </button>
@@ -736,7 +736,7 @@ const HomePage = () => {
             type="button"
           >
             <span className="material-symbols-outlined text-lg">settings</span>
-            <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24]">
+            <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24]">
               Settings
             </span>
           </button>
@@ -748,27 +748,29 @@ const HomePage = () => {
             onTouchStart={() => ProfileModal.preload?.()}
             onFocus={() => ProfileModal.preload?.()}
             onClick={() => setIsProfileOpen(true)}
-            className="group relative cursor-pointer bouncy-icon"
+            className="group relative flex items-center justify-center w-9 h-9 rounded-full cursor-pointer"
             title="My Profile"
           >
-            <div className="relative w-9 h-9 rounded-full overflow-hidden border border-black/10 dark:border-white/15 shadow-sm">
-              <img
-                alt={authUser?.username || "Profile"}
-                className="w-full h-full rounded-full object-cover"
-                src={
-                  authUser?.profilePic ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                    authUser?.username || "User"
-                  )}&background=27272a&color=ffffff&bold=true`
-                }
-              />
+            <div className="relative w-9 h-9 rounded-full bouncy-icon">
+              <div className="w-full h-full rounded-full overflow-hidden border border-black/10 dark:border-white/15 shadow-sm">
+                <img
+                  alt={authUser?.username || "Profile"}
+                  className="w-full h-full rounded-full object-cover"
+                  src={
+                    authUser?.profilePic ||
+                    `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                      authUser?.username || "User"
+                    )}&background=27272a&color=ffffff&bold=true`
+                  }
+                />
+              </div>
+              <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#100f15] z-10" />
             </div>
-            <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#100f15] z-10" />
-            <div className="absolute left-full ml-3 px-3 py-2 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24] text-left">
-              <div className="font-semibold text-white">{authUser?.username || "Profile"}</div>
-              <div className="text-[11px] text-zinc-300 dark:text-zinc-400 flex items-center gap-1.5 mt-0.5">
-                <span>{statusEmoji}</span>
-                <span>{statusCategory}: {statusDetail}</span>
+            <div className="absolute left-full bottom-0 ml-3.5 px-3 py-2 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 origin-bottom-left scale-95 group-hover:scale-100 whitespace-nowrap max-w-[220px] z-[100] before:content-[''] before:absolute before:right-full before:bottom-3.5 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24] text-left">
+              <div className="font-semibold text-white truncate">{authUser?.username || "Profile"}</div>
+              <div className="text-[11px] text-zinc-300 dark:text-zinc-400 flex items-center gap-1.5 mt-0.5 truncate">
+                <span className="shrink-0">{statusEmoji}</span>
+                <span className="truncate">{statusCategory}: {statusDetail}</span>
               </div>
             </div>
           </button>
