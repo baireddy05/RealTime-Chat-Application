@@ -51,6 +51,9 @@ const CreateGroupModal = ({ onClose }) => {
         name: res.room.name,
         description: res.room.description,
         members: res.room.members,
+        admins: res.room.admins,
+        createdBy: res.room.createdBy,
+        avatar: res.room.avatar,
       });
       onClose();
     } else {
@@ -144,7 +147,7 @@ const CreateGroupModal = ({ onClose }) => {
                   No contacts found to add. Add contacts first.
                 </div>
               ) : (
-                friends.map((friend) => {
+                (friends || []).filter(Boolean).map((friend) => {
                   const isChecked = selectedMembers.includes(friend._id);
                   return (
                     <div

@@ -497,7 +497,7 @@ const Sidebar = ({
       if (mediaFile) {
         const mediaUrl = await uploadStatusMedia(mediaFile.file, mediaFile.type);
         if (!mediaUrl) {
-          setIsUploadingMedia(false);
+          alert("Failed to upload status media. Please try again.");
           return;
         }
         media = { mediaUrl, mediaType: mediaFile.type };
@@ -1195,7 +1195,7 @@ const Sidebar = ({
 
           <div className="shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
             <span className={`text-[10px] font-mono leading-none flex items-center gap-1 ${isSelected ? "text-zinc-300 dark:text-zinc-600 font-medium" : "text-zinc-400 dark:text-zinc-500"}`}>
-              {(authUser?.pinnedChats || []).includes(roomId) && (
+              {(authUser?.pinnedChats || []).some((id) => id?.toString() === roomId) && (
                 <span className="material-symbols-outlined text-[11px]">push_pin</span>
               )}
               {timeStr || "Active"}
@@ -1364,7 +1364,7 @@ const Sidebar = ({
 
           <div className="shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
             <span className={`text-[10px] font-mono leading-none flex items-center gap-1 ${isSelected ? "text-zinc-300 dark:text-zinc-600 font-medium" : "text-zinc-400 dark:text-zinc-500"}`}>
-              {(authUser?.pinnedChats || []).includes(friendId) && (
+              {(authUser?.pinnedChats || []).some((id) => id?.toString() === friendId) && (
                 <span className="material-symbols-outlined text-[11px]">push_pin</span>
               )}
               {timeStr || (isOnline ? "Online" : "")}
@@ -2886,9 +2886,9 @@ const Sidebar = ({
                 className="w-full flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
               >
                 <span className="material-symbols-outlined text-[16px] text-theme-muted">
-                  {(authUser?.pinnedChats || []).includes(openMenuChat.id) ? "keep_off" : "push_pin"}
+                  {(authUser?.pinnedChats || []).some((id) => id?.toString() === openMenuChat.id) ? "keep_off" : "push_pin"}
                 </span>
-                <span>{(authUser?.pinnedChats || []).includes(openMenuChat.id) ? "Unpin chat" : "Pin to top"}</span>
+                <span>{(authUser?.pinnedChats || []).some((id) => id?.toString() === openMenuChat.id) ? "Unpin chat" : "Pin to top"}</span>
               </button>
               <button
                 type="button"

@@ -509,7 +509,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   };
 
   const handleImageChange = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
@@ -522,11 +522,12 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       setImagePreview({ file, preview: reader.result });
       setShowAttachMenu(false);
     };
+    reader.onerror = () => alert("Failed to read selected image");
     reader.readAsDataURL(file);
   };
 
   const handleDocumentChange = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
@@ -540,6 +541,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       });
       setShowAttachMenu(false);
     };
+    reader.onerror = () => alert("Failed to read selected document");
     reader.readAsDataURL(file);
   };
 
@@ -965,35 +967,42 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     const isVideo = isRecordingVideo;
     if (recorder && isRecording) {
       recorder.onstop = async () => {
-        const mimeType = recorder.mimeType || (isVideo ? "video/webm" : "audio/webm");
-        const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
-        if (audioBlob.size > 0) {
-          setIsUploading(true);
-          const mediaUrl = await uploadAudioToCloudinary(audioBlob);
-          setIsUploading(false);
-
-          if (mediaUrl) {
-            window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
-            const payload = { text: "" };
-            if (isVideo) {
-              payload.videoNote = mediaUrl;
-            } else {
-              payload.audio = mediaUrl;
-            }
-            await sendMessage(payload);
-            window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
-          }
-        }
         try {
-          recorder.stream?.getTracks()?.forEach((track) => track.stop());
-        } catch {}
-        if (streamRef.current) {
-          streamRef.current.getTracks().forEach((track) => track.stop());
+          const mimeType = recorder.mimeType || (isVideo ? "video/webm" : "audio/webm");
+          const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+          if (audioBlob.size > 0) {
+            setIsUploading(true);
+            const mediaUrl = await uploadAudioToCloudinary(audioBlob);
+            if (mediaUrl) {
+              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
+              const payload = { text: "" };
+              if (isVideo) {
+                payload.videoNote = mediaUrl;
+              } else {
+                payload.audio = mediaUrl;
+              }
+              await sendMessage(payload);
+              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
+            } else {
+              alert("Failed to upload recording. Please try again.");
+            }
+          }
+        } catch (err) {
+          console.error("Failed to send recording:", err);
+          alert("Failed to send recording. Please try again.");
+        } finally {
+          setIsUploading(false);
+          try {
+            recorder.stream?.getTracks()?.forEach((track) => track.stop());
+          } catch {}
+          if (streamRef.current) {
+            streamRef.current.getTracks().forEach((track) => track.stop());
+          }
+          audioChunksRef.current = [];
+          setIsRecording(false);
+          setIsRecordingVideo(false);
+          setRecordingSeconds(0);
         }
-        audioChunksRef.current = [];
-        setIsRecording(false);
-        setIsRecordingVideo(false);
-        setRecordingSeconds(0);
       };
 
       recorder.stop();
@@ -1013,9 +1022,11 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     // If editing existing message
     if (editingMessage) {
       if (!text.trim()) return;
-      await editMessage(editingMessage._id, text.trim());
-      setText("");
-      setEditingMessage(null);
+      const res = await editMessage(editingMessage._id, text.trim());
+      if (res?.success) {
+        setText("");
+        setEditingMessage(null);
+      }
       return;
     }
 
@@ -1879,7 +1890,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
         <div className="flex items-center justify-between bg-[var(--glass-surface)] border border-red-500/30 rounded-full px-4 py-2 shadow-glass animate-fadeIn">
           <div className="flex items-center gap-3">
             <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
-            <span className="text-xs font-medium text-red-400">Recording audio...</span>
+            <span className="text-xs font-medium text-red-400">
+              {isRecordingVideo ? "Recording video note..." : "Recording audio..."}
+            </span>
             <span className="text-xs text-theme-main font-mono bg-[var(--glass-hover)] px-2 py-0.5 rounded-full border border-[var(--glass-border)]">
               {formatRecordingTime(recordingSeconds)}
             </span>

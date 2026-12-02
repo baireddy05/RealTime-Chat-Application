@@ -233,15 +233,17 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
             <Forward size={15} />
           </button>
 
-          <a
-            href={currentImageUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open Original"
-            className="p-1.5 md:p-2 hover:bg-[var(--glass-hover)] text-theme-muted hover:text-theme-main rounded-full transition-colors hidden sm:flex"
-          >
-            <ExternalLink size={15} />
-          </a>
+          {/^https?:|^blob:|^data:image\//i.test(currentImageUrl || "") && (
+            <a
+              href={currentImageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open Original"
+              className="p-1.5 md:p-2 hover:bg-[var(--glass-hover)] text-theme-muted hover:text-theme-main rounded-full transition-colors hidden sm:flex"
+            >
+              <ExternalLink size={15} />
+            </a>
+          )}
 
           <div className="w-[1px] h-4 bg-[var(--glass-border)] mx-0.5" />
 
@@ -391,7 +393,7 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
                           }`}
                         >
                           <span className="font-medium flex items-center gap-1.5">
-                            {room.name.replace("#", "")}
+                            {(room?.name || "").replace("#", "")}
                           </span>
                           {isSelected && <Check size={14} className="text-accent-primary" />}
                         </button>

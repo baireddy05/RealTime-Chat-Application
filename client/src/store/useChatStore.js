@@ -549,7 +549,7 @@ export const useChatStore = create((set, get) => ({
       const fetchedLast = {};
 
       await Promise.all((res.data || []).map(async (u) => {
-        const uid = idStr(u._id);
+        const uid = idStr(u?._id);
         if (!uid) return;
         if (u.unreadCount !== undefined) fetchedUnread[uid] = u.unreadCount;
         if (u.lastMessage) {
@@ -709,7 +709,7 @@ export const useChatStore = create((set, get) => ({
       const fetchedLast = {};
 
       await Promise.all((res.data || []).map(async (r) => {
-        const rid = idStr(r._id);
+        const rid = idStr(r?._id);
         if (!rid) return;
         if (r.unreadCount !== undefined) fetchedUnread[rid] = r.unreadCount;
         if (r.lastMessage) {
@@ -1287,12 +1287,15 @@ export const useChatStore = create((set, get) => ({
       set((state) => {
         const sameChat = state.selectedChat?.id?.toString() === selectedChat.id?.toString() && state.selectedChat?.type === selectedChat.type;
         const remaining = sameChat ? state.messages.filter((m) => m._id !== tempId) : state.messages;
+        const restoredLast = { ...(state.lastMessages || {}) };
+        if (prevLastMessage) {
+          restoredLast[selectedChat.id] = prevLastMessage;
+        } else {
+          delete restoredLast[selectedChat.id];
+        }
         return {
           messages: remaining,
-          lastMessages: {
-            ...state.lastMessages,
-            [selectedChat.id]: prevLastMessage,
-          },
+          lastMessages: restoredLast,
           replyingTo: sameChat ? prevReplyingTo : state.replyingTo,
         };
       });
@@ -1783,7 +1786,7 @@ export const useChatStore = create((set, get) => ({
           };
         });
 
-        if (newReply && (newReply.senderId?._id || newReply.senderId) !== myId) {
+        if (newReply && idStr(newReply.senderId?._id || newReply.senderId) !== idStr(myId)) {
           soundManager.playReceiveSound();
         }
       }
@@ -1834,7 +1837,12 @@ export const useChatStore = create((set, get) => ({
         };
 
         if (personIndex >= 0) {
-          networkMap[personIndex].stories.push(newStory);
+          const existingPerson = networkMap[personIndex];
+          const existingStories = (existingPerson.stories || []).filter((s) => s.id !== newStory.id);
+          networkMap[personIndex] = {
+            ...existingPerson,
+            stories: [...existingStories, newStory],
+          };
         } else {
           networkMap.push({
             id: uId,
@@ -1848,17 +1856,18 @@ export const useChatStore = create((set, get) => ({
     });
 
     socket.on("deletedStatus", ({ statusId, userId }) => {
+      const targetUserId = userId?.toString();
       set((state) => {
         return {
           networkStatuses: state.networkStatuses.map((person) => {
-            if (person.id === userId) {
+            if (person.id?.toString() === targetUserId) {
               return {
                 ...person,
-                stories: person.stories.filter((s) => s.id !== statusId),
+                stories: (person.stories || []).filter((s) => s.id !== statusId),
               };
             }
             return person;
-          }).filter(person => person.stories.length > 0)
+          }).filter((person) => (person.stories || []).length > 0)
         };
       });
     });
@@ -1954,6 +1963,9 @@ export const useChatStore = create((set, get) => ({
             admins: updatedRoom.admins,
             createdBy: updatedRoom.createdBy,
             avatar: updatedRoom.avatar,
+            profilePic: updatedRoom.profilePic,
+            requireApproval: updatedRoom.requireApproval,
+            isChannel: !!updatedRoom.isChannel,
           },
         });
       }
@@ -1975,7 +1987,7 @@ export const useChatStore = create((set, get) => ({
         }
       } else {
         const { rooms } = get();
-        if (!rooms.some((r) => r._id === newRoom._id)) {
+        if (!rooms.some((r) => (r._id || r.id)?.toString() === newRoom._id?.toString())) {
           set({ rooms: [newRoom, ...rooms] });
         }
       }
@@ -2962,7 +2974,7 @@ export const useChatStore = create((set, get) => ({
       const fetchedLast = {};
 
       await Promise.all(list.map(async (c) => {
-        const cid = idStr(c._id);
+        const cid = idStr(c?._id);
         if (!cid) return;
         if (c.unreadCount !== undefined) fetchedUnread[cid] = c.unreadCount;
         if (c.lastMessage) {

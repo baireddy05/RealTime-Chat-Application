@@ -131,6 +131,7 @@ const messageSchema = new mongoose.Schema(
       default: false,
     },
     file: {
+      fileId: String,
       url: String,
       name: String,
       size: Number,

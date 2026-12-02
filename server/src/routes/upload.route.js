@@ -190,24 +190,34 @@ router.get("/file/:id", protectRoute, async (req, res) => {
     // Match by stable file id, NOT by exact URL: stored URLs may carry an
     // older host/protocol (redeploys, LAN vs public URL) while the id never
     // changes. New messages carry file.fileId; older ones match by URL suffix.
-    let msg = await Message.findOne({ "file.fileId": id })
+    // Query all matching messages so forwarded copies stay downloadable by new recipients.
+    let msgs = await Message.find({ "file.fileId": id })
       .select("senderId receiverId roomId")
+      .limit(50)
       .lean();
-    if (!msg) {
-      msg = await Message.findOne({ "file.url": { $regex: `/${id}$` } })
+    if (msgs.length === 0) {
+      msgs = await Message.find({ "file.url": { $regex: `/${id}$` } })
         .select("senderId receiverId roomId")
+        .limit(50)
         .lean();
     }
     // Orphan uploads (never sent) are downloadable by their owner
     let allowed = files.metadata?.owner === myId;
-    if (!allowed && msg) {
-      if (msg.roomId) {
-        const Room = (await import("../models/Room.model.js")).default;
-        const room = await Room.findById(msg.roomId).select("members").lean();
-        allowed = !!room && (room.members || []).some((m) => m.toString() === myId);
-      } else {
-        allowed = [msg.senderId?.toString(), msg.receiverId?.toString()].includes(myId);
+    if (!allowed && msgs.length > 0) {
+      const Room = (await import("../models/Room.model.js")).default;
+      const roomIds = [...new Set(msgs.filter((m) => m.roomId).map((m) => m.roomId.toString()))];
+      const memberRoomIds = new Set();
+      if (roomIds.length > 0) {
+        const rooms = await Room.find({ _id: { $in: roomIds }, members: myId })
+          .select("_id")
+          .lean();
+        rooms.forEach((r) => memberRoomIds.add(r._id.toString()));
       }
+      allowed = msgs.some((msg) =>
+        msg.roomId
+          ? memberRoomIds.has(msg.roomId.toString())
+          : [msg.senderId?.toString(), msg.receiverId?.toString()].includes(myId)
+      );
     }
     if (!allowed) {
       return res.status(403).json({ error: "You don't have access to this file" });
@@ -215,10 +225,11 @@ router.get("/file/:id", protectRoute, async (req, res) => {
 
     const originalName = files.metadata?.originalName || "document";
     const safeName = originalName.replace(/[\r\n"\\/<>:|?*]/g, "_");
+    const asciiName = safeName.replace(/[^\x20-\x7E]/g, "_") || "document";
     res.setHeader("Content-Type", files.metadata?.contentType || files.contentType || "application/octet-stream");
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(safeName)}`
+      `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(safeName)}`
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
 

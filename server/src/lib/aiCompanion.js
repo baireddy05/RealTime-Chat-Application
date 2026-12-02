@@ -40,8 +40,9 @@ export const handleAiMention = async ({ text, roomId, receiverId, senderUser, pa
     if (senderSocket) {
       io.to(senderSocket).emit("userTyping", {
         userId: aiUser._id,
+        senderId: aiUser._id,
         username: aiUser.username,
-        targetId: senderUser._id,
+        targetId: aiUser._id,
         targetType: "user",
       });
     }

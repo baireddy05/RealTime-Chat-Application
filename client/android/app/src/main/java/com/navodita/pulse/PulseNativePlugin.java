@@ -514,9 +514,19 @@ public class PulseNativePlugin extends Plugin {
 
                 Activity act = getActivity();
                 if (act != null && !act.isFinishing()) {
-                    act.runOnUiThread(() -> act.startActivity(installIntent));
+                    act.runOnUiThread(() -> {
+                        try {
+                            act.startActivity(installIntent);
+                        } catch (Exception ex) {
+                            android.util.Log.e("PulseNativePlugin", "Failed to launch installer UI: " + ex.getMessage(), ex);
+                        }
+                    });
                 } else {
-                    ctx.startActivity(installIntent);
+                    try {
+                        ctx.startActivity(installIntent);
+                    } catch (Exception ex) {
+                        android.util.Log.e("PulseNativePlugin", "Failed to launch installer ctx: " + ex.getMessage(), ex);
+                    }
                 }
 
                 JSObject ret = new JSObject();

@@ -27,10 +27,11 @@ export const getFriends = async (req, res) => {
     const user = await User.findById(loggedInUserId)
       .populate("friends", "username profilePic status bio")
       .lean();
+    const rawFriends = (user?.friends || []).filter(Boolean);
     // Blocked contacts (either direction) disappear from the friends list
     const myBlocked = new Set((user?.blockedUsers || []).map((id) => id.toString()));
     const blockers = await User.find({
-      _id: { $in: (user?.friends || []).map((f) => f._id) },
+      _id: { $in: rawFriends.map((f) => f._id) },
       blockedUsers: loggedInUserId,
     })
       .select("_id")
@@ -38,7 +39,7 @@ export const getFriends = async (req, res) => {
     const blockedMe = new Set(blockers.map((u) => u._id.toString()));
     // Deduplicate friends (in case of legacy duplicates in the array)
     const seen = new Set();
-    const uniqueFriends = (user?.friends || []).filter((f) => {
+    const uniqueFriends = rawFriends.filter((f) => {
       const id = f._id.toString();
       if (seen.has(id)) return false;
       seen.add(id);

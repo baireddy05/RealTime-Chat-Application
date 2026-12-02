@@ -17,6 +17,9 @@ export function useMobileKeyboard() {
   const baselineHeightRef = useRef(
     typeof window !== "undefined" ? window.innerHeight : 0
   );
+  const lastWidthRef = useRef(
+    typeof window !== "undefined" ? window.innerWidth : 0
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -27,6 +30,7 @@ export function useMobileKeyboard() {
       vv ? vv.height : window.innerHeight,
       window.innerHeight
     );
+    lastWidthRef.current = vv ? vv.width : window.innerWidth;
 
     const applyRootClasses = (open, animating, height) => {
       try {
@@ -66,7 +70,12 @@ export function useMobileKeyboard() {
       // Skip if Android native bridge already drives IME animation directly
       if (window.__PULSE_NATIVE_IME__) return;
       const currentH = vv ? vv.height : window.innerHeight;
-      if (currentH > baselineHeightRef.current) {
+      const currentW = vv ? vv.width : window.innerWidth;
+      // Reset baseline on orientation flip so landscape height isn't mistaken for an open keyboard
+      if (Math.abs(currentW - lastWidthRef.current) > 100) {
+        lastWidthRef.current = currentW;
+        baselineHeightRef.current = currentH;
+      } else if (currentH > baselineHeightRef.current) {
         baselineHeightRef.current = currentH;
       }
       const delta = Math.max(0, baselineHeightRef.current - currentH);

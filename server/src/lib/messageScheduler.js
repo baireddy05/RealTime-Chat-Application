@@ -16,14 +16,18 @@ export const startMessageScheduler = () => {
       // Atomic claim (isScheduled true -> false) prevents duplicate dispatch on overlapping ticks.
       const readyMessages = await Message.find({
         isScheduled: true,
+        isDeleted: { $ne: true },
         scheduledFor: { $lte: now },
-      }).populate("senderId", "username profilePic");
+      })
+        .limit(50)
+        .populate("senderId", "username profilePic");
 
       for (const msg of readyMessages) {
+        // overwriteImmutable updates createdAt from draft-creation time to actual send time.
         const claimed = await Message.findOneAndUpdate(
-          { _id: msg._id, isScheduled: true },
+          { _id: msg._id, isScheduled: true, isDeleted: { $ne: true } },
           { $set: { isScheduled: false, createdAt: now } },
-          { new: true }
+          { new: true, overwriteImmutable: true }
         ).populate("senderId", "username profilePic");
         if (!claimed) continue;
         const sendMsg = claimed;
@@ -50,12 +54,36 @@ export const startMessageScheduler = () => {
             notifyNewMessage({ message: sendMsg, senderName: sendMsg.senderId?.username, receiverId: receiverIdStr }).catch(() => {});
           }
         }
+        if (sendMsg.parentMessageId) {
+          const parent = await Message.findByIdAndUpdate(
+            sendMsg.parentMessageId,
+            { $inc: { threadCount: 1 }, threadLastReply: now },
+            { new: true }
+          );
+          if (parent) {
+            const threadPayload = {
+              parentMessageId: sendMsg.parentMessageId,
+              threadCount: parent.threadCount,
+              threadLastReply: parent.threadLastReply,
+              newReply: sendMsg,
+            };
+            if (sendMsg.roomId) {
+              io.to(sendMsg.roomId.toString()).emit("threadUpdated", threadPayload);
+            } else {
+              const receiverIdStr = (sendMsg.receiverId?._id || sendMsg.receiverId)?.toString();
+              const senderIdStr = (sendMsg.senderId?._id || sendMsg.senderId)?.toString();
+              if (receiverIdStr) io.to(receiverIdStr).emit("threadUpdated", threadPayload);
+              if (senderIdStr) io.to(senderIdStr).emit("threadUpdated", threadPayload);
+            }
+          }
+        }
       }
 
       // 2. Process self-destructing messages that have passed their expiresAt timestamp
       const expiredMessages = await Message.find({
         expiresAt: { $ne: null, $lte: now },
         isDeleted: false,
+        isScheduled: { $ne: true },
       }).limit(100);
 
       for (const msg of expiredMessages) {
@@ -64,11 +92,14 @@ export const startMessageScheduler = () => {
         // Wipe payloads too: text-only tombstoning left media downloadable.
         msg.image = null;
         msg.audio = null;
+        msg.videoNote = null;
         msg.file = null;
         msg.location = null;
         msg.liveUntil = null;
         msg.poll = null;
         msg.contact = null;
+        msg.linkPreview = null;
+        msg.reactions = [];
         await msg.save();
 
         const payload = {

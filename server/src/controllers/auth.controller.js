@@ -345,7 +345,10 @@ export const forgotPassword = async (req, res) => {
     const maskedEmail = `${maskedLocal}@${domain}`;
 
     dotenv.config();
-    const hasSmtp = Boolean(process.env.SMTP_USER || process.env.EMAIL_USER);
+    const hasSmtp = Boolean(
+      (process.env.SMTP_USER || process.env.EMAIL_USER) &&
+        (process.env.SMTP_PASS || process.env.EMAIL_PASS)
+    );
     const isProduction = process.env.NODE_ENV === "production";
 
     res.status(200).json({

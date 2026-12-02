@@ -112,6 +112,27 @@ function App() {
     }
   }, [authUser]);
 
+  // Handle web push notification clicks when app window is already open
+  useEffect(() => {
+    if (!authUser || typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+      return undefined;
+    }
+    const onSwMessage = (event) => {
+      const msg = event?.data;
+      if (msg?.type === "pulse:push-open" && msg?.data?.chatId) {
+        useChatStore.getState().openChatById(
+          msg.data.chatId,
+          msg.data.chatType || "user",
+          msg.data
+        );
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", onSwMessage);
+    };
+  }, [authUser]);
+
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);

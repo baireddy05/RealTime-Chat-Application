@@ -27,7 +27,7 @@ export const getBroadcasts = async (req, res) => {
 
 export const createBroadcast = async (req, res) => {
   try {
-    const { name, recipientIds = [] } = req.body;
+    const { name, recipientIds = [] } = req.body || {};
     if (!name || typeof name !== "string" || !name.trim()) {
       return res.status(400).json({ error: "List name is required" });
     }
@@ -129,11 +129,14 @@ export const sendBroadcast = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ error: "Invalid broadcast id" });
     }
-    const { text, image, audio, file, contact } = req.body;
+    const { text, image, audio, file, contact } = req.body || {};
     const senderId = req.user._id;
 
     if (!text && !image && !audio && !file && !contact) {
       return res.status(400).json({ error: "Message must contain text, media, file or contact" });
+    }
+    if (text !== undefined && text !== null && typeof text !== "string") {
+      return res.status(400).json({ error: "Invalid message text" });
     }
     if (typeof text === "string" && text.length > 8000) {
       return res.status(400).json({ error: "Message text too long (max 8000 chars)" });

@@ -28,8 +28,9 @@ const io = new Server(server, {
 
 // Store user socket mappings for multi-device support, private messaging, and online status
 const userSocketMap = {}; // { userId: Set<socketId> }
-// In-flight 1-to-1 calls awaiting answer: "a:b" (sorted ids) -> { logId, timer }
+// In-flight 1-to-1 calls awaiting answer: "a:b" (sorted ids) -> { logId, timer, gen }
 const pendingCalls = new Map();
+const pendingCallGen = new Map();
 const CALL_ANSWER_TIMEOUT_MS = 45000;
 
 const pendingCallKey = (a, b) => [a.toString(), b.toString()].sort().join(":");
@@ -317,23 +318,32 @@ io.on("connection", (socket) => {
     const targetSockets = userSocketMap[receiverIdStr];
     const type = callType === "audio" ? "audio" : "video";
     const callerName = callerInfo?.name || callerInfo?.username || "Someone";
+    const callKey = pendingCallKey(userId, userToCall);
+    const callGen = (pendingCallGen.get(callKey) || 0) + 1;
+    pendingCallGen.set(callKey, callGen);
+
     // Log BEFORE emitting: the callee can answer instantly, and the
     // answer/end handlers need the pending entry to already exist.
     const startPendingCall = async () => {
       try {
-        const key = pendingCallKey(userId, userToCall);
-        await settlePendingCall(key, {});
+        await settlePendingCall(callKey, {});
+        if (pendingCallGen.get(callKey) !== callGen) return false;
         const log = await CallLog.create({
           callerId: userId,
           receiverId: userToCall,
           callType: type,
           status: "missed",
         });
+        if (pendingCallGen.get(callKey) !== callGen) {
+          await CallLog.findByIdAndDelete(log._id).catch(() => {});
+          return false;
+        }
         const timer = setTimeout(async () => {
           // Still unanswered after 45s: keep "missed", post in-chat notice,
           // stop ringing, and clear Android lock-screen incoming alert.
-          if (!pendingCalls.has(key)) return;
-          pendingCalls.delete(key);
+          const current = pendingCalls.get(callKey);
+          if (!current || current.gen !== callGen) return;
+          pendingCalls.delete(callKey);
           await postMissedCallMessage(userId, receiverIdStr, type);
           cancelIncomingCallNotification({ callerId: userId, receiverId: receiverIdStr });
           io.to(userId.toString()).emit("callEnded", { reason: "timeout" });
@@ -341,7 +351,8 @@ io.on("connection", (socket) => {
         }, CALL_ANSWER_TIMEOUT_MS);
         // Signal payload is retained so a callee opening the app from a push
         // notification can still be rung live while the call is pending.
-        pendingCalls.set(key, {
+        pendingCalls.set(callKey, {
+          gen: callGen,
           logId: log._id,
           timer,
           disconnectTimer: null,
@@ -353,11 +364,14 @@ io.on("connection", (socket) => {
           callerInfo: callerInfo || { _id: userId },
           deviceInfo: deviceInfo || callerInfo?.deviceInfo || null,
         });
+        return true;
       } catch (err) {
         console.error("Error logging call attempt:", err.message);
+        return false;
       }
     };
-    await startPendingCall();
+    const started = await startPendingCall();
+    if (!started || pendingCallGen.get(callKey) !== callGen) return;
     if (targetSockets && targetSockets.size > 0) {
       io.to(receiverIdStr).emit("incomingCall", {
         signal: signalData,
@@ -524,7 +538,9 @@ io.on("connection", (socket) => {
     if (!groupCalls[roomStr]) {
       groupCalls[roomStr] = new Map();
     }
-    const currentParticipants = Array.from(groupCalls[roomStr].values());
+    const currentParticipants = Array.from(groupCalls[roomStr].values()).filter(
+      (p) => p.userId !== userId
+    );
     const participantMeta = {
       userId,
       username: userProfile?.username || "Member",
@@ -554,22 +570,19 @@ io.on("connection", (socket) => {
     });
   });
 
-  socket.on("signalGroupUser", async (payload = {}) => {
+  socket.on("signalGroupUser", (payload = {}) => {
     const { userToSignal, signal, roomId } = payload || {};
     if (!userToSignal || !signal || !userId) return;
+    if (userToSignal.toString() === userId) return;
     const roomStr = roomId ? String(roomId) : "";
-    let callerMeta = null;
-    try {
-      if (roomStr && groupCalls[roomStr]) {
-        if (!groupCalls[roomStr].has(userId)) return;
-        if (!groupCalls[roomStr].has(userToSignal.toString())) return;
-        callerMeta = groupCalls[roomStr].get(userId) || null;
-      }
-    } catch {}
+    if (!roomStr || !groupCalls[roomStr]?.has(userId) || !groupCalls[roomStr]?.has(userToSignal.toString())) {
+      return;
+    }
+    const callerMeta = groupCalls[roomStr].get(userId) || null;
     io.to(userToSignal.toString()).emit("userJoinedGroupCall", {
       signal,
       callerId: userId,
-      roomId: roomStr || undefined,
+      roomId: roomStr,
       callerMeta,
     });
   });
@@ -578,11 +591,14 @@ io.on("connection", (socket) => {
     const { callerId, signal, roomId } = payload || {};
     if (!callerId || !signal || !userId) return;
     const roomStr = roomId ? String(roomId) : "";
-    const responderMeta = roomStr && groupCalls[roomStr] ? groupCalls[roomStr].get(userId) || null : null;
+    if (!roomStr || !groupCalls[roomStr]?.has(userId) || !groupCalls[roomStr]?.has(callerId.toString())) {
+      return;
+    }
+    const responderMeta = groupCalls[roomStr].get(userId) || null;
     io.to(callerId.toString()).emit("receivingReturnedGroupSignal", {
       signal,
       id: userId,
-      roomId: roomStr || undefined,
+      roomId: roomStr,
       participantMeta: responderMeta,
     });
   });

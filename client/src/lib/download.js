@@ -82,7 +82,6 @@ export const downloadFile = async (url, filename = "document.pdf") => {
   }
 
   // 0. Our own backend file store: authenticated blob download (never CORS-blocked)
-  // NOTE: failures fall THROUGH to the fallbacks below (never return early).
   let lastError = null;
   if (url.includes("/api/upload/file/")) {
     try {
@@ -92,6 +91,16 @@ export const downloadFile = async (url, filename = "document.pdf") => {
         return;
       }
     } catch (err) {
+      const status = err?.response?.status;
+      if (status === 401 || status === 403 || status === 404) {
+        const fatal = new Error(
+          status === 404
+            ? "This file is no longer available on the server."
+            : "You don't have permission to download this file."
+        );
+        fatal.code = status === 404 ? "NOT_FOUND" : "FORBIDDEN";
+        throw fatal;
+      }
       lastError = err;
       console.warn("[Download] Backend file download failed:", err?.response?.data || err.message);
     }

@@ -447,11 +447,11 @@ const HomePage = () => {
     });
     
     validRooms.forEach((r) => {
-      if ((unreadCounts?.[r._id] || 0) > 0) count++;
+      if (r?._id && (unreadCounts?.[r._id] || 0) > 0) count++;
     });
     
     (friends || []).forEach((f) => {
-      if ((unreadCounts?.[f._id] || 0) > 0) count++;
+      if (f?._id && (unreadCounts?.[f._id] || 0) > 0) count++;
     });
     
     return count;
@@ -462,8 +462,8 @@ const HomePage = () => {
     const handleStoryViewed = () => {
       try {
         const viewed = JSON.parse(localStorage.getItem("viewedStories") || "[]");
-        const hasUnread = (networkStatuses || []).some(person => 
-          person.stories.some(story => !viewed.includes(story.id))
+        const hasUnread = (networkStatuses || []).some((person) =>
+          (person?.stories || []).some((story) => !viewed.includes(story.id))
         );
         setHasUnreadStories(hasUnread);
       } catch {

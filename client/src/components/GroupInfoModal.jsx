@@ -111,22 +111,41 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
       setEvError("Title and start time are required");
       return;
     }
+    const startDate = new Date(evStartsAt);
+    if (isNaN(startDate.getTime())) {
+      setEvError("Please enter a valid start date and time");
+      return;
+    }
+    let endIso;
+    if (evEndsAt) {
+      const endDate = new Date(evEndsAt);
+      if (isNaN(endDate.getTime()) || endDate <= startDate) {
+        setEvError("End time must be after start time");
+        return;
+      }
+      endIso = endDate.toISOString();
+    }
     setEvSaving(true);
     setEvError("");
-    const res = await createEvent({
-      roomId: groupId,
-      title: evTitle.trim(),
-      description: evDesc.trim(),
-      startsAt: new Date(evStartsAt).toISOString(),
-      endsAt: evEndsAt ? new Date(evEndsAt).toISOString() : undefined,
-      location: evLocation.trim(),
-    });
-    setEvSaving(false);
-    if (res.success) {
-      setEvTitle(""); setEvDesc(""); setEvStartsAt(""); setEvEndsAt(""); setEvLocation("");
-      setShowEventForm(false);
-    } else {
-      setEvError(res.error || "Could not create event");
+    try {
+      const res = await createEvent({
+        roomId: groupId,
+        title: evTitle.trim(),
+        description: evDesc.trim(),
+        startsAt: startDate.toISOString(),
+        endsAt: endIso,
+        location: evLocation.trim(),
+      });
+      if (res.success) {
+        setEvTitle(""); setEvDesc(""); setEvStartsAt(""); setEvEndsAt(""); setEvLocation("");
+        setShowEventForm(false);
+      } else {
+        setEvError(res.error || "Could not create event");
+      }
+    } catch (err) {
+      setEvError(err?.message || "Could not create event");
+    } finally {
+      setEvSaving(false);
     }
   };
 

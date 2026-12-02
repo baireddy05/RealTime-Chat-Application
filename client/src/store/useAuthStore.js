@@ -165,16 +165,26 @@ export const useAuthStore = create((set, get) => ({
       stopNativeBackgroundService();
       // Stop push delivery to this device (best effort, never blocks logout)
       import("../lib/push").then(({ disablePushTransports }) => disablePushTransports().catch(() => {}));
-      // Clear chat + call state so next login starts fresh — only if still logged out.
+      // Clear chat + friend + call state so next login starts fresh — only if still logged out.
       try {
         const { useChatStore } = await import("./useChatStore");
         if (get().authUser === null) {
           useChatStore.setState({
             selectedChat: null,
             messages: [],
+            users: [],
+            rooms: [],
+            channels: [],
+            publicChannels: [],
+            networkStatuses: [],
+            myStatuses: [],
+            starredMessages: [],
+            reminders: [],
             scheduledMessages: [],
             unreadCounts: {},
             lastMessages: {},
+            typingUsers: {},
+            joinRequestPing: null,
             replyingTo: null,
             editingMessage: null,
             forwardingMessage: null,
@@ -182,6 +192,17 @@ export const useAuthStore = create((set, get) => ({
             threadReplies: [],
             isThreadOpen: false,
             unlockedChats: [],
+          });
+        }
+      } catch {}
+      try {
+        const { useFriendStore } = await import("./useFriendStore");
+        if (get().authUser === null) {
+          useFriendStore.setState({
+            friends: [],
+            incomingRequests: [],
+            outgoingRequests: [],
+            searchResults: [],
           });
         }
       } catch {}

@@ -11,12 +11,16 @@ const LinkPreviewCard = ({ preview, isMine }) => {
     }
   })();
 
+  const safeHref = /^https?:\/\//i.test(preview.url || "") ? preview.url : undefined;
   return (
     <a
-      href={preview.url}
+      href={safeHref}
       target="_blank"
       rel="noopener noreferrer"
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!safeHref) e.preventDefault();
+      }}
       className={`mt-2 block rounded-2xl overflow-hidden border transition-all text-left group ${
         isMine
           ? "bg-white/10 border-white/20 hover:bg-white/15"

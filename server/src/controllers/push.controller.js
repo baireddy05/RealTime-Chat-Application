@@ -122,7 +122,6 @@ export const streamNotifications = async (req, res) => {
     "Cache-Control": "no-cache, no-transform",
     "Connection": "keep-alive",
     "X-Accel-Buffering": "no",
-    "Access-Control-Allow-Origin": "*",
   });
 
   res.write(`data: ${JSON.stringify({ type: "connected", userId })}\n\n`);

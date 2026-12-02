@@ -19,10 +19,13 @@ const ALLOWED_STATUS_BGS = new Set([
 
 export const uploadStatus = async (req, res) => {
   try {
-    const { text, bg, mediaUrl, mediaType } = req.body;
+    const { text, bg, mediaUrl, mediaType } = req.body || {};
     const userId = req.user._id;
 
-    if ((!text || !String(text).trim()) && !mediaUrl) {
+    if (text !== undefined && text !== null && typeof text !== "string") {
+      return res.status(400).json({ error: "Invalid status text" });
+    }
+    if ((!text || !text.trim()) && !mediaUrl) {
       return res.status(400).json({ error: "Status text or media is required" });
     }
     if (typeof text === "string" && text.length > 500) {

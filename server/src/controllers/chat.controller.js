@@ -17,7 +17,9 @@ const getRoomRole = async (roomId, userId) => {
   if (!roomId || !mongoose.Types.ObjectId.isValid(roomId)) {
     return { room: null, isMember: false, isAdmin: false, isCreator: false };
   }
-  const room = await Room.findById(roomId).select("members admins createdBy").lean();
+  const room = await Room.findById(roomId)
+    .select("members admins createdBy isChannel requireApproval joinRequests")
+    .lean();
   if (!room) return { room: null, isMember: false, isAdmin: false, isCreator: false };
   const uid = userId.toString();
   const isMember = (room.members || []).some((m) => m.toString() === uid);
@@ -27,6 +29,15 @@ const getRoomRole = async (roomId, userId) => {
   return { room, isMember, isAdmin, isCreator };
 };
 
+// Strip admin-only fields (inviteCode, joinRequests) before broadcasting a room over Socket.io
+const serializePublicRoom = (room) => {
+  if (!room) return room;
+  const obj = typeof room.toObject === "function" ? room.toObject() : { ...room };
+  delete obj.inviteCode;
+  delete obj.joinRequests;
+  return obj;
+};
+
 // Scoped group fan-out: room events go to the socket.io room plus every
 // affected user's personal room — never a global broadcast. A global io.emit
 // leaked group names/descriptions to all online users and made clients render
@@ -34,13 +45,14 @@ const getRoomRole = async (roomId, userId) => {
 const emitRoomUpdated = (room, extraUserIds = []) => {
   const roomId = (room?._id || room)?.toString();
   if (!roomId) return;
-  io.to(roomId).emit("roomUpdated", room);
+  const publicRoom = serializePublicRoom(room);
+  io.to(roomId).emit("roomUpdated", publicRoom);
   const ids = new Set([
     ...((room.members || []).map((m) => (m?._id || m)?.toString())),
     ...(extraUserIds || []).map((id) => id?.toString()),
   ]);
   ids.forEach((id) => {
-    if (id) io.to(id).emit("roomUpdated", room);
+    if (id) io.to(id).emit("roomUpdated", publicRoom);
   });
 };
 
@@ -52,10 +64,9 @@ const canAccessMessage = async (message, userId) => {
     const { isMember } = await getRoomRole(message.roomId, uid);
     return isMember;
   }
-  return (
-    message.senderId?.toString() === uid ||
-    message.receiverId?.toString() === uid
-  );
+  const senderIdStr = (message.senderId?._id || message.senderId)?.toString();
+  const receiverIdStr = (message.receiverId?._id || message.receiverId)?.toString();
+  return senderIdStr === uid || receiverIdStr === uid;
 };
 
 // Helper to prevent Server-Side Request Forgery (SSRF)
@@ -392,20 +403,21 @@ export const getChannels = async (req, res) => {
 
 export const createRoom = async (req, res) => {
   try {
-    const { name, description, memberIds } = req.body;
+    const { name, description, memberIds } = req.body || {};
     const userId = req.user._id;
 
     if (!name || typeof name !== "string" || !name.trim()) {
       return res.status(400).json({ error: "Room name is required" });
     }
-    if (name.trim().length > 100) {
+    const trimmedName = name.trim();
+    if (trimmedName.length > 100) {
       return res.status(400).json({ error: "Room name too long (max 100 chars)" });
     }
     if (description !== undefined && (typeof description !== "string" || description.length > 500)) {
       return res.status(400).json({ error: "Description too long (max 500 chars)" });
     }
 
-    const formattedName = name.startsWith("#") ? name.trim() : `#${name.trim()}`;
+    const formattedName = trimmedName.startsWith("#") ? trimmedName : `#${trimmedName}`;
     const existingRoom = await Room.findOne({ name: formattedName });
     if (existingRoom) {
       return res.status(400).json({ error: "A room with this name already exists" });
@@ -496,9 +508,9 @@ export const getMessages = async (req, res) => {
       messages.reverse();
       const visible = scrubViewOnce(messages, myId);
 
-      // Mark un-delivered messages as delivered
+      // Mark un-delivered messages as delivered (exclude queued future scheduled drafts)
       const delivRes = await Message.updateMany(
-        { roomId: id, senderId: { $ne: myId }, "deliveries.userId": { $ne: myId } },
+        { roomId: id, senderId: { $ne: myId }, isScheduled: { $ne: true }, "deliveries.userId": { $ne: myId } },
         { $push: { deliveries: { userId: myId, at: new Date() } } }
       );
       if (delivRes?.modifiedCount > 0) {
@@ -532,7 +544,7 @@ export const getMessages = async (req, res) => {
       const visible = scrubViewOnce(messages, myId);
 
       const delivRes = await Message.updateMany(
-        { senderId: id, receiverId: myId, "deliveries.userId": { $ne: myId } },
+        { senderId: id, receiverId: myId, isScheduled: { $ne: true }, "deliveries.userId": { $ne: myId } },
         { $push: { deliveries: { userId: myId, at: new Date() } } }
       );
       if (delivRes?.modifiedCount > 0) {
@@ -572,11 +584,14 @@ export const sendMessage = async (req, res) => {
       location,
       liveUntil,
       viewOnce,
-    } = req.body;
-    const receiverId = req.params.id || req.body.receiverId;
+    } = req.body || {};
+    const receiverId = req.params.id || req.body?.receiverId;
     const senderId = req.user._id;
 
     // Payload limits: prevent unbounded docs (16MB Mongo cap) and malformed polls.
+    if (text !== undefined && text !== null && typeof text !== "string") {
+      return res.status(400).json({ error: "Invalid message text" });
+    }
     if (typeof text === "string" && text.length > 8000) {
       return res.status(400).json({ error: "Message text too long (max 8000 chars)" });
     }
@@ -651,6 +666,27 @@ export const sendMessage = async (req, res) => {
         .lean();
       if (blocked) {
         return res.status(403).json({ error: "Message could not be delivered" });
+      }
+    }
+
+    // Validate thread parent BEFORE persisting message so invalid/cross-chat replies fail cleanly
+    if (parentMessageId) {
+      if (!mongoose.Types.ObjectId.isValid(parentMessageId)) {
+        return res.status(400).json({ error: "Invalid parent message id" });
+      }
+      const parentMsg = await Message.findById(parentMessageId)
+        .select("roomId senderId receiverId isDeleted")
+        .lean();
+      if (!parentMsg || parentMsg.isDeleted) {
+        return res.status(404).json({ error: "Parent message not found" });
+      }
+      const sameRoom = roomId ? parentMsg.roomId?.toString() === roomId.toString() : false;
+      const sameDm = !roomId && !parentMsg.roomId && (
+        (parentMsg.senderId?.toString() === senderId.toString() && parentMsg.receiverId?.toString() === receiverId?.toString()) ||
+        (parentMsg.senderId?.toString() === receiverId?.toString() && parentMsg.receiverId?.toString() === senderId.toString())
+      );
+      if (!sameRoom && !sameDm) {
+        return res.status(400).json({ error: "Parent message does not belong to this conversation" });
       }
     }
 
@@ -800,18 +836,8 @@ export const sendMessage = async (req, res) => {
       }
     }
 
-    // If this is a thread reply, update parent message thread count & last reply time
-    if (parentMessageId) {
-      // Verify parent belongs to the same conversation to prevent cross-chat pollution
-      const parentMsg = await Message.findById(parentMessageId).select("roomId senderId receiverId").lean();
-      const sameRoom = roomId ? parentMsg?.roomId?.toString() === roomId.toString() : false;
-      const sameDm = !roomId && parentMsg && !parentMsg.roomId && (
-        (parentMsg.senderId?.toString() === senderId.toString() && parentMsg.receiverId?.toString() === receiverId?.toString()) ||
-        (parentMsg.senderId?.toString() === receiverId?.toString() && parentMsg.receiverId?.toString() === senderId.toString())
-      );
-      if (!parentMsg || (!sameRoom && !sameDm)) {
-        // Don't increment thread count for cross-chat parent
-      } else {
+    // If this is a live (non-scheduled) thread reply, update parent message thread count & last reply time
+    if (parentMessageId && !isScheduled) {
       const parent = await Message.findByIdAndUpdate(
         parentMessageId,
         {
@@ -832,7 +858,6 @@ export const sendMessage = async (req, res) => {
         } else {
           io.to(receiverId.toString()).emit("threadUpdated", threadPayload);
           io.to(senderId.toString()).emit("threadUpdated", threadPayload);
-        }
         }
       }
     }
@@ -1036,7 +1061,7 @@ export const togglePinMessage = async (req, res) => {
 export const reactToMessage = async (req, res) => {
   try {
     const { messageId } = req.params;
-    const { emoji } = req.body;
+    const { emoji } = req.body || {};
     const userId = req.user._id;
     const username = req.user.username;
 
@@ -1107,7 +1132,7 @@ export const markMessagesAsRead = async (req, res) => {
       if (!isMember) {
         return res.status(403).json({ error: "You are not a member of this room" });
       }
-      const filter = { roomId: id, readBy: { $ne: myId } };
+      const filter = { roomId: id, isScheduled: { $ne: true }, readBy: { $ne: myId } };
       const updateOp = { $addToSet: { readBy: myId } };
       if (sendReadReceipts) {
         // Only push a read entry if this user hasn't already read (prevents unbounded growth)
@@ -1127,7 +1152,7 @@ export const markMessagesAsRead = async (req, res) => {
         io.to(id.toString()).emit("messagesRead", { chatId: id, readerId: myId, type: "room" });
       }
     } else {
-      const filter = { senderId: id, receiverId: myId, readBy: { $ne: myId } };
+      const filter = { senderId: id, receiverId: myId, isScheduled: { $ne: true }, readBy: { $ne: myId } };
       const updateOp = { $addToSet: { readBy: myId } };
       if (sendReadReceipts) {
         filter["reads.userId"] = { $ne: myId };
@@ -1157,7 +1182,7 @@ export const markMessagesAsRead = async (req, res) => {
 export const votePoll = async (req, res) => {
   try {
     const { messageId } = req.params;
-    const { optionIndex } = req.body;
+    const { optionIndex } = req.body || {};
     const userId = req.user._id;
     if (!mongoose.Types.ObjectId.isValid(messageId)) {
       return res.status(400).json({ error: "Invalid message id" });
@@ -1205,15 +1230,20 @@ export const votePoll = async (req, res) => {
     await message.save();
     await message.populate("senderId", "username profilePic");
 
-    const targetId = message.roomId ? message.roomId.toString() : (
-      message.senderId._id.toString() === userId.toString() ? message.receiverId.toString() : message.senderId._id.toString()
-    );
+    const senderIdStr = (message.senderId?._id || message.senderId)?.toString();
+    const targetId = message.roomId
+      ? message.roomId.toString()
+      : senderIdStr === userId.toString()
+        ? message.receiverId?.toString()
+        : senderIdStr;
 
     // Broadcast updated poll
-    io.to(targetId).emit("pollUpdated", {
-      messageId: message._id,
-      poll: message.poll
-    });
+    if (targetId) {
+      io.to(targetId).emit("pollUpdated", {
+        messageId: message._id,
+        poll: message.poll,
+      });
+    }
     // Send to oneself if DM
     if (!message.roomId) {
       io.to(userId.toString()).emit("pollUpdated", {
@@ -1395,7 +1425,7 @@ export const scrubViewOnce = (docs, viewerId) => {
 export const editMessage = async (req, res) => {
   try {
     const { messageId } = req.params;
-    const { text } = req.body;
+    const { text } = req.body || {};
     const userId = req.user._id;
     if (!mongoose.Types.ObjectId.isValid(messageId)) {
       return res.status(400).json({ error: "Invalid message id" });
@@ -1667,7 +1697,7 @@ export const cancelScheduledMessage = async (req, res) => {
 export const updateRoom = async (req, res) => {
   try {
     const { roomId } = req.params;
-    const { name, description, avatar } = req.body;
+    const { name, description, avatar } = req.body || {};
     const myId = req.user._id;
     if (!mongoose.Types.ObjectId.isValid(roomId)) {
       return res.status(400).json({ error: "Invalid room id" });
@@ -1676,10 +1706,11 @@ export const updateRoom = async (req, res) => {
     const room = await Room.findById(roomId);
     if (!room) return res.status(404).json({ error: "Room not found" });
 
+    const isMember = (room.members || []).some((m) => m.toString() === myId.toString());
     const isAdmin =
-      !room.createdBy ||
-      room.createdBy.toString() === myId.toString() ||
-      (room.admins || []).some((a) => a.toString() === myId.toString());
+      room.createdBy?.toString() === myId.toString() ||
+      (room.admins || []).some((a) => a.toString() === myId.toString()) ||
+      (!room.createdBy && isMember);
 
     if (!isAdmin) {
       return res.status(403).json({ error: "Only room admins can update settings" });
@@ -1692,7 +1723,15 @@ export const updateRoom = async (req, res) => {
       if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
         return res.status(400).json({ error: "Invalid room name (1-100 chars)" });
       }
-      room.name = name.trim().startsWith("#") ? name.trim() : `#${name.trim()}`;
+      const trimmedName = name.trim();
+      const formattedName = trimmedName.startsWith("#") ? trimmedName : `#${trimmedName}`;
+      const conflict = await Room.findOne({ name: formattedName, _id: { $ne: room._id } })
+        .select("_id")
+        .lean();
+      if (conflict) {
+        return res.status(400).json({ error: "A room with this name already exists" });
+      }
+      room.name = formattedName;
     }
     if (description !== undefined) {
       if (typeof description !== "string" || description.length > 500) {
@@ -1768,7 +1807,7 @@ export const kickRoomMember = async (req, res) => {
 export const addRoomMembers = async (req, res) => {
   try {
     const { roomId } = req.params;
-    const { memberIds } = req.body;
+    const { memberIds } = req.body || {};
     const myId = req.user._id;
     if (!mongoose.Types.ObjectId.isValid(roomId)) {
       return res.status(400).json({ error: "Invalid room id" });
@@ -1833,7 +1872,7 @@ export const addRoomMembers = async (req, res) => {
 export const toggleRoomAdmin = async (req, res) => {
   try {
     const { roomId } = req.params;
-    const { userId } = req.body;
+    const { userId } = req.body || {};
     const myId = req.user._id;
 
     if (!mongoose.Types.ObjectId.isValid(roomId) || !mongoose.Types.ObjectId.isValid(userId)) {
@@ -1979,7 +2018,7 @@ export const joinRoomByCode = async (req, res) => {
     delete roomObj.joinRequests;
 
     io.in(myId.toString()).socketsJoin(joined._id.toString());
-    io.to(myId.toString()).emit("newRoom", joined);
+    io.to(myId.toString()).emit("newRoom", roomObj);
     emitRoomUpdated(joined);
 
     res.status(200).json(roomObj);
@@ -2076,7 +2115,7 @@ export const deleteRoom = async (req, res) => {
 
 export const createChannel = async (req, res) => {
   try {
-    const { name, description, avatar } = req.body;
+    const { name, description, avatar } = req.body || {};
     const userId = req.user._id;
 
     if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
@@ -2548,10 +2587,11 @@ export const proxyDownloadFile = async (req, res) => {
 
     const contentLength = remoteResponse.headers.get("content-length");
 
+    const asciiFilename = cleanFilename.replace(/[^\x20-\x7E]/g, "_") || "document";
     res.setHeader("Content-Type", contentType);
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="${cleanFilename}"; filename*=UTF-8''${encodeURIComponent(cleanFilename)}`
+      `attachment; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(cleanFilename)}`
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, Content-Length");
@@ -2756,7 +2796,7 @@ export const getMySyncState = async (req, res) => {
 
 export const createReminder = async (req, res) => {
   try {
-    const { messageId, remindAt, note } = req.body;
+    const { messageId, remindAt, note } = req.body || {};
     const userId = req.user._id;
 
     if (!messageId || !remindAt) {
@@ -2852,7 +2892,7 @@ let translateCache = null;
 export const translateMessage = async (req, res) => {
   try {
     const { messageId } = req.params;
-    const { targetLanguage = "en", text: clientText } = req.body;
+    const { targetLanguage = "en", text: clientText } = req.body || {};
 
     let textToTranslate = typeof clientText === "string" && clientText.trim() ? clientText.trim().slice(0, 2000) : null;
 
@@ -2896,7 +2936,8 @@ export const translateMessage = async (req, res) => {
     // Server is fallback only (client prefers on-device). Quota-free chain:
     // 1) Google gtx endpoint (no key, generous) 2) MyMemory last resort.
     // In-memory cache avoids repeat paid/quota calls for the same message.
-    const cacheKey = `${String(messageId || "client")}:${targetLang}:${String(textToTranslate).slice(0, 100)}`;
+    const textHash = crypto.createHash("sha256").update(String(textToTranslate)).digest("hex").slice(0, 16);
+    const cacheKey = `${String(messageId || "client")}:${targetLang}:${textHash}`;
     try {
       translateCache ??= new Map();
       const hit = translateCache.get(cacheKey);
@@ -3027,12 +3068,12 @@ const populateEvent = (query) =>
 
 export const createEvent = async (req, res) => {
   try {
-    const { roomId, title, description, startsAt, endsAt, location } = req.body;
+    const { roomId, title, description, startsAt, endsAt, location } = req.body || {};
     const myId = req.user._id;
     if (!roomId || !mongoose.Types.ObjectId.isValid(roomId)) {
       return res.status(400).json({ error: "Valid roomId is required" });
     }
-    if (!title || !title.trim()) {
+    if (typeof title !== "string" || !title.trim()) {
       return res.status(400).json({ error: "Event title is required" });
     }
     const start = new Date(startsAt);
@@ -3094,7 +3135,7 @@ export const getEvents = async (req, res) => {
 export const updateEvent = async (req, res) => {
   try {
     const { eventId } = req.params;
-    const { title, description, startsAt, endsAt, location } = req.body;
+    const { title, description, startsAt, endsAt, location } = req.body || {};
     const myId = req.user._id;
     if (!mongoose.Types.ObjectId.isValid(eventId)) {
       return res.status(400).json({ error: "Invalid event id" });
@@ -3111,7 +3152,9 @@ export const updateEvent = async (req, res) => {
       return res.status(403).json({ error: "Only the organizer or admins can edit this event" });
     }
     if (title !== undefined) {
-      if (!title.trim()) return res.status(400).json({ error: "Event title cannot be empty" });
+      if (typeof title !== "string" || !title.trim()) {
+        return res.status(400).json({ error: "Event title cannot be empty" });
+      }
       event.title = title.trim().slice(0, 120);
     }
     if (description !== undefined) event.description = String(description).slice(0, 1000);
@@ -3173,7 +3216,7 @@ export const cancelEvent = async (req, res) => {
 export const rsvpEvent = async (req, res) => {
   try {
     const { eventId } = req.params;
-    const { status } = req.body;
+    const { status } = req.body || {};
     const myId = req.user._id;
     if (!["going", "maybe", "declined"].includes(status)) {
       return res.status(400).json({ error: "Status must be going, maybe, or declined" });
@@ -3249,9 +3292,9 @@ const emitTask = (task, event) => {
 
 export const createTask = async (req, res) => {
   try {
-    const { title, description, roomId, peerId, assignees, dueAt, priority, sourceMessageId } = req.body;
+    const { title, description, roomId, peerId, assignees, dueAt, priority, sourceMessageId } = req.body || {};
     const myId = req.user._id;
-    if (!title || !title.trim()) {
+    if (typeof title !== "string" || !title.trim()) {
       return res.status(400).json({ error: "Task title is required" });
     }
     if (!roomId && !peerId) {
@@ -3448,8 +3491,8 @@ export const getLabels = async (req, res) => {
 
 export const createLabel = async (req, res) => {
   try {
-    const { name, color } = req.body;
-    if (!name || !name.trim()) {
+    const { name, color } = req.body || {};
+    if (typeof name !== "string" || !name.trim()) {
       return res.status(400).json({ error: "Label name is required" });
     }
     const user = await User.findById(req.user._id);
@@ -3507,7 +3550,7 @@ export const deleteLabel = async (req, res) => {
 export const setChatLabels = async (req, res) => {
   try {
     const { chatId } = req.params;
-    const { labelIds } = req.body;
+    const { labelIds } = req.body || {};
     if (!chatId) return res.status(400).json({ error: "chatId is required" });
     if (!Array.isArray(labelIds) || labelIds.length > 5) {
       return res.status(400).json({ error: "Provide up to 5 label ids" });

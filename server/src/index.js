@@ -70,8 +70,17 @@ app.use((err, req, res, next) => {
 
 import { startMessageScheduler } from "./lib/messageScheduler.js";
 
-server.listen(PORT, "0.0.0.0", async () => {
-  console.log(`Server is running on PORT ${PORT}`);
-  await connectDB();
-  startMessageScheduler();
-});
+const startServer = async () => {
+  try {
+    await connectDB();
+    startMessageScheduler();
+    server.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server is running on PORT ${PORT}`);
+    });
+  } catch (err) {
+    console.error("[Server] Fatal startup error:", err?.message || err);
+    process.exit(1);
+  }
+};
+
+startServer();

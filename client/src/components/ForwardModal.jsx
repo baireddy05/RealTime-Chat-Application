@@ -28,11 +28,11 @@ const ForwardModal = ({ message, messages, onClose }) => {
     : [];
   const isBulk = messageList.length > 1;
 
-  const filteredRooms = rooms.filter((r) =>
-    r.name.toLowerCase().includes(search.toLowerCase())
+  const filteredRooms = (rooms || []).filter((r) =>
+    r?.name?.toLowerCase().includes(search.toLowerCase())
   );
-  const filteredFriends = friends.filter((f) =>
-    f.username.toLowerCase().includes(search.toLowerCase())
+  const filteredFriends = (friends || []).filter((f) =>
+    f?.username?.toLowerCase().includes(search.toLowerCase())
   );
 
   // Saved Messages (self-chat) pinned at the top, like the sidebar

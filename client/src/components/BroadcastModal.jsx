@@ -131,8 +131,9 @@ const BroadcastModal = ({ onClose }) => {
               {(friends || []).length === 0 && (
                 <p className="text-[11px] text-theme-muted text-center py-2">No contacts yet — add contacts first.</p>
               )}
-              {(friends || []).map((f) => {
+              {(friends || []).filter(Boolean).map((f) => {
                 const fid = (f._id || f.id)?.toString();
+                if (!fid) return null;
                 const checked = selected.includes(fid);
                 return (
                   <div

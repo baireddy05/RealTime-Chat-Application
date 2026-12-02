@@ -34,7 +34,9 @@ export const downloadVCard = (contact) => {
   const vcardContent = generateVCard(contact);
   const blob = new Blob([vcardContent], { type: "text/vcard;charset=utf-8" });
   const rawName = contact.fullName || contact.username || contact.name || "contact";
-  const filename = `${rawName.trim().replace(/[^a-zA-Z0-9_\- ]/g, "").replace(/\s+/g, "_")}.vcf`;
+  const cleaned = rawName.trim().replace(/[^a-zA-Z0-9_\- ]/g, "").replace(/\s+/g, "_").replace(/^[_-]+|[_-]+$/g, "");
+  const safeBase = /[a-zA-Z0-9]/.test(cleaned) ? cleaned : "contact";
+  const filename = `${safeBase}.vcf`;
 
   triggerBlobDownload(blob, filename);
 };
