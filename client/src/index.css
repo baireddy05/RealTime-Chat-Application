@@ -59,6 +59,8 @@ img.emoji {
 
 :root,
 :root[data-theme="dark"] {
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-bounce-strong: cubic-bezier(0.34, 1.75, 0.64, 1);
   /* 🌙 Neon Cyber Theme: Midnight Navy & Cyan/Mint */
   --bg-app-rgb: 5 11 20;                   /* #050b14 deep midnight blue */
   --bg-rail-rgb: 4 8 15;                   /* #04080f activity bar */
@@ -413,23 +415,34 @@ img.emoji {
   backdrop-filter: blur(16px) saturate(180%);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
   font-weight: 600;
-  transition: all 0.2s ease;
+  transition: scale 0.32s var(--ease-bounce-strong), transform 0.32s var(--ease-bounce-strong), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease;
 }
-.liquid-pill-active:hover {
-  transform: scale(1.02);
+@media (hover: hover) and (pointer: fine) {
+  .liquid-pill-active:hover {
+    scale: 1.045;
+  }
+}
+.liquid-pill-active:active {
+  scale: 0.91;
 }
 
 .liquid-pill-inactive {
   background: var(--glass-hover);
   color: rgb(var(--text-muted-rgb));
   border: 1px solid var(--glass-border);
-  transition: all 0.2s ease;
+  transition: scale 0.32s var(--ease-bounce-strong), transform 0.32s var(--ease-bounce-strong), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
-.liquid-pill-inactive:hover {
-  background: var(--glass-active);
-  border: 1px solid var(--glass-border-specular);
-  color: rgb(var(--text-main-rgb));
+@media (hover: hover) and (pointer: fine) {
+  .liquid-pill-inactive:hover {
+    background: var(--glass-active);
+    border: 1px solid var(--glass-border-specular);
+    color: rgb(var(--text-main-rgb));
+    scale: 1.035;
+  }
+}
+.liquid-pill-inactive:active {
+  scale: 0.91;
 }
 
 /* ── Pro Blur Spots ── */
@@ -450,31 +463,31 @@ img.emoji {
   will-change: transform, opacity;
 }
 
-/* ── Apple-style Keyframes ── */
+/* ── Apple-style Spring Bounce Keyframes ── */
 @layer utilities {
   .animate-backdropIn,
   .animate-fade-in {
-    animation: backdropIn 0.14s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: backdropIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .animate-fadeIn {
-    animation: fadeIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: fadeIn 0.24s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   }
 
   .animate-scaleIn {
-    animation: scaleIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: scaleIn 0.28s cubic-bezier(0.34, 1.62, 0.64, 1) backwards;
   }
 
   .animate-slideUp {
-    animation: slideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: slideUp 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   }
 
   .animate-messageIn {
-    animation: messageIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: messageIn 0.26s cubic-bezier(0.34, 1.58, 0.64, 1) backwards;
   }
 
   .animate-modalIn {
-    animation: modalIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: modalIn 0.32s cubic-bezier(0.34, 1.58, 0.64, 1) backwards;
   }
 
   @keyframes backdropIn {
@@ -483,28 +496,46 @@ img.emoji {
   }
 
   @keyframes fadeIn {
-    from { opacity: 0; transform: translate3d(0, 4px, 0); }
-    to   { opacity: 1; transform: none; }
+    0%   { opacity: 0; transform: translate3d(0, 7px, 0) scale(0.98); }
+    68%  { opacity: 1; transform: translate3d(0, -1.5px, 0) scale(1.006); }
+    100% { opacity: 1; transform: none; }
   }
 
   @keyframes scaleIn {
-    from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.965); }
-    to   { opacity: 1; transform: none; }
+    0%   { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.88); }
+    64%  { opacity: 1; transform: translate3d(0, -2px, 0) scale(1.035); }
+    86%  { opacity: 1; transform: translate3d(0, 0.5px, 0) scale(0.992); }
+    100% { opacity: 1; transform: none; }
   }
 
   @keyframes slideUp {
-    from { opacity: 0; transform: translate3d(0, 14px, 0); }
-    to   { opacity: 1; transform: none; }
+    0%   { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.965); }
+    65%  { opacity: 1; transform: translate3d(0, -4px, 0) scale(1.012); }
+    100% { opacity: 1; transform: none; }
   }
 
   @keyframes messageIn {
-    from { opacity: 0; transform: translate3d(0, 4px, 0) scale(0.99); }
-    to   { opacity: 1; transform: none; }
+    0%   { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.92); }
+    65%  { opacity: 1; transform: translate3d(0, -2px, 0) scale(1.022); }
+    100% { opacity: 1; transform: none; }
   }
 
   @keyframes modalIn {
-    from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.965); }
-    to   { opacity: 1; transform: none; }
+    0%   { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.9); }
+    62%  { opacity: 1; transform: translate3d(0, -4px, 0) scale(1.025); }
+    85%  { opacity: 1; transform: translate3d(0, 1px, 0) scale(0.993); }
+    100% { opacity: 1; transform: none; }
+  }
+
+  @keyframes badgePop {
+    0%   { opacity: 0; transform: scale(0.45); }
+    62%  { opacity: 1; transform: scale(1.22); }
+    84%  { opacity: 1; transform: scale(0.94); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+
+  .animate-badge-pop {
+    animation: badgePop 0.34s cubic-bezier(0.34, 1.68, 0.64, 1) backwards;
   }
 
   /* ── Single Liquid Glass Typing Wave (Slow, Graceful & Single Wave) ── */
@@ -814,17 +845,17 @@ img.emoji {
 
   /* Tactile Interactive Keystroke Ripple for Input Capsule (Mobile & Desktop) */
   .capsule-typing-pulse {
-    transition: border-color 0.16s cubic-bezier(0.16, 1, 0.3, 1),
-                box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transition: border-color 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+                box-shadow 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
                 background-color 0.2s ease,
-                transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+                transform 0.22s cubic-bezier(0.34, 1.72, 0.64, 1);
     will-change: border-color, transform;
   }
 
   .capsule-typing-pulse.active {
     border-color: rgb(var(--accent-primary-rgb) / 0.78) !important;
     border-top-color: rgb(var(--accent-primary-rgb) / 0.95) !important;
-    transform: scale3d(1.006, 1.006, 1);
+    transform: scale3d(1.01, 1.012, 1);
     box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4),
                 0 0 18px -1px rgb(var(--accent-primary-rgb) / 0.38),
                 inset 0 1px 2px rgb(var(--accent-primary-rgb) / 0.35) !important;
@@ -842,11 +873,15 @@ img.emoji {
   @keyframes outgoingBubbleGlide {
     0% {
       opacity: 0;
-      transform: translate3d(0, 22px, 0) scale(0.94);
+      transform: translate3d(0, 26px, 0) scale(0.88);
     }
-    65% {
+    58% {
       opacity: 1;
-      transform: translate3d(0, -1px, 0) scale(1.008);
+      transform: translate3d(0, -4px, 0) scale(1.032);
+    }
+    82% {
+      opacity: 1;
+      transform: translate3d(0, 1px, 0) scale(0.992);
     }
     100% {
       opacity: 1;
@@ -857,7 +892,15 @@ img.emoji {
   @keyframes incomingBubbleGlide {
     0% {
       opacity: 0;
-      transform: translate3d(0, 14px, 0) scale(0.96);
+      transform: translate3d(0, 18px, 0) scale(0.9);
+    }
+    60% {
+      opacity: 1;
+      transform: translate3d(0, -3px, 0) scale(1.024);
+    }
+    84% {
+      opacity: 1;
+      transform: translate3d(0, 1px, 0) scale(0.994);
     }
     100% {
       opacity: 1;
@@ -866,105 +909,135 @@ img.emoji {
   }
 
   .animate-outgoing-glide {
-    animation: outgoingBubbleGlide 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: outgoingBubbleGlide 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
     transform-origin: right bottom;
   }
 
   .animate-incoming-glide {
-    animation: incomingBubbleGlide 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: incomingBubbleGlide 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
     transform-origin: left bottom;
   }
 
   .interactive-btn {
-    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease, background-color 0.16s ease;
+    transition: scale 0.3s cubic-bezier(0.34, 1.68, 0.64, 1), transform 0.3s cubic-bezier(0.34, 1.68, 0.64, 1), opacity 0.16s ease, background-color 0.16s ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .interactive-btn:hover {
+      scale: 1.045;
+    }
   }
 
   .interactive-btn:active {
-    transform: scale(0.97);
-    opacity: 0.85;
+    scale: 0.91;
+    opacity: 0.9;
   }
 
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
   .transition-spring {
-    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
   /* ── GPU-Composited Drawer, Modal, Popover & Mobile Route Transitions ── */
   @keyframes slideLeftDrawer {
-    from {
+    0% {
       opacity: 0;
-      transform: translate3d(28px, 0, 0);
+      transform: translate3d(34px, 0, 0) scale(0.985);
     }
-    to {
+    68% {
+      opacity: 1;
+      transform: translate3d(-5px, 0, 0) scale(1.005);
+    }
+    100% {
       opacity: 1;
       transform: none;
     }
   }
 
   @keyframes slideInRightPanel {
-    from {
+    0% {
       opacity: 0.6;
       transform: translate3d(100%, 0, 0);
     }
-    to {
+    72% {
+      opacity: 1;
+      transform: translate3d(-6px, 0, 0);
+    }
+    100% {
       opacity: 1;
       transform: none;
     }
   }
 
   @keyframes slideDownBar {
-    from {
+    0% {
       opacity: 0;
-      transform: translate3d(0, -14px, 0);
+      transform: translate3d(0, -18px, 0) scale(0.96);
     }
-    to {
+    65% {
+      opacity: 1;
+      transform: translate3d(0, 3px, 0) scale(1.014);
+    }
+    100% {
       opacity: 1;
       transform: none;
     }
   }
 
   @keyframes scaleUpDialog {
-    from {
+    0% {
       opacity: 0;
-      transform: translate3d(0, 8px, 0) scale(0.95);
+      transform: translate3d(0, 12px, 0) scale(0.88);
     }
-    to {
+    64% {
+      opacity: 1;
+      transform: translate3d(0, -3px, 0) scale(1.032);
+    }
+    86% {
+      opacity: 1;
+      transform: scale(0.992);
+    }
+    100% {
       opacity: 1;
       transform: none;
     }
   }
 
   @keyframes chatPaneEnter {
-    from {
+    0% {
       opacity: 0.72;
-      transform: translate3d(18px, 0, 0);
+      transform: translate3d(24px, 0, 0) scale(0.985);
     }
-    to {
+    68% {
+      opacity: 1;
+      transform: translate3d(-4px, 0, 0) scale(1.004);
+    }
+    100% {
       opacity: 1;
       transform: none;
     }
   }
 
   .animate-slideLeft {
-    animation: slideLeftDrawer 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: slideLeftDrawer 0.29s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   }
 
   .animate-slideInRight {
-    animation: slideInRightPanel 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: slideInRightPanel 0.3s cubic-bezier(0.34, 1.48, 0.64, 1) backwards;
   }
 
   .animate-slideDown {
-    animation: slideDownBar 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: slideDownBar 0.28s cubic-bezier(0.34, 1.58, 0.64, 1) backwards;
   }
 
   .animate-scale-up {
-    animation: scaleUpDialog 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: scaleUpDialog 0.28s cubic-bezier(0.34, 1.62, 0.64, 1) backwards;
   }
 
   .animate-chat-enter {
-    animation: chatPaneEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: chatPaneEnter 0.28s cubic-bezier(0.34, 1.52, 0.64, 1) backwards;
   }
 
   .animate-spin-slow {
@@ -1316,19 +1389,88 @@ img.emoji {
 }
 
 @keyframes composerTrayIn {
-  from {
+  0% {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.985);
+    transform: translate3d(0, 12px, 0) scale(0.94);
   }
-  to {
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.018);
+  }
+  100% {
     opacity: 1;
     transform: none;
   }
 }
 
 .animate-composer-tray {
-  animation: composerTrayIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: composerTrayIn 0.28s cubic-bezier(0.34, 1.58, 0.64, 1) backwards;
   will-change: transform, opacity;
+}
+
+/* ── Global Spring Bounce System (Desktop Hover/Click + Mobile Touch) ──
+   Uses CSS individual `scale` / `translate` properties so Tailwind `transform`
+   utilities (like -translate-y-1/2, translate-x-5, rotate) are never overwritten. */
+.bouncy-icon {
+  transition-property: scale, translate, color, background-color, border-color, opacity, box-shadow;
+  transition-duration: 300ms;
+  transition-timing-function: var(--ease-bounce-strong);
+}
+@media (hover: hover) and (pointer: fine) {
+  .bouncy-icon:not(:disabled):not([aria-disabled="true"]):hover {
+    scale: 1.1;
+  }
+}
+.bouncy-icon:not(:disabled):not([aria-disabled="true"]):active {
+  scale: 0.85;
+}
+
+.bouncy-pill {
+  transition-property: scale, translate, color, background-color, border-color, opacity, box-shadow;
+  transition-duration: 300ms;
+  transition-timing-function: var(--ease-bounce-strong);
+}
+@media (hover: hover) and (pointer: fine) {
+  .bouncy-pill:not(:disabled):not([aria-disabled="true"]):hover {
+    scale: 1.055;
+    translate: 0 -1px;
+  }
+}
+.bouncy-pill:not(:disabled):not([aria-disabled="true"]):active {
+  scale: 0.9;
+  translate: 0 0;
+}
+
+.bouncy-card {
+  transition-property: scale, translate, color, background-color, border-color, opacity, box-shadow;
+  transition-duration: 320ms;
+  transition-timing-function: var(--ease-bounce);
+}
+@media (hover: hover) and (pointer: fine) {
+  .bouncy-card:not(:disabled):not([aria-disabled="true"]):hover {
+    scale: 1.014;
+    translate: 0 -1.5px;
+  }
+}
+.bouncy-card:not(:disabled):not([aria-disabled="true"]):active {
+  scale: 0.972;
+  translate: 0 0;
+}
+
+/* Universal spring feedback for buttons & controls across every modal/panel */
+:is(button, [role="button"], .reaction-pill):not(.no-bounce):where(:not(:disabled):not([aria-disabled="true"]):not(.bouncy-icon):not(.bouncy-pill):not(.bouncy-card):not([class*="active:scale-"]):not(.transition-none)) {
+  transition-property: scale, color, background-color, border-color, opacity, box-shadow;
+  transition-duration: 280ms;
+  transition-timing-function: var(--ease-bounce-strong);
+}
+:is(button, [role="button"], .reaction-pill):not(.no-bounce):where(:not(:disabled):not([aria-disabled="true"]):not(.bouncy-icon):not(.bouncy-pill):not(.bouncy-card):not([class*="active:scale-"]):not(.transition-none)):active {
+  scale: 0.945;
+}
+
+/* Upgrade Tailwind active:scale-* / hover:scale-* controls with true spring overshoot */
+[class*="active:scale-"],
+[class*="hover:scale-"] {
+  transition-timing-function: var(--ease-bounce-strong) !important;
 }
 
 .chat-date-pill {
@@ -1438,8 +1580,21 @@ img.emoji {
   .animate-composer-tray,
   .animate-messageIn,
   .animate-modalIn,
+  .animate-badge-pop,
   .tick-anim-read.tick-read {
     animation: none !important;
+  }
+  .bouncy-icon,
+  .bouncy-pill,
+  .bouncy-card,
+  .interactive-btn,
+  .liquid-pill-active,
+  .liquid-pill-inactive,
+  button,
+  [role="button"] {
+    scale: 1 !important;
+    translate: none !important;
+    transition: none !important;
   }
   .tick-anim-sent .tick-draw-1,
   .tick-anim-delivered .tick-draw-2 {

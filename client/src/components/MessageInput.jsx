@@ -1906,17 +1906,17 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 setShowAttachMenu((prev) => !prev);
                 setShowMediaPicker(false);
               }}
-              className={`w-9 h-9 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center bouncy-icon shrink-0 cursor-pointer ${
                 showAttachMenu
                   ? "bg-accent-primary/20 text-accent-primary"
-                  : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90"
+                  : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
               }`}
               title="Attach file or media"
             >
               <Plus
                 size={20}
                 strokeWidth={2.2}
-                className="transition-transform duration-200 ease-out"
+                className="transition-transform duration-300 ease-bounce-soft"
                 style={{ transform: showAttachMenu ? "rotate(45deg)" : "rotate(0deg)" }}
               />
             </button>
@@ -1933,10 +1933,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 setShowMediaPicker((prev) => !prev);
                 setShowAttachMenu(false);
               }}
-              className={`w-9 h-9 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center bouncy-icon shrink-0 cursor-pointer ${
                 showMediaPicker
                   ? "text-accent-primary bg-accent-primary/15"
-                  : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90"
+                  : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
               }`}
               title="Emojis, GIFs & Stickers"
             >
@@ -2027,7 +2027,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                   setShowTimerMenu((prev) => !prev);
                   setShowScheduleMenu(false);
                 }}
-                className={`h-9 rounded-full transition-all items-center justify-center gap-1 cursor-pointer ${
+                className={`h-9 rounded-full bouncy-icon items-center justify-center gap-1 cursor-pointer ${
                   disappearingTimer
                     ? "flex px-2.5 text-amber-500 bg-amber-500/15 dark:text-amber-400 dark:bg-amber-500/20 font-bold"
                     : "hidden md:flex w-9 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
@@ -2048,7 +2048,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                   setShowScheduleMenu((prev) => !prev);
                   setShowTimerMenu(false);
                 }}
-                className={`w-9 h-9 rounded-full transition-colors hidden lg:flex items-center justify-center cursor-pointer ${
+                className={`w-9 h-9 rounded-full bouncy-icon hidden lg:flex items-center justify-center cursor-pointer ${
                   scheduledFor
                     ? "text-accent-primary bg-accent-primary/15 font-bold"
                     : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
@@ -2062,7 +2062,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
               <button
                 type="button"
                 onClick={startVideoRecording}
-                className={`w-9 h-9 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all items-center justify-center cursor-pointer ${
+                className={`w-9 h-9 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon items-center justify-center cursor-pointer ${
                   canSend ? "hidden" : "hidden sm:flex"
                 }`}
                 title="Record Video Note"
@@ -2074,12 +2074,12 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
               <button
                 type="button"
                 onClick={toggleDictation}
-                className={`h-9 rounded-full flex items-center justify-center transition-all duration-200 shrink-0 cursor-pointer overflow-hidden ${
+                className={`h-9 rounded-full flex items-center justify-center transition-all duration-300 ease-bounce-soft shrink-0 cursor-pointer overflow-hidden ${
                   isDictating
                     ? "w-9 bg-red-500 text-white animate-pulse shadow-glow ring-2 ring-red-400 opacity-100 scale-100"
                     : canSend
-                    ? "w-0 sm:w-9 opacity-0 sm:opacity-100 scale-75 sm:scale-100 pointer-events-none sm:pointer-events-auto text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
-                    : "w-9 opacity-100 scale-100 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
+                    ? "w-0 sm:w-9 opacity-0 sm:opacity-100 scale-75 sm:scale-100 pointer-events-none sm:pointer-events-auto text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon"
+                    : "w-9 opacity-100 scale-100 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon"
                 }`}
                 title={isDictating ? "Listening... Click to stop" : "Dictate (voice to text)"}
               >
@@ -2090,10 +2090,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
               <button
                 type="button"
                 onClick={startRecording}
-                className={`h-9 rounded-full flex items-center justify-center transition-all duration-200 shrink-0 cursor-pointer overflow-hidden ${
+                className={`h-9 rounded-full flex items-center justify-center transition-all duration-300 ease-bounce-soft shrink-0 cursor-pointer overflow-hidden ${
                   canSend
-                    ? "w-0 sm:w-9 opacity-0 sm:opacity-100 scale-75 sm:scale-100 pointer-events-none sm:pointer-events-auto text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
-                    : "w-9 opacity-100 scale-100 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90"
+                    ? "w-0 sm:w-9 opacity-0 sm:opacity-100 scale-75 sm:scale-100 pointer-events-none sm:pointer-events-auto text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon"
+                    : "w-9 opacity-100 scale-100 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon"
                 }`}
                 title="Record Audio Note"
               >
@@ -2126,9 +2126,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                     inputRef.current?.focus({ preventScroll: true });
                   }
                 }}
-                className={`h-9 rounded-full flex items-center justify-center transition-all duration-200 ease-out overflow-hidden shrink-0 ${
+                className={`h-9 rounded-full flex items-center justify-center transition-all duration-300 ease-bounce-soft overflow-hidden shrink-0 ${
                   canSend
-                    ? "w-9 opacity-100 scale-100 bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-[0_4px_16px_rgba(0,0,0,0.22)] dark:shadow-[0_4px_16px_rgba(255,255,255,0.2)] hover:scale-105 active:scale-90 cursor-pointer mr-0.5"
+                    ? "w-9 opacity-100 scale-100 bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-[0_4px_16px_rgba(0,0,0,0.22)] dark:shadow-[0_4px_16px_rgba(255,255,255,0.2)] bouncy-icon cursor-pointer mr-0.5"
                     : "w-0 sm:w-9 opacity-0 sm:opacity-30 scale-75 sm:scale-95 pointer-events-none sm:pointer-events-auto bg-zinc-900/60 text-white dark:bg-white/40 dark:text-[#0d0c11] cursor-default"
                 }`}
                 title="Send message"

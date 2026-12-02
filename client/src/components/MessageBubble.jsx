@@ -1347,7 +1347,7 @@ const MessageBubble = memo(({
                                   reactToMessage(message._id, emoji);
                                   closeMenu();
                                 }}
-                                className="hover:scale-125 transition-transform p-1 rounded-lg hover:bg-white/10 quick-reaction-btn flex items-center justify-center text-sm"
+                                className="hover:scale-125 active:scale-90 transition-transform duration-300 ease-bounce-soft p-1 rounded-lg hover:bg-white/10 quick-reaction-btn flex items-center justify-center text-sm"
                                 title={`React ${emoji}`}
                               >
                                 <EmojiSpan text={emoji} />
@@ -1693,7 +1693,7 @@ const MessageBubble = memo(({
                     key={group.emoji}
                     type="button"
                     onClick={() => reactToMessage(message._id, group.emoji)}
-                    className={`reaction-pill flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold transition-all shadow-sm border cursor-pointer active:scale-95
+                    className={`reaction-pill bouncy-pill animate-scaleIn flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shadow-sm border cursor-pointer
                       ${group.hasReacted 
                         ? "bg-accent-primary/20 text-accent-primary border-accent-primary/40" 
                         : "chat-date-pill hover:border-accent-primary/35"

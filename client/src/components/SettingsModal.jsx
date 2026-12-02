@@ -634,7 +634,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                       title={backgroundAnimationsEnabled ? "Disable animations" : "Enable animations"}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#121118] shadow-lg ring-0 transition duration-200 ease-in-out ${
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#121118] shadow-lg ring-0 transition-transform duration-300 ease-bounce-soft ${
                           backgroundAnimationsEnabled ? "translate-x-5" : "translate-x-0"
                         }`}
                       />
@@ -668,7 +668,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                       title={typingShockwavesEnabled ? "Disable typing ripples" : "Enable typing ripples"}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#121118] shadow-lg ring-0 transition duration-200 ease-in-out ${
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#121118] shadow-lg ring-0 transition-transform duration-300 ease-bounce-soft ${
                           typingShockwavesEnabled ? "translate-x-5" : "translate-x-0"
                         }`}
                       />
@@ -895,7 +895,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                   }`}
                 >
                   <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#121118] shadow-lg ring-0 transition duration-200 ease-in-out ${
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#121118] shadow-lg ring-0 transition-transform duration-300 ease-bounce-soft ${
                       !soundMuted ? "translate-x-5" : "translate-x-0"
                     }`}
                   />
@@ -999,7 +999,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                   title={authUser?.readReceipts !== false ? "Disable read receipts" : "Enable read receipts"}
                 >
                   <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#121118] shadow-lg ring-0 transition duration-200 ease-in-out ${
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#121118] shadow-lg ring-0 transition-transform duration-300 ease-bounce-soft ${
                       authUser?.readReceipts !== false ? "translate-x-5" : "translate-x-0"
                     }`}
                   />

@@ -1040,7 +1040,7 @@ const Sidebar = ({
         onTouchMove={cancelCardLongPress}
         onTouchEnd={cancelCardLongPress}
         onTouchCancel={cancelCardLongPress}
-        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer transition-all duration-150 ${
+        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${
           isSelected
             ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
             : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
@@ -1129,7 +1129,7 @@ const Sidebar = ({
             </span>
             {unread > 0 && (
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-sm animate-pulse ${
+                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-sm animate-badge-pop ${
                   isSelected ? "bg-white text-zinc-900 dark:bg-black dark:text-white" : "bg-zinc-900 text-white dark:bg-white dark:text-black"
                 }`}
               >
@@ -1200,7 +1200,7 @@ const Sidebar = ({
         onTouchMove={cancelCardLongPress}
         onTouchEnd={cancelCardLongPress}
         onTouchCancel={cancelCardLongPress}
-        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer transition-all duration-150 ${
+        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${
           isSelected
             ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
             : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
@@ -1297,7 +1297,7 @@ const Sidebar = ({
             </span>
             {unread > 0 && (
               <span
-                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-sm animate-pulse ${
+                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-sm animate-badge-pop ${
                   isSelected ? "bg-white text-zinc-900 dark:bg-black dark:text-white" : "bg-zinc-900 text-white dark:bg-white dark:text-black"
                 }`}
               >
@@ -1709,7 +1709,7 @@ const Sidebar = ({
             {onOpenStatus && mobileTab !== "updates" && (
               <button
                 onClick={onOpenStatus}
-                className="md:hidden p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
+                className="md:hidden p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
                 title="Status Stories"
                 type="button"
               >
@@ -1720,7 +1720,7 @@ const Sidebar = ({
             {/* New Group Button (Mobile Only) */}
             <button
               onClick={handleOpenGroupModal}
-              className="md:hidden p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
+              className="md:hidden p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
               title="New Group"
               type="button"
             >
@@ -1730,13 +1730,13 @@ const Sidebar = ({
             {/* Add Contact Button (Mobile Only) */}
             <button
               onClick={onOpenAddFriend}
-              className="md:hidden relative p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
+              className="md:hidden relative p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
               title="Add Contact"
               type="button"
             >
               <span className="material-symbols-outlined text-xl">person_add</span>
               {pendingCount > 0 && (
-                <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] font-bold shadow-md animate-pulse">
+                <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] font-bold shadow-md animate-badge-pop">
                   {pendingCount}
                 </span>
               )}
@@ -1754,7 +1754,7 @@ const Sidebar = ({
                   onPreloadModals?.();
                   setShowOptionsDropdown(!showOptionsDropdown);
                 }}
-                className="p-2 md:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
+                className="p-2 md:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
                 title="More options"
                 type="button"
               >
@@ -1802,7 +1802,7 @@ const Sidebar = ({
           <div ref={tabsRef} className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-1.5 pb-1">
             <button
               onClick={() => setActiveFilter("all")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all shrink-0 ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "all"
                 ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -1815,7 +1815,7 @@ const Sidebar = ({
 
           <button
             onClick={() => setActiveFilter("unread")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all shrink-0 ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "unread"
                 ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -1824,7 +1824,7 @@ const Sidebar = ({
           >
             <span>Unread</span>
             {totalUnreadCount > 0 && (
-              <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
+              <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold animate-badge-pop ${
                 activeFilter === "unread"
                   ? "bg-white text-zinc-900 dark:bg-black dark:text-white"
                   : "bg-zinc-900 text-white dark:bg-white dark:text-black"
@@ -1837,7 +1837,7 @@ const Sidebar = ({
           {pendingCount > 0 && (
             <button
               onClick={() => setActiveFilter("requests")}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all shrink-0 ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
                 activeFilter === "requests"
                   ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
                   : "text-zinc-900 bg-black/5 border border-black/10 hover:bg-black/10 dark:text-white dark:bg-white/10 dark:border-white/20 dark:hover:bg-white/20 font-semibold"
@@ -1846,7 +1846,7 @@ const Sidebar = ({
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-white animate-pulse" />
               <span>Requests</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
+              <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold animate-badge-pop ${
                 activeFilter === "requests"
                   ? "bg-white text-zinc-900 dark:bg-black dark:text-white"
                   : "bg-zinc-900 text-white dark:bg-white dark:text-black"
@@ -1858,7 +1858,7 @@ const Sidebar = ({
 
           <button
             onClick={() => setActiveFilter("groups")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all shrink-0 ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "groups"
                 ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -1871,7 +1871,7 @@ const Sidebar = ({
 
           <button
             onClick={() => setActiveFilter("channels")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all shrink-0 ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "channels"
                 ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -1884,7 +1884,7 @@ const Sidebar = ({
 
           <button
             onClick={() => setActiveFilter("direct")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all shrink-0 ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "direct"
                 ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -1897,7 +1897,7 @@ const Sidebar = ({
 
           <button
             onClick={() => setActiveFilter("archived")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all shrink-0 ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "archived"
                 ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -2818,16 +2818,16 @@ const Sidebar = ({
             setSearchQuery("");
             setMobileTab("chats");
           }}
-          className={`flex flex-col items-center gap-0.5 py-1 active:scale-95 transition-transform ${
+          className={`flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "chats" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
           <span className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-            mobileTab === "chats" ? "bg-zinc-900/[0.07] dark:bg-white/10" : ""
+            mobileTab === "chats" ? "bg-zinc-900/[0.07] dark:bg-white/10 animate-scaleIn" : ""
           }`}>
             <span className="material-symbols-outlined text-[20px]">chat</span>
             {totalUnreadCount > 0 && (
-              <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] font-bold flex items-center justify-center shadow">
+              <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] font-bold flex items-center justify-center shadow animate-badge-pop">
                 {totalUnreadCount > 99 ? "99+" : totalUnreadCount}
               </span>
             )}
@@ -2838,16 +2838,16 @@ const Sidebar = ({
         <button
           type="button"
           onClick={() => { setSearchQuery(""); setMobileTab("updates"); }}
-          className={`flex flex-col items-center gap-0.5 py-1 active:scale-95 transition-transform ${
+          className={`flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "updates" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
           <span className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-            mobileTab === "updates" ? "bg-zinc-900/[0.07] dark:bg-white/10" : ""
+            mobileTab === "updates" ? "bg-zinc-900/[0.07] dark:bg-white/10 animate-scaleIn" : ""
           }`}>
             <span className="material-symbols-outlined text-[20px]">motion_photos_on</span>
             {unviewedStoryUsers.size > 0 && (
-              <span className="absolute top-0.5 right-2.5 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-white dark:ring-black" />
+              <span className="absolute top-0.5 right-2.5 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-white dark:ring-black animate-badge-pop" />
             )}
           </span>
           <span className={`text-[10px] ${mobileTab === "updates" ? "font-semibold" : "font-medium"}`}>Updates</span>
@@ -2856,12 +2856,12 @@ const Sidebar = ({
         <button
           type="button"
           onClick={() => { setSearchQuery(""); setMobileTab("groups"); }}
-          className={`flex flex-col items-center gap-0.5 py-1 active:scale-95 transition-transform ${
+          className={`flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "groups" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
           <span className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-            mobileTab === "groups" ? "bg-zinc-900/[0.07] dark:bg-white/10" : ""
+            mobileTab === "groups" ? "bg-zinc-900/[0.07] dark:bg-white/10 animate-scaleIn" : ""
           }`}>
             <span className="material-symbols-outlined text-[20px]">groups</span>
           </span>
@@ -2871,12 +2871,12 @@ const Sidebar = ({
         <button
           type="button"
           onClick={() => { setSearchQuery(""); setMobileTab("calls"); }}
-          className={`flex flex-col items-center gap-0.5 py-1 active:scale-95 transition-transform ${
+          className={`flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "calls" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
           <span className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-            mobileTab === "calls" ? "bg-zinc-900/[0.07] dark:bg-white/10" : ""
+            mobileTab === "calls" ? "bg-zinc-900/[0.07] dark:bg-white/10 animate-scaleIn" : ""
           }`}>
             <span className="material-symbols-outlined text-[20px]">call_log</span>
           </span>

@@ -585,10 +585,10 @@ const HomePage = () => {
               setSelectedChat(null);
               setMobileTab("chats");
             }}
-              className="group relative flex items-center justify-center w-12 h-12 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+              className="group relative flex items-center justify-center w-12 h-12 bouncy-icon cursor-pointer"
               type="button"
             >
-              <PulseLogo className="w-11 h-11 object-contain drop-shadow-sm transition-transform group-hover:scale-110" />
+              <PulseLogo className="w-11 h-11 object-contain drop-shadow-sm transition-transform duration-300 ease-bounce-soft group-hover:scale-110" />
             <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24]">
               Pulse Home
             </span>
@@ -604,7 +604,7 @@ const HomePage = () => {
                 setSelectedChat(null);
                 setMobileTab("chats");
               }}
-              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all ${
+              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
                 mobileTab === "chats"
                   ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm font-bold"
                   : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -612,11 +612,11 @@ const HomePage = () => {
               type="button"
             >
               {mobileTab === "chats" && (
-                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white" />
+                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white animate-scaleIn" />
               )}
               <span className="material-symbols-outlined text-xl">chat</span>
               {unreadChatsCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] flex items-center justify-center font-bold animate-pulse">
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] flex items-center justify-center font-bold animate-badge-pop">
                   {unreadChatsCount}
                 </span>
               )}
@@ -630,7 +630,7 @@ const HomePage = () => {
               onClick={() => {
                 setMobileTab("updates");
               }}
-              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all ${
+              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
                 mobileTab === "updates"
                   ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm font-bold"
                   : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -638,7 +638,7 @@ const HomePage = () => {
               type="button"
             >
               {mobileTab === "updates" && (
-                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white" />
+                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white animate-scaleIn" />
               )}
               <span className="material-symbols-outlined text-xl">motion_photos_on</span>
               {hasUnreadStories && (
@@ -654,7 +654,7 @@ const HomePage = () => {
               onClick={() => {
                 setMobileTab("groups");
               }}
-              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all ${
+              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
                 mobileTab === "groups"
                   ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm font-bold"
                   : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -662,7 +662,7 @@ const HomePage = () => {
               type="button"
             >
               {mobileTab === "groups" && (
-                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white" />
+                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white animate-scaleIn" />
               )}
               <span className="material-symbols-outlined text-xl">groups</span>
               <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
@@ -675,7 +675,7 @@ const HomePage = () => {
               onClick={() => {
                 setMobileTab("calls");
               }}
-              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all ${
+              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
                 mobileTab === "calls"
                   ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm font-bold"
                   : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
@@ -683,7 +683,7 @@ const HomePage = () => {
               type="button"
             >
               {mobileTab === "calls" && (
-                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white" />
+                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white animate-scaleIn" />
               )}
               <span className="material-symbols-outlined text-xl">call_log</span>
               <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
@@ -702,7 +702,7 @@ const HomePage = () => {
             onTouchStart={() => SettingsModal.preload?.()}
             onFocus={() => SettingsModal.preload?.()}
             onClick={() => setIsSettingsOpen(true)}
-            className="group relative flex items-center justify-center w-9 h-9 rounded-xl text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5 transition-colors cursor-pointer"
+            className="group relative flex items-center justify-center w-9 h-9 rounded-xl text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5 bouncy-icon cursor-pointer"
             title="Settings"
             type="button"
           >
@@ -719,10 +719,10 @@ const HomePage = () => {
             onTouchStart={() => ProfileModal.preload?.()}
             onFocus={() => ProfileModal.preload?.()}
             onClick={() => setIsProfileOpen(true)}
-            className="group relative cursor-pointer"
+            className="group relative cursor-pointer bouncy-icon"
             title="My Profile"
           >
-            <div className="relative w-9 h-9 rounded-full overflow-hidden border border-black/10 dark:border-white/15 hover:scale-105 active:scale-95 transition-transform shadow-sm">
+            <div className="relative w-9 h-9 rounded-full overflow-hidden border border-black/10 dark:border-white/15 shadow-sm">
               <img
                 alt={authUser?.username || "Profile"}
                 className="w-full h-full rounded-full object-cover"
@@ -815,7 +815,7 @@ const HomePage = () => {
                     background: "radial-gradient(circle, rgba(34,211,238,0.22) 0%, transparent 70%)",
                   }}
                 />
-                  <div ref={logoRef} className="relative w-28 h-28 flex items-center justify-center z-10 hover:scale-105 transition-transform">
+                  <div ref={logoRef} className="relative w-28 h-28 flex items-center justify-center z-10 hover:scale-110 active:scale-95 transition-transform duration-300 ease-bounce-soft">
                     <PulseLogo alt="Pulse" className="w-full h-full object-contain drop-shadow-[0_4px_16px_rgba(0,240,255,0.3)]" />
                   </div>
               </div>
@@ -834,10 +834,10 @@ const HomePage = () => {
                 <button
                   onPointerEnter={() => AddFriendModal.preload?.()}
                   onClick={() => setIsAddFriendOpen(true)}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
+                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 text-left cursor-pointer shadow-sm bouncy-card"
                   type="button"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform font-bold">
+                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300 ease-bounce-soft font-bold">
                     <span className="material-symbols-outlined text-lg">chat</span>
                   </div>
                   <div className="min-w-0">
@@ -850,10 +850,10 @@ const HomePage = () => {
                 <button
                   onPointerEnter={() => CreateGroupModal.preload?.()}
                   onClick={() => setIsCreateGroupOpen(true)}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
+                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 text-left cursor-pointer shadow-sm bouncy-card"
                   type="button"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform font-bold">
+                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300 ease-bounce-soft font-bold">
                     <span className="material-symbols-outlined text-lg">group_add</span>
                   </div>
                   <div className="min-w-0">
@@ -865,10 +865,10 @@ const HomePage = () => {
                 {/* 3. Status Stories */}
                 <button
                   onClick={() => setMobileTab("updates")}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
+                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 text-left cursor-pointer shadow-sm bouncy-card"
                   type="button"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform font-bold">
+                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300 ease-bounce-soft font-bold">
                     <span className="material-symbols-outlined text-lg">motion_photos_on</span>
                   </div>
                   <div className="min-w-0">
@@ -881,10 +881,10 @@ const HomePage = () => {
                 <button
                   onPointerEnter={() => StarredDrawer.preload?.()}
                   onClick={() => setIsStarredOpen(true)}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 transition-all duration-200 text-left cursor-pointer shadow-sm hover:scale-[1.02]"
+                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 text-left cursor-pointer shadow-sm bouncy-card"
                   type="button"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform font-bold">
+                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300 ease-bounce-soft font-bold">
                     <span className="material-symbols-outlined text-lg">star</span>
                   </div>
                   <div className="min-w-0">

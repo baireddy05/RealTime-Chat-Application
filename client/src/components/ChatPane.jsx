@@ -1291,7 +1291,7 @@ const ChatPane = ({ onBack }) => {
                     e.stopPropagation();
                     onBack();
                   }}
-                  className="md:hidden w-9 h-9 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 flex-shrink-0 transition-all cursor-pointer"
+                  className="md:hidden w-9 h-9 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] flex-shrink-0 bouncy-icon cursor-pointer"
                   title="Back to conversations"
                 >
                   <span className="material-symbols-outlined text-[20px]">arrow_back</span>
@@ -1304,7 +1304,7 @@ const ChatPane = ({ onBack }) => {
                   else setContactInfoUserId(selectedChat.id);
                 }}
                 title={selectedChat.type === "room" ? "Group info" : "Contact info"}
-                className="flex items-center gap-2.5 sm:gap-3 min-w-0 cursor-pointer group select-none py-0.5 pr-2 rounded-2xl hover:bg-[var(--glass-hover)]/60 transition-colors"
+                className="flex items-center gap-2.5 sm:gap-3 min-w-0 cursor-pointer group select-none py-0.5 pr-2 rounded-2xl hover:bg-[var(--glass-hover)]/60 bouncy-card"
               >
                 {selectedChat.type === "room" ? (
                   <div className="relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-zinc-800 to-zinc-950 text-white dark:from-white dark:to-zinc-200 dark:text-zinc-900 font-bold shrink-0 shadow-sm ring-1 ring-black/10 dark:ring-white/20">
@@ -1361,7 +1361,7 @@ const ChatPane = ({ onBack }) => {
             <div className="flex items-center gap-0.5 p-1 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-[var(--glass-border)] shrink-0">
               <button
                 onClick={() => handleStartCall("audio")}
-                className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
+                className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
                 title="Voice Call"
                 type="button"
               >
@@ -1369,7 +1369,7 @@ const ChatPane = ({ onBack }) => {
               </button>
               <button
                 onClick={() => handleStartCall("video")}
-                className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
+                className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
                 title="Video Call"
                 type="button"
               >
@@ -1377,7 +1377,7 @@ const ChatPane = ({ onBack }) => {
               </button>
               <button
                 onClick={() => setIsSearchOpen(true)}
-                className="hidden sm:flex w-8 h-8 rounded-full items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
+                className="hidden sm:flex w-8 h-8 rounded-full items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
                 title="Search in thread"
                 type="button"
               >
@@ -1385,7 +1385,7 @@ const ChatPane = ({ onBack }) => {
               </button>
               <button
                 onClick={() => setIsQuickNotesOpen(true)}
-                className="hidden lg:flex w-8 h-8 rounded-full items-center justify-center text-amber-500/85 hover:text-amber-500 hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
+                className="hidden lg:flex w-8 h-8 rounded-full items-center justify-center text-amber-500/85 hover:text-amber-500 hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
                 title="Scratchpad & Notes"
                 type="button"
               >
@@ -1393,7 +1393,7 @@ const ChatPane = ({ onBack }) => {
               </button>
               <button
                 onClick={() => setIsTasksOpen(true)}
-                className="hidden lg:flex w-8 h-8 rounded-full items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
+                className="hidden lg:flex w-8 h-8 rounded-full items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
                 title="Tasks for this chat"
                 type="button"
               >
@@ -1403,7 +1403,7 @@ const ChatPane = ({ onBack }) => {
           <div className="relative" ref={chatOptionsRef}>
             <button
               onClick={openChatOptions}
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
+              className={`w-8 h-8 rounded-full flex items-center justify-center bouncy-icon cursor-pointer ${
                 showChatOptions
                   ? "bg-accent-primary/15 text-accent-primary"
                   : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
@@ -1796,7 +1796,7 @@ const ChatPane = ({ onBack }) => {
                       key={starter}
                       type="button"
                       onClick={() => sendMessage({ text: starter })}
-                      className="px-3 py-1.5 rounded-full text-[11.5px] font-semibold bg-black/[0.05] hover:bg-accent-primary/15 text-theme-main hover:text-accent-primary dark:bg-white/[0.07] dark:hover:bg-accent-primary/20 border border-[var(--glass-border)] hover:border-accent-primary/40 transition-all active:scale-95 cursor-pointer"
+                      className="px-3 py-1.5 rounded-full text-[11.5px] font-semibold bg-black/[0.05] hover:bg-accent-primary/15 text-theme-main hover:text-accent-primary dark:bg-white/[0.07] dark:hover:bg-accent-primary/20 border border-[var(--glass-border)] hover:border-accent-primary/40 bouncy-pill cursor-pointer"
                     >
                       {starter}
                     </button>
@@ -1951,12 +1951,12 @@ const ChatPane = ({ onBack }) => {
           <button
             type="button"
             onClick={() => scrollToBottom("smooth")}
-            className="absolute right-3.5 sm:right-6 bottom-3.5 z-30 flex items-center justify-center w-10 h-10 rounded-full bg-[var(--glass-heavy-opaque)] text-theme-main shadow-2xl border border-[var(--glass-border)] hover:border-accent-primary/45 hover:scale-105 active:scale-90 transition-all backdrop-blur-xl animate-fadeIn cursor-pointer"
+            className="absolute right-3.5 sm:right-6 bottom-3.5 z-30 flex items-center justify-center w-10 h-10 rounded-full bg-[var(--glass-heavy-opaque)] text-theme-main shadow-2xl border border-[var(--glass-border)] hover:border-accent-primary/45 backdrop-blur-xl animate-scaleIn bouncy-icon cursor-pointer"
             title="Scroll to bottom"
           >
             <span className="material-symbols-outlined text-[20px]">arrow_downward</span>
             {unreadBelowCount > 0 && (
-              <span className="absolute -top-1.5 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-accent-primary text-black font-mono text-[9.5px] font-bold flex items-center justify-center shadow-md">
+              <span className="absolute -top-1.5 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-accent-primary text-black font-mono text-[9.5px] font-bold flex items-center justify-center shadow-md animate-badge-pop">
                 {unreadBelowCount}
               </span>
             )}
