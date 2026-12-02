@@ -10,6 +10,7 @@ import {
   Smile, 
   Trash2, 
   Check, 
+  Plus,
   Image as ImageIcon, 
   Camera, 
   FileText, 
@@ -59,9 +60,10 @@ const formatBytes = (bytes) => {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
 };
 
-const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
+const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false }) => {
   const { theme } = useThemeStore();
   const [text, setText] = useState("");
+  const [isFocused, setIsFocused] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
   const [documentFile, setDocumentFile] = useState(null); // { file, name, size, type, dataUrl }
   const [previewModalImage, setPreviewModalImage] = useState(null);
@@ -152,6 +154,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
   const scheduleBtnRef = useRef(null);
   const inputRef = useRef(null);
   const sendBtnRef = useRef(null);
+  const wasFocusedBeforeSendRef = useRef(false);
 
   const {
     sendMessage,
@@ -363,7 +366,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
   // Auto-resize the composer for ANY text change — typing, pasting,
   // dictation, draft restore, or edit prefill. Typing alone used to be the
   // only path that resized, so programmatic sets left long text clipped.
-  const BASE_TEXTAREA_HEIGHT = 36;
+  const BASE_TEXTAREA_HEIGHT = 38;
   const autoResizeInput = (el) => {
     const target = el || inputRef.current;
     if (!target) return;
@@ -375,7 +378,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
       }
       target.style.height = `${BASE_TEXTAREA_HEIGHT}px`;
       const scrollH = target.scrollHeight;
-      target.style.height = `${Math.min(Math.max(scrollH, BASE_TEXTAREA_HEIGHT), 120)}px`;
+      target.style.height = `${Math.min(Math.max(scrollH, BASE_TEXTAREA_HEIGHT), 136)}px`;
     } catch {}
   };
 
@@ -1115,23 +1118,29 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
     }, 100);
   };
 
-  const hasContent = text.trim().length > 0 || imagePreview || documentFile;
+  const hasContent = Boolean(text.trim().length > 0 || imagePreview || documentFile);
+  const isComposerActive = isFocused || isKeyboardOpen;
+  const canSend = hasContent || Boolean(editingMessage);
 
   return (
-    <div className="bg-transparent px-2 sm:px-4 md:px-5 pb-1.5 sm:pb-3 pt-1 relative select-none safe-bottom flex flex-col gap-1.5 shrink-0 z-30">
+    <div
+      data-kb-open={isComposerActive ? "true" : "false"}
+      className="composer-dock-wrapper bg-transparent px-2.5 sm:px-4 md:px-6 pt-1.5 relative select-none flex flex-col gap-1.5 shrink-0 z-30"
+    >
       {/* Replying Banner */}
       {replyingTo && (
-        <div className="flex items-center justify-between px-3.5 py-1.5 rounded-2xl bg-[var(--glass-hover)] border-l-2 border-accent-primary border border-[var(--glass-border)] animate-fadeIn">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center justify-between px-3.5 py-2 rounded-2xl bg-[var(--glass-heavy)] backdrop-blur-xl border border-[var(--glass-border)] shadow-sm animate-composer-tray gap-2">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <span className="w-[3px] self-stretch rounded-full bg-accent-primary shrink-0" />
             {replyingTo.image ? (
-              <img src={replyingTo.image} alt="Reply preview" className="w-8 h-8 rounded object-cover flex-shrink-0 bg-black/10 dark:bg-white/10" />
+              <img src={replyingTo.image} alt="Reply preview" className="w-8 h-8 rounded-lg object-cover flex-shrink-0 bg-black/10 dark:bg-white/10" />
             ) : (
-              <div className="p-1 rounded-full bg-accent-primary/20 text-accent-primary flex-shrink-0">
+              <div className="p-1.5 rounded-xl bg-accent-primary/15 text-accent-primary flex-shrink-0">
                 <Reply size={12} />
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <span className="text-[11px] font-medium text-accent-primary truncate block">
+              <span className="text-[11px] font-semibold text-accent-primary truncate block">
                 Replying to {replyingTo.senderId?.username || replyingTo.senderName || "User"}
               </span>
               <p className="text-xs text-theme-muted truncate">
@@ -1142,7 +1151,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
           <button
             type="button"
             onClick={() => setReplyingTo(null)}
-            className="p-1 rounded-full text-theme-muted/50 hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer shrink-0"
           >
             <X size={14} />
           </button>
@@ -1151,13 +1160,14 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
 
       {/* Editing Banner */}
       {editingMessage && (
-        <div className="flex items-center justify-between px-3.5 py-1.5 rounded-2xl bg-[var(--glass-hover)] border-l-2 border-accent-secondary border border-[var(--glass-border)] animate-fadeIn">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-1 rounded-full bg-accent-secondary/20 text-accent-secondary flex-shrink-0">
+        <div className="flex items-center justify-between px-3.5 py-2 rounded-2xl bg-[var(--glass-heavy)] backdrop-blur-xl border border-[var(--glass-border)] shadow-sm animate-composer-tray gap-2">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <span className="w-[3px] self-stretch rounded-full bg-accent-secondary shrink-0" />
+            <div className="p-1.5 rounded-xl bg-accent-secondary/15 text-accent-secondary flex-shrink-0">
               <Edit3 size={12} />
             </div>
-            <div className="min-w-0">
-              <span className="text-[11px] font-medium text-accent-secondary block">Editing message</span>
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-semibold text-accent-secondary block">Editing message</span>
               <p className="text-xs text-theme-muted truncate">{editingMessage.decryptedText || editingMessage.text}</p>
             </div>
           </div>
@@ -1167,7 +1177,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
               setEditingMessage(null);
               setText("");
             }}
-            className="p-1 rounded-full text-theme-muted/50 hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer shrink-0"
           >
             <X size={14} />
           </button>
@@ -1176,9 +1186,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
 
       {/* Announcement Banner */}
       {isAnnouncementMode && (
-        <div className="flex items-center justify-between px-3.5 py-1.5 rounded-2xl bg-amber-500/10 border-l-2 border-amber-500 border border-[var(--glass-border)] animate-fadeIn">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-1 rounded-full bg-amber-500/20 text-amber-500 flex-shrink-0">
+        <div className="flex items-center justify-between px-3.5 py-2 rounded-2xl bg-amber-500/10 backdrop-blur-xl border border-amber-500/25 shadow-sm animate-composer-tray gap-2">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <span className="w-[3px] self-stretch rounded-full bg-amber-500 shrink-0" />
+            <div className="p-1.5 rounded-xl bg-amber-500/20 text-amber-500 flex-shrink-0">
               <span className="material-symbols-outlined text-[14px]">campaign</span>
             </div>
             <div className="min-w-0">
@@ -1189,7 +1200,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
           <button
             type="button"
             onClick={() => setIsAnnouncementMode(false)}
-            className="p-1 rounded-full text-theme-muted/50 hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer shrink-0"
           >
             <X size={14} />
           </button>
@@ -1198,7 +1209,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
 
       {/* Document File Attachment Preview Card */}
       {documentFile && (
-        <div className="flex items-center justify-between px-3 py-1.5 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] text-theme-main max-w-sm animate-fadeIn shadow-glass">
+        <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-[var(--glass-heavy)] backdrop-blur-xl border border-[var(--glass-border)] text-theme-main max-w-sm animate-composer-tray shadow-glass">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-1.5 rounded-xl bg-accent-primary/20 text-accent-primary flex-shrink-0">
               <File size={16} />
@@ -1211,7 +1222,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
           <button
             type="button"
             onClick={removeDocument}
-            className="p-1 text-theme-muted hover:text-red-400 rounded-full transition-colors ml-2"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-theme-muted hover:text-red-400 hover:bg-[var(--glass-hover)] transition-colors ml-2 cursor-pointer"
           >
             <X size={13} />
           </button>
@@ -1220,7 +1231,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
 
       {/* Selected Image Thumbnail Preview */}
       {imagePreview && (
-        <div className="flex items-center gap-2.5 bg-[var(--glass-hover)] p-1.5 rounded-2xl border border-[var(--glass-border)] w-fit shadow-glass">
+        <div className="flex items-center gap-2.5 bg-[var(--glass-heavy)] backdrop-blur-xl p-1.5 rounded-2xl border border-[var(--glass-border)] w-fit shadow-glass animate-composer-tray">
           <div className="relative inline-block group/thumb">
             <img
               src={imagePreview.preview}
@@ -1230,8 +1241,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
               title="Click to expand"
             />
             <button
+              type="button"
               onClick={removeImage}
-              className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white flex items-center justify-center hover:bg-red-600 transition-colors shadow"
+              className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white flex items-center justify-center hover:bg-red-600 transition-colors shadow cursor-pointer"
             >
               <X size={10} />
             </button>
@@ -1242,7 +1254,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
               <button
                 type="button"
                 onClick={() => setIsHD(!isHD)}
-                className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all shadow-sm ${
+                className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all shadow-sm cursor-pointer ${
                   isHD
                     ? "bg-accent-primary text-white ring-1 ring-accent-primary"
                     : "bg-black/10 text-zinc-500 dark:bg-white/10 dark:text-zinc-400 hover:bg-black/20 dark:hover:bg-white/20"
@@ -1254,7 +1266,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
               <button
                 type="button"
                 onClick={() => setIsViewOnce((v) => !v)}
-                className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all shadow-sm flex items-center gap-0.5 ${
+                className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all shadow-sm flex items-center gap-0.5 cursor-pointer ${
                   isViewOnce
                     ? "bg-accent-primary text-white ring-1 ring-accent-primary"
                     : "bg-black/10 text-zinc-500 dark:bg-white/10 dark:text-zinc-400 hover:bg-black/20 dark:hover:bg-white/20"
@@ -1274,7 +1286,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
         <div
           ref={mediaPickerRef}
           id="media-picker-popover"
-          className="absolute bottom-full mb-2 left-2 right-2 sm:left-4 sm:right-auto sm:w-[360px] sm:max-w-[370px] z-50 rounded-3xl shadow-glass animate-scaleIn overflow-hidden border border-[var(--glass-border)] backdrop-blur-2xl bg-[var(--glass-heavy)]"
+          className="absolute bottom-full mb-2.5 left-2 right-2 sm:left-4 sm:right-auto sm:w-[368px] max-h-[min(430px,54dvh)] flex flex-col z-50 rounded-3xl shadow-glass animate-composer-tray overflow-hidden border border-[var(--glass-border)] backdrop-blur-2xl bg-[var(--glass-heavy-opaque)]"
         >
           {/* Unified Header with 3 Segmented Tabs & Controls */}
           <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--glass-border)] bg-[var(--glass-header)]">
@@ -1347,9 +1359,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
 
           {/* Tab 1: Emojis */}
           {mediaTab === "emojis" && (
-            <div className="flex flex-col">
+            <div className="flex flex-col min-h-0 flex-1 overflow-y-auto">
               {/* Quick reactions strip */}
-              <div className="px-2.5 py-1.5 border-b border-[var(--glass-border)] flex items-center gap-1 overflow-x-auto no-scrollbar bg-[var(--glass-surface)]">
+              <div className="px-2.5 py-1.5 border-b border-[var(--glass-border)] flex items-center gap-1 overflow-x-auto no-scrollbar bg-[var(--glass-surface)] shrink-0">
                 <span className="text-[10px] uppercase font-medium text-theme-muted px-1">Quick:</span>
                 {COMMON_EMOJIS.slice(0, 10).map((emoji, idx) => (
                   <button
@@ -1363,15 +1375,15 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                 ))}
               </div>
 
-              <div className="emoji-picker-container w-full overflow-hidden">
-                <Suspense fallback={<div className="flex flex-col items-center justify-center h-[300px] sm:h-[380px]"><Loader className="size-6 animate-spin text-theme-muted mb-2" /><span className="text-xs text-theme-muted">Loading emojis...</span></div>}>
+              <div className="emoji-picker-container w-full overflow-hidden flex-1 min-h-0">
+                <Suspense fallback={<div className="flex flex-col items-center justify-center h-[280px] sm:h-[360px]"><Loader className="size-6 animate-spin text-theme-muted mb-2" /><span className="text-xs text-theme-muted">Loading emojis...</span></div>}>
                   <EmojiPicker
                     theme={theme === "dark" ? "dark" : "light"}
                     onEmojiClick={(emojiData) => handleEmojiSelect(emojiData.emoji)}
                     autoFocusSearch={false}
                     searchPlaceHolder="Search all emojis..."
                     width="100%"
-                    height={typeof window !== "undefined" && window.innerWidth < 640 ? 300 : 380}
+                    height={typeof window !== "undefined" ? Math.min(window.innerWidth < 640 ? 280 : 360, Math.max(220, Math.round(window.innerHeight * 0.42))) : 320}
                     lazyLoadEmojis={true}
                     previewConfig={{ showPreview: false }}
                     skinTonesDisabled={false}
@@ -1401,128 +1413,79 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
         </div>
       )}
 
-      {/* Attachment Menu Popover */}
+      {/* Redesigned 3-Column Attachment Grid Popover */}
       {showAttachMenu && (
         <div
           ref={attachMenuRef}
           id="attach-menu-popover"
-          className="absolute bottom-full mb-2 left-2 sm:left-12 md:left-14 z-50 bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-3xl p-1.5 shadow-glass w-52 max-w-[calc(100vw-16px)] animate-scaleIn space-y-0.5"
+          className="absolute bottom-full mb-2.5 left-2.5 sm:left-5 z-50 bg-[var(--glass-heavy-opaque)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-3xl p-2.5 shadow-2xl w-[min(328px,calc(100vw-20px))] animate-composer-tray space-y-2"
         >
-          <button
-            type="button"
-            onClick={() => {
-              fileInputRef.current?.click();
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-accent-primary/20 text-accent-primary flex items-center justify-center">
-              <ImageIcon size={14} />
-            </div>
-            <span>Photos & Videos</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              fileInputRef.current?.click();
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-accent-secondary/20 text-accent-secondary flex items-center justify-center">
-              <Camera size={14} />
-            </div>
-            <span>Camera</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              documentInputRef.current?.click();
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-[var(--glass-hover)] text-theme-muted flex items-center justify-center">
-              <FileText size={14} />
-            </div>
-            <span>Document</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowContactModal(true);
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-accent-primary/20 text-accent-primary flex items-center justify-center">
-              <User size={14} />
-            </div>
-            <span>Share Contact</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleShareLocation}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-green-500/20 text-green-500 flex items-center justify-center">
-              <MapPin size={14} />
-            </div>
-            <span>Share Location</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowLiveMenu(true);
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-red-500/20 text-red-500 flex items-center justify-center">
-              <span className="material-symbols-outlined text-[15px]">share_location</span>
-            </div>
-            <span>Share Live Location</span>
-          </button>
-          <div className="h-px bg-[var(--glass-border)] my-1" />
-          <button
-            type="button"
-            onClick={() => {
-              setShowTimerMenu(true);
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center">
-              <Flame size={14} />
-            </div>
-            <span>Disappearing Timer</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowScheduleMenu(true);
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center">
-              <Clock size={14} />
-            </div>
-            <span>Schedule Message</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsWhisperMode(!isWhisperMode);
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${isWhisperMode ? 'bg-red-500/20 text-red-500' : 'bg-pink-500/20 text-pink-500'}`}>
-              <span className="material-symbols-outlined text-[15px]">{isWhisperMode ? "visibility_off" : "visibility"}</span>
-            </div>
-            <span>{isWhisperMode ? "Whisper Mode (ON)" : "Send as Whisper"}</span>
-          </button>
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              { label: "Photos", icon: <ImageIcon size={17} />, tint: "bg-accent-primary/15 text-accent-primary", onClick: () => { fileInputRef.current?.click(); setShowAttachMenu(false); } },
+              { label: "Camera", icon: <Camera size={17} />, tint: "bg-accent-secondary/15 text-accent-secondary", onClick: () => { fileInputRef.current?.click(); setShowAttachMenu(false); } },
+              { label: "Document", icon: <FileText size={17} />, tint: "bg-black/[0.06] dark:bg-white/10 text-theme-main", onClick: () => { documentInputRef.current?.click(); setShowAttachMenu(false); } },
+              { label: "Location", icon: <MapPin size={17} />, tint: "bg-emerald-500/15 text-emerald-500", onClick: handleShareLocation },
+              { label: "Live Loc", icon: <span className="material-symbols-outlined text-[18px]">share_location</span>, tint: "bg-rose-500/15 text-rose-500", onClick: () => { setShowLiveMenu(true); setShowAttachMenu(false); } },
+              { label: "Contact", icon: <User size={17} />, tint: "bg-sky-500/15 text-sky-500", onClick: () => { setShowContactModal(true); setShowAttachMenu(false); } },
+              { label: "Poll", icon: <span className="material-symbols-outlined text-[18px]">poll</span>, tint: "bg-purple-500/15 text-purple-400", onClick: () => { setShowPollModal(true); setShowAttachMenu(false); } },
+              { label: "Sketch", icon: <PenTool size={17} />, tint: "bg-amber-500/15 text-amber-400", onClick: () => { setShowDrawModal(true); setShowAttachMenu(false); } },
+              { label: "Code", icon: <Code2 size={17} />, tint: "bg-cyan-500/15 text-cyan-400", onClick: () => { setShowCodeModal(true); setShowAttachMenu(false); } },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1.5 rounded-2xl hover:bg-[var(--glass-hover)] active:scale-95 transition-all cursor-pointer"
+              >
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${item.tint}`}>
+                  {item.icon}
+                </div>
+                <span className="text-[11px] font-medium text-theme-main truncate max-w-full">{item.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="h-px bg-[var(--glass-border)]" />
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowTimerMenu(true);
+                setShowAttachMenu(false);
+              }}
+              className="flex-1 min-w-[90px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-2xl bg-[var(--glass-hover)] hover:bg-orange-500/15 text-theme-main text-[11px] font-semibold transition-colors cursor-pointer"
+            >
+              <Flame size={13} className="text-orange-400" />
+              <span>Timer</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowScheduleMenu(true);
+                setShowAttachMenu(false);
+              }}
+              className="flex-1 min-w-[90px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-2xl bg-[var(--glass-hover)] hover:bg-blue-500/15 text-theme-main text-[11px] font-semibold transition-colors cursor-pointer"
+            >
+              <Clock size={13} className="text-blue-400" />
+              <span>Schedule</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsWhisperMode(!isWhisperMode);
+                setShowAttachMenu(false);
+              }}
+              className={`flex-1 min-w-[90px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-2xl text-[11px] font-semibold transition-colors cursor-pointer ${
+                isWhisperMode ? "bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/35" : "bg-[var(--glass-hover)] hover:bg-pink-500/15 text-theme-main"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[14px] text-pink-500">{isWhisperMode ? "visibility_off" : "visibility"}</span>
+              <span>{isWhisperMode ? "Whisper ON" : "Whisper"}</span>
+            </button>
+          </div>
+
           {(() => {
             const myId = authUser?._id?.toString();
             const admins = selectedChat?.admins || [];
@@ -1538,54 +1501,15 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                   setIsAnnouncementMode(!isAnnouncementMode);
                   setShowAttachMenu(false);
                 }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
+                className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-2xl text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                  isAnnouncementMode ? "bg-amber-500/20 text-amber-500 ring-1 ring-amber-500/35" : "bg-[var(--glass-hover)] hover:bg-amber-500/15 text-theme-main"
+                }`}
               >
-                <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${isAnnouncementMode ? 'bg-amber-500/25 text-amber-500' : 'bg-amber-500/15 text-amber-400'}`}>
-                  <span className="material-symbols-outlined text-[15px]">campaign</span>
-                </div>
-                <span>{isAnnouncementMode ? "Announcement (ON)" : "Post as Announcement"}</span>
+                <span className="material-symbols-outlined text-[15px] text-amber-500">campaign</span>
+                <span>{isAnnouncementMode ? "Announcement Mode (ON)" : "Post as Group Announcement"}</span>
               </button>
             );
           })()}
-          <button
-            type="button"
-            onClick={() => {
-              setShowPollModal(true);
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
-              <span className="material-symbols-outlined text-sm">poll</span>
-            </div>
-            <span>Poll</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowDrawModal(true);
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
-              <PenTool size={14} />
-            </div>
-            <span>Draw & Sketch</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowCodeModal(true);
-              setShowAttachMenu(false);
-            }}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors"
-          >
-            <div className="w-7 h-7 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center">
-              <Code2 size={14} />
-            </div>
-            <span>Code Snippet</span>
-          </button>
         </div>
       )}
 
@@ -1933,26 +1857,45 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                 <span
                   key={echoId}
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-[26px] border-2 animate-composer-echo"
+                  className={`pointer-events-none absolute inset-0 border-2 animate-composer-echo ${
+                    isComposerActive ? "rounded-[22px] sm:rounded-[26px]" : "rounded-[26px]"
+                  }`}
                   style={{ borderColor: "rgb(var(--accent-primary-rgb) / 0.68)" }}
                 />
               ))}
-          <div className={`relative flex items-end gap-1 sm:gap-1.5 px-2 py-1.5 rounded-[26px] glass-heavy border border-[var(--glass-border)] border-t-[var(--glass-border-top)] shadow-glass min-h-[46px] capsule-typing-pulse ${
-            isTypingPulse && typingShockwavesEnabled ? "active" : ""
-          }`}>
-            {/* Attachment Button */}
+          <div
+            data-focused={isComposerActive ? "true" : "false"}
+            className={`composer-shell relative flex items-end gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-1.5 min-h-[48px] capsule-typing-pulse ${
+              isComposerActive ? "rounded-[22px] sm:rounded-[26px]" : "rounded-[26px]"
+            } ${
+              isTypingPulse && typingShockwavesEnabled ? "active" : ""
+            }`}
+          >
+            {/* Rotating + Attachment Button */}
             <button
               ref={attachBtnRef}
               id="attach-button"
               type="button"
               onClick={() => {
+                if (!showAttachMenu && isComposerActive) {
+                  inputRef.current?.blur();
+                }
                 setShowAttachMenu((prev) => !prev);
                 setShowMediaPicker(false);
               }}
-              className="p-1.5 sm:p-2 rounded-full text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors ml-0.5 shrink-0 mb-0.5"
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+                showAttachMenu
+                  ? "bg-accent-primary/20 text-accent-primary"
+                  : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90"
+              }`}
               title="Attach file or media"
             >
-              <span className="material-symbols-outlined text-xl">add_circle</span>
+              <Plus
+                size={20}
+                strokeWidth={2.2}
+                className="transition-transform duration-200 ease-out"
+                style={{ transform: showAttachMenu ? "rotate(45deg)" : "rotate(0deg)" }}
+              />
             </button>
 
             {/* Unified Emoji, GIF & Sticker Trigger Button */}
@@ -1961,17 +1904,20 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
               id="media-picker-button"
               type="button"
               onClick={() => {
+                if (!showMediaPicker && isComposerActive) {
+                  inputRef.current?.blur();
+                }
                 setShowMediaPicker((prev) => !prev);
                 setShowAttachMenu(false);
               }}
-              className={`p-1.5 sm:p-2 rounded-full transition-colors shrink-0 mb-0.5 ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer ${
                 showMediaPicker
                   ? "text-accent-primary bg-accent-primary/15"
-                  : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10"
+                  : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90"
               }`}
               title="Emojis, GIFs & Stickers"
             >
-              <span className="material-symbols-outlined text-xl">mood</span>
+              <span className="material-symbols-outlined text-[20px]">mood</span>
             </button>
 
             <input
@@ -1990,13 +1936,22 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
               onChange={handleDocumentChange}
             />
 
-            {/* Text Input Field with Typing Rhythm Indicator - MAX HORIZONTAL WIDTH */}
-            <div className="flex-1 flex items-center px-1.5 sm:px-2 min-w-0 relative py-0.5">
+            {/* Text Input Field with Smooth Growth & Typing Rhythm Dot */}
+            <div className="flex-1 flex items-center px-1 sm:px-2 min-w-0 relative">
               <textarea
                 ref={inputRef}
                 rows={1}
-                className="w-full bg-transparent py-1.5 px-1 text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 text-[15px] leading-[21px] focus:outline-none resize-none overflow-y-auto min-h-[24px] max-h-[120px] custom-scrollbar"
-                style={{ height: '36px' }}
+                onFocus={() => {
+                  setIsFocused(true);
+                  setShowAttachMenu(false);
+                  setShowMediaPicker(false);
+                  setShowTimerMenu(false);
+                  setShowScheduleMenu(false);
+                  setShowLiveMenu(false);
+                }}
+                onBlur={() => setIsFocused(false)}
+                className="w-full bg-transparent py-2 px-1 text-theme-main placeholder:text-theme-muted/65 text-[15px] leading-[22px] focus:outline-none resize-none overflow-y-auto min-h-[38px] max-h-[136px] custom-scrollbar transition-[height] duration-100 ease-out"
+                style={{ height: '38px' }}
                 placeholder={
                   scheduledFor
                     ? "Schedule a message..."
@@ -2004,7 +1959,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                     ? `Ephemeral (${disappearingTimer}s)...`
                     : editingMessage
                     ? "Edit message..."
-                    : "Type a message..."
+                    : "Message..."
                 }
                 value={text}
                 onChange={handleTextChange}
@@ -2018,7 +1973,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                 }}
               />
               {isWhisperMode && (
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center pointer-events-none" title="Whisper Mode ON">
+                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 bg-rose-500/15 text-rose-500 rounded-full flex items-center justify-center pointer-events-none" title="Whisper Mode ON">
                   <span className="material-symbols-outlined text-[14px]">visibility_off</span>
                 </div>
               )}
@@ -2039,9 +1994,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
               )}
             </div>
 
-            {/* In-capsule controls: Timer, Schedule, Video/Audio notes, Dictation & Send */}
-            <div className="flex items-center gap-0.5 shrink-0 mb-0.5">
-              {/* Disappearing Timer (shown if active, or on tablet/desktop) */}
+            {/* In-capsule right actions: smooth morph between Mic/Camera and Send */}
+            <div className="flex items-center gap-0.5 shrink-0">
+              {/* Disappearing Timer (active everywhere, or visible on desktop) */}
               <button
                 ref={timerBtnRef}
                 type="button"
@@ -2049,20 +2004,20 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                   setShowTimerMenu((prev) => !prev);
                   setShowScheduleMenu(false);
                 }}
-                className={`p-1.5 sm:p-2 rounded-full transition-colors items-center gap-1 ${
+                className={`h-9 rounded-full transition-all items-center justify-center gap-1 cursor-pointer ${
                   disappearingTimer
-                    ? "flex text-amber-500 bg-amber-500/15 dark:text-amber-400 dark:bg-amber-500/20 font-bold"
-                    : "hidden sm:flex text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10"
+                    ? "flex px-2.5 text-amber-500 bg-amber-500/15 dark:text-amber-400 dark:bg-amber-500/20 font-bold"
+                    : "hidden md:flex w-9 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
                 }`}
                 title={disappearingTimer ? `Disappearing timer: ${disappearingTimer}s` : "Set Disappearing Message Timer"}
               >
-                <Flame size={15} className={disappearingTimer ? "animate-pulse" : ""} />
+                <Flame size={16} className={disappearingTimer ? "animate-pulse" : ""} />
                 {disappearingTimer && (
                   <span className="text-[10px] pr-0.5">{disappearingTimer < 60 ? `${disappearingTimer}s` : `${Math.floor(disappearingTimer / 60)}m`}</span>
                 )}
               </button>
 
-              {/* Schedule Button (hidden on mobile, accessible via Attach menu) */}
+              {/* Schedule Button (laptop/tablet bar) */}
               <button
                 ref={scheduleBtnRef}
                 type="button"
@@ -2070,83 +2025,95 @@ const MessageInput = ({ droppedFile, onClearDroppedFile }) => {
                   setShowScheduleMenu((prev) => !prev);
                   setShowTimerMenu(false);
                 }}
-                className={`p-1.5 sm:p-2 rounded-full transition-colors hidden sm:flex ${
+                className={`w-9 h-9 rounded-full transition-colors hidden lg:flex items-center justify-center cursor-pointer ${
                   scheduledFor
-                    ? "text-zinc-900 bg-black/10 dark:text-white dark:bg-white/20 font-bold"
-                    : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10"
+                    ? "text-accent-primary bg-accent-primary/15 font-bold"
+                    : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
                 }`}
                 title="Schedule Message"
               >
-                <Clock size={15} />
+                <Clock size={16} />
               </button>
 
-              {/* Video Memo: hidden on mobile to prevent clutter, visible on tablet/desktop */}
+              {/* Video Memo (laptop/tablet when empty) */}
               <button
                 type="button"
                 onClick={startVideoRecording}
-                className={`p-1.5 sm:p-2 rounded-full text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors ${
-                  hasContent || editingMessage ? "hidden" : "hidden sm:flex"
+                className={`w-9 h-9 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all items-center justify-center cursor-pointer ${
+                  canSend ? "hidden" : "hidden sm:flex"
                 }`}
                 title="Record Video Note"
               >
                 <MonitorPlay size={18} />
               </button>
 
-              {/* Voice Memo: visible on mobile only when text is empty */}
-              <button
-                type="button"
-                onClick={startRecording}
-                className={`p-1.5 sm:p-2 rounded-full text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors ${
-                  hasContent || editingMessage ? "hidden sm:flex" : "flex"
-                }`}
-                title="Record Audio Note"
-              >
-                <span className="material-symbols-outlined text-xl">mic</span>
-              </button>
-
-              {/* Voice Typing / Dictation Button */}
+              {/* Voice Typing / Dictation Button (graceful collapse on mobile when typing) */}
               <button
                 type="button"
                 onClick={toggleDictation}
-                className={`p-1.5 sm:p-2 rounded-full transition-all shrink-0 cursor-pointer ${
+                className={`h-9 rounded-full flex items-center justify-center transition-all duration-200 shrink-0 cursor-pointer overflow-hidden ${
                   isDictating
-                    ? "bg-red-500 text-white animate-pulse shadow-glow ring-2 ring-red-400"
-                    : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10"
-                } ${hasContent && !isDictating ? "hidden sm:flex" : "flex"}`}
+                    ? "w-9 bg-red-500 text-white animate-pulse shadow-glow ring-2 ring-red-400 opacity-100 scale-100"
+                    : canSend
+                    ? "w-0 sm:w-9 opacity-0 sm:opacity-100 scale-75 sm:scale-100 pointer-events-none sm:pointer-events-auto text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
+                    : "w-9 opacity-100 scale-100 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
+                }`}
                 title={isDictating ? "Listening... Click to stop" : "Dictate (voice to text)"}
               >
                 <AudioLines size={18} className={isDictating ? "animate-bounce" : ""} />
               </button>
 
-              {/* Send Button: visible on mobile when text/media has content */}
+              {/* Voice Memo (animated collapse on mobile when Send expands) */}
+              <button
+                type="button"
+                onClick={startRecording}
+                className={`h-9 rounded-full flex items-center justify-center transition-all duration-200 shrink-0 cursor-pointer overflow-hidden ${
+                  canSend
+                    ? "w-0 sm:w-9 opacity-0 sm:opacity-100 scale-75 sm:scale-100 pointer-events-none sm:pointer-events-auto text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
+                    : "w-9 opacity-100 scale-100 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90"
+                }`}
+                title="Record Audio Note"
+              >
+                <span className="material-symbols-outlined text-[20px]">mic</span>
+              </button>
+
+              {/* Morphing Send Button */}
               <button
                 ref={sendBtnRef}
                 type="submit"
-                aria-disabled={!hasContent && !editingMessage}
+                aria-disabled={!canSend}
                 onMouseDown={(e) => {
+                  wasFocusedBeforeSendRef.current = document.activeElement === inputRef.current;
                   e.preventDefault();
                 }}
+                onTouchStart={() => {
+                  wasFocusedBeforeSendRef.current = document.activeElement === inputRef.current;
+                }}
                 onTouchEnd={() => {
-                  inputRef.current?.focus({ preventScroll: true });
+                  if (canSend && wasFocusedBeforeSendRef.current) {
+                    inputRef.current?.focus({ preventScroll: true });
+                  }
                 }}
                 onClick={(e) => {
-                  if (!hasContent && !editingMessage) {
+                  if (!canSend) {
                     e.preventDefault();
                     return;
                   }
-                  inputRef.current?.focus({ preventScroll: true });
+                  if (wasFocusedBeforeSendRef.current) {
+                    inputRef.current?.focus({ preventScroll: true });
+                  }
                 }}
-                className={`items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] transition-all duration-200 mr-0.5 ${
-                  hasContent || editingMessage
-                    ? "flex scale-100 opacity-100 shadow-[0_4px_16px_rgba(0,0,0,0.25)] dark:shadow-[0_4px_16px_rgba(255,255,255,0.2)] hover:scale-105 active:scale-95 cursor-pointer"
-                    : "hidden sm:flex scale-95 opacity-30 cursor-default shadow-none"
+                className={`h-9 rounded-full flex items-center justify-center transition-all duration-200 ease-out overflow-hidden shrink-0 ${
+                  canSend
+                    ? "w-9 opacity-100 scale-100 bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-[0_4px_16px_rgba(0,0,0,0.22)] dark:shadow-[0_4px_16px_rgba(255,255,255,0.2)] hover:scale-105 active:scale-90 cursor-pointer mr-0.5"
+                    : "w-0 sm:w-9 opacity-0 sm:opacity-30 scale-75 sm:scale-95 pointer-events-none sm:pointer-events-auto bg-zinc-900/60 text-white dark:bg-white/40 dark:text-[#0d0c11] cursor-default"
                 }`}
                 title="Send message"
               >
                 {isSending || isUploading ? (
-                  <Loader size={16} className="animate-spin text-white dark:text-black" />
+                  <Loader size={16} className="animate-spin" />
                 ) : (
-                  <span className="material-symbols-outlined text-[19px] text-white dark:text-[#0d0c11] font-bold">send</span>
+                  <span className="material-symbols-outlined text-[18px] font-bold translate-x-[1px]">send</span>
                 )}
               </button>
             </div>

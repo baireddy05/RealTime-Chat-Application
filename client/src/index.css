@@ -1254,6 +1254,95 @@ img.emoji {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), 0px);
 }
 
+/* ── Redesigned Chat Composer Dock & Smooth Mobile Keyboard Transition ── */
+.composer-dock-wrapper {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 10px);
+  transition:
+    padding 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root.ime-open .composer-dock-wrapper,
+.composer-dock-wrapper[data-kb-open="true"] {
+  padding-bottom: 6px !important;
+}
+
+.composer-shell {
+  background: var(--glass-heavy);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid var(--glass-border);
+  border-top-color: var(--glass-border-specular);
+  box-shadow: 0 8px 28px -8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition:
+    border-radius 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="light"] .composer-shell {
+  box-shadow: 0 6px 24px -6px rgba(15, 23, 42, 0.1), inset 0 1px 0 #ffffff;
+}
+
+.composer-shell[data-focused="true"] {
+  border-color: rgb(var(--accent-primary-rgb) / 0.45) !important;
+  border-top-color: rgb(var(--accent-primary-rgb) / 0.65) !important;
+  box-shadow:
+    0 12px 30px -8px rgba(0, 0, 0, 0.42),
+    0 0 0 1px rgb(var(--accent-primary-rgb) / 0.16),
+    0 0 22px -6px rgb(var(--accent-primary-rgb) / 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+:root[data-theme="light"] .composer-shell[data-focused="true"] {
+  box-shadow:
+    0 10px 26px -6px rgba(15, 23, 42, 0.14),
+    0 0 0 1px rgb(var(--accent-primary-rgb) / 0.22),
+    0 0 18px -4px rgb(var(--accent-primary-rgb) / 0.16),
+    inset 0 1px 0 #ffffff;
+}
+
+.composer-fade-scrim {
+  background: linear-gradient(
+    to top,
+    rgba(var(--bg-chat-rgb), 0.72) 0%,
+    rgba(var(--bg-chat-rgb), 0.28) 55%,
+    transparent 100%
+  );
+}
+
+@keyframes composerTrayIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-composer-tray {
+  animation: composerTrayIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
+}
+
+.chat-date-pill {
+  background: rgba(var(--bg-surface-rgb), 0.8);
+  color: rgb(var(--txt-secondary-rgb));
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.18);
+}
+
+:root[data-theme="light"] .chat-date-pill {
+  background: rgba(255, 255, 255, 0.88);
+  color: rgb(var(--txt-secondary-rgb));
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.08);
+}
+
 
 
 /* Prevent default callout on long press on mobile for message bubbles */
@@ -1347,6 +1436,7 @@ img.emoji {
   .animate-fadeIn,
   .animate-scaleIn,
   .animate-slideUp,
+  .animate-composer-tray,
   .animate-messageIn,
   .animate-modalIn,
   .tick-pop {

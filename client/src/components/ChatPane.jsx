@@ -60,6 +60,7 @@ import { useBackHandler } from "../lib/backNavigation";
 import { downloadFile, triggerBlobDownload } from "../lib/download";
 import { imageSnippet } from "../lib/attachments";
 import { isEncryptedMessage, getConversationKey, decryptMessage } from "../lib/crypto";
+import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 
 const getPinnedPreview = (msg, fallbackDecryptedText) => {
   if (!msg) return "";
@@ -96,10 +97,10 @@ const MESSAGE_PAGE_SIZE = 60;
 
 
 const ChatHeader = memo(() => (
-  <div className="pt-4 pb-2 px-4 flex flex-col items-center gap-2 select-none w-full">
-    <div className="flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/[0.04] dark:bg-[var(--glass-heavy)] text-zinc-600 dark:text-zinc-400 text-[11px] max-w-md text-center border border-black/10 dark:border-[var(--glass-border)] shadow-sm">
-      <span className="material-symbols-outlined text-zinc-500 dark:text-zinc-300 text-sm">lock</span>
-      <span>Messages and calls are end-to-end encrypted.</span>
+  <div className="pt-3.5 pb-1.5 px-4 flex flex-col items-center gap-2 select-none w-full">
+    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full chat-date-pill backdrop-blur-md text-[11px] font-medium max-w-md text-center">
+      <span className="material-symbols-outlined text-[13px] text-accent-primary">lock</span>
+      <span>Messages and calls are end-to-end encrypted</span>
     </div>
   </div>
 ));
@@ -107,6 +108,7 @@ const ChatHeader = memo(() => (
 const ChatPane = ({ onBack }) => {
   const theme = useThemeStore((s) => s.theme);
   const activeUiThemeId = useThemeStore((s) => s.uiThemeId);
+  const { isOpen: isKeyboardOpen } = useMobileKeyboard();
 
   useEffect(() => {
     let cancelled = false;
@@ -415,24 +417,45 @@ const ChatPane = ({ onBack }) => {
 
   const wasAtBottomOnFocusRef = useRef(true);
   const isUserTouchScrollingRef = useRef(false);
+  const touchStartXRef = useRef(0);
   const touchStartYRef = useRef(0);
 
   useEffect(() => {
+    let focusRaf = null;
+    let settleT1 = null;
+    let settleT2 = null;
+
+    const pinIfBottom = () => {
+      const el = scrollerElementRef.current;
+      if (!el) return;
+      if (isAtBottomRef.current || wasAtBottomOnFocusRef.current) {
+        el.scrollTop = el.scrollHeight;
+      }
+    };
+
     const onFocusIn = (e) => {
       if (e.target?.tagName === "TEXTAREA" || e.target?.tagName === "INPUT") {
         wasAtBottomOnFocusRef.current = isAtBottomRef.current;
+        if (isAtBottomRef.current) {
+          focusRaf = requestAnimationFrame(pinIfBottom);
+          settleT1 = setTimeout(pinIfBottom, 110);
+          settleT2 = setTimeout(pinIfBottom, 260);
+        }
       }
     };
     const onFocusOut = (e) => {
       if (e.target?.tagName === "TEXTAREA" || e.target?.tagName === "INPUT") {
         setTimeout(() => {
           wasAtBottomOnFocusRef.current = false;
-        }, 300);
+        }, 320);
       }
     };
     window.addEventListener("focusin", onFocusIn);
     window.addEventListener("focusout", onFocusOut);
     return () => {
+      if (focusRaf) cancelAnimationFrame(focusRaf);
+      clearTimeout(settleT1);
+      clearTimeout(settleT2);
       window.removeEventListener("focusin", onFocusIn);
       window.removeEventListener("focusout", onFocusOut);
     };
@@ -530,7 +553,9 @@ const ChatPane = ({ onBack }) => {
     const vv = typeof window !== "undefined" ? window.visualViewport : null;
     let resizeRafId = null;
 
-    const handleResize = () => {
+    let settleTimer = null;
+
+    const syncScrollOrMenu = () => {
       if (resizeRafId) return;
       resizeRafId = requestAnimationFrame(() => {
         resizeRafId = null;
@@ -562,6 +587,17 @@ const ChatPane = ({ onBack }) => {
       });
     };
 
+    const handleResize = () => {
+      syncScrollOrMenu();
+    };
+
+    const handleNativeIme = () => {
+      syncScrollOrMenu();
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(syncScrollOrMenu, 220);
+    };
+
+    window.addEventListener("pulse:ime", handleNativeIme);
     if (vv) {
       vv.addEventListener("resize", handleResize, { passive: true });
     } else {
@@ -570,6 +606,8 @@ const ChatPane = ({ onBack }) => {
 
     return () => {
       if (resizeRafId) cancelAnimationFrame(resizeRafId);
+      clearTimeout(settleTimer);
+      window.removeEventListener("pulse:ime", handleNativeIme);
       if (vv) {
         vv.removeEventListener("resize", handleResize);
       } else {
@@ -1082,6 +1120,7 @@ const ChatPane = ({ onBack }) => {
 
   return (
     <div 
+      data-keyboard-open={isKeyboardOpen ? "true" : "false"}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -1091,6 +1130,7 @@ const ChatPane = ({ onBack }) => {
         "--bubble-outgoing-text": themeStyles.bubbleOutgoingText,
         "--bubble-incoming-surface": themeStyles.bubbleIncomingSurface,
         "--bubble-incoming-text": themeStyles.bubbleIncomingText,
+        "--chat-accent": themeStyles.accentColor || "rgb(var(--accent-primary-rgb))",
       }}
       className="h-full w-full flex flex-col overflow-hidden relative text-on-surface bg-transparent"
     >
@@ -1145,30 +1185,30 @@ const ChatPane = ({ onBack }) => {
           </div>
         </div>
       )}
-      {/* Monochromatic Glass Chat Header */}
-      {/* Monochromatic Glass Chat Header */}
-      <div
-        className="flex items-center justify-between px-3 sm:px-4 xl:px-6 py-2.5 sm:py-3 bg-[var(--glass-header)] backdrop-blur-2xl border-b border-[var(--glass-border)] shadow-sm z-30 flex-shrink-0 relative"
+      {/* Redesigned Frosted Glass Chat Header */}
+      <header
+        className="flex items-center justify-between gap-2 px-2.5 sm:px-4 xl:px-5 pb-2.5 bg-[var(--glass-header)] backdrop-blur-2xl border-b border-[var(--glass-border)] shadow-[0_4px_20px_-8px_rgba(0,0,0,0.22)] z-30 flex-shrink-0 relative"
         style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 10px)" }}
       >
         {isSearchOpen ? (
           <div className="flex items-center gap-2 w-full animate-fadeIn">
             <button
+              type="button"
               onClick={() => {
                 setIsSearchOpen(false);
                 setSearchQuery("");
                 setSearchMatchIndex(0);
               }}
-              className="p-1.5 rounded-xl text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-95 transition-all shrink-0 cursor-pointer"
               title="Close search"
             >
-              <span className="material-symbols-outlined text-lg">arrow_back</span>
+              <span className="material-symbols-outlined text-[20px]">arrow_back</span>
             </button>
-            <div className="flex-1 flex items-center bg-black/[0.04] dark:bg-[var(--glass-heavy)] border border-black/10 dark:border-[var(--glass-border)] rounded-xl px-3 py-1.5 gap-2 min-w-0">
-              <span className="material-symbols-outlined text-zinc-500 dark:text-zinc-400 text-sm">search</span>
+            <div className="flex-1 flex items-center bg-black/[0.04] dark:bg-white/[0.06] border border-[var(--glass-border)] focus-within:border-accent-primary/50 rounded-full px-3.5 py-1.5 gap-2 min-w-0 transition-colors">
+              <Search size={14} className="text-theme-muted shrink-0" />
               <input
                 type="text"
-                placeholder="Search messages..."
+                placeholder="Search in conversation..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -1176,37 +1216,40 @@ const ChatPane = ({ onBack }) => {
                 }}
                 onKeyDown={handleSearchKeyDown}
                 autoFocus
-                className="bg-transparent text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none flex-1 min-w-0"
+                className="bg-transparent text-[13px] text-theme-main placeholder:text-theme-muted/70 focus:outline-none flex-1 min-w-0"
               />
               {searchQuery && (
                 <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 px-1 font-mono select-none">
+                  <span className="text-[10.5px] font-mono tabular-nums px-1.5 py-0.5 rounded-full bg-[var(--glass-hover)] text-theme-muted select-none">
                     {searchMatches.length > 0 ? `${searchMatchIndex + 1}/${searchMatches.length}` : "0"}
                   </span>
                   {searchMatches.length > 0 && (
-                    <div className="flex items-center">
+                    <div className="flex items-center gap-0.5">
                       <button
+                        type="button"
                         onClick={handlePrevMatch}
-                        className="p-1 rounded text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors"
+                        className="p-1 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                         title="Previous match (Shift+Enter)"
                       >
-                        <ChevronUp size={13} />
+                        <ChevronUp size={14} />
                       </button>
                       <button
+                        type="button"
                         onClick={handleNextMatch}
-                        className="p-1 rounded text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors"
+                        className="p-1 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                         title="Next match (Enter)"
                       >
-                        <ChevronDown size={13} />
+                        <ChevronDown size={14} />
                       </button>
                     </div>
                   )}
                   <button
+                    type="button"
                     onClick={() => {
                       setSearchQuery("");
                       setSearchMatchIndex(0);
                     }}
-                    className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white p-0.5 rounded"
+                    className="p-1 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                   >
                     <X size={13} />
                   </button>
@@ -1216,47 +1259,54 @@ const ChatPane = ({ onBack }) => {
           </div>
         ) : (
           <>
-            <div
-              onClick={() => {
-                if (selectedChat.type === "room") setIsGroupInfoOpen(true);
-                else setContactInfoUserId(selectedChat.id);
-              }}
-              title={selectedChat.type === "room" ? "Group info" : "Contact info"}
-              className="flex items-center gap-2.5 sm:gap-3 min-w-0 cursor-pointer group select-none"
-            >
+            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
               {onBack && (
-                <button onClick={(e) => { e.stopPropagation(); onBack(); }}
-                  className="md:hidden p-1.5 text-zinc-500 hover:text-zinc-900 rounded-xl hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 flex-shrink-0 transition-colors mr-0.5" title="Back to conversations">
-                  <span className="material-symbols-outlined text-lg">arrow_back</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onBack();
+                  }}
+                  className="md:hidden w-9 h-9 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 flex-shrink-0 transition-all cursor-pointer"
+                  title="Back to conversations"
+                >
+                  <span className="material-symbols-outlined text-[20px]">arrow_back</span>
                 </button>
               )}
-              {selectedChat.type === "room" ? (
-                <div className="relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold shrink-0 shadow-md">
-                  <span className="material-symbols-outlined text-xl">groups</span>
-                </div>
-              ) : (
-                <div className="relative shrink-0 w-9 h-9 sm:w-10 sm:h-10">
-                  <img
-                    src={selectedChat.profilePic || selectedChat.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedChat.name || selectedChat.username || "Chat")}&background=27272a&color=ffffff`}
-                    alt={selectedChat.name || selectedChat.username || "Chat"}
-                    className="w-full h-full rounded-full object-cover shadow-sm border border-black/10 dark:border-white/10"
-                  />
-                  {isUserOnline && (
-                    <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full ring-2 ring-white dark:ring-[#121117] z-10 bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]" />
-                  )}
-                </div>
-              )}
-              <div className="flex flex-col min-w-0">
-                <div className="flex items-center gap-2 truncate">
-                  <h2 className="text-zinc-900 dark:text-white font-semibold truncate text-sm sm:text-base tracking-tight">
-                    {(selectedChat.name || selectedChat.username || "Chat").replace(/^#/, "")}
-                  </h2>
-                </div>
-                <div className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 text-[11px] sm:text-xs truncate">
-                  <span className="text-zinc-400 dark:text-zinc-500 font-bold">•</span>
-                  <span className="truncate">
+
+              <div
+                onClick={() => {
+                  if (selectedChat.type === "room") setIsGroupInfoOpen(true);
+                  else setContactInfoUserId(selectedChat.id);
+                }}
+                title={selectedChat.type === "room" ? "Group info" : "Contact info"}
+                className="flex items-center gap-2.5 sm:gap-3 min-w-0 cursor-pointer group select-none py-0.5 pr-2 rounded-2xl hover:bg-[var(--glass-hover)]/60 transition-colors"
+              >
+                {selectedChat.type === "room" ? (
+                  <div className="relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-zinc-800 to-zinc-950 text-white dark:from-white dark:to-zinc-200 dark:text-zinc-900 font-bold shrink-0 shadow-sm ring-1 ring-black/10 dark:ring-white/20">
+                    <span className="material-symbols-outlined text-[20px]">groups</span>
+                  </div>
+                ) : (
+                  <div className="relative shrink-0 w-9 h-9 sm:w-10 sm:h-10">
+                    <img
+                      src={selectedChat.profilePic || selectedChat.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedChat.name || selectedChat.username || "Chat")}&background=27272a&color=ffffff`}
+                      alt={selectedChat.name || selectedChat.username || "Chat"}
+                      className="w-full h-full rounded-full object-cover shadow-sm ring-1 ring-black/10 dark:ring-white/15 group-hover:scale-[1.03] transition-transform"
+                    />
+                    {isUserOnline && (
+                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full ring-2 ring-white dark:ring-[#121117] z-10 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]" />
+                    )}
+                  </div>
+                )}
+                <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h2 className="text-theme-main font-semibold truncate text-[15px] sm:text-[16px] leading-tight tracking-tight group-hover:text-accent-primary transition-colors">
+                      {(selectedChat.name || selectedChat.username || "Chat").replace(/^#/, "")}
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] sm:text-[11.5px] leading-tight mt-0.5 truncate text-theme-muted">
                     {activeTypers.length > 0 ? (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 animate-fadeIn">
+                      <span className="text-emerald-500 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 animate-fadeIn">
                         {selectedChat.type === "room" ? (
                           <span className="truncate">{activeTypers.join(", ")} {activeTypers.length === 1 ? "is" : "are"} typing</span>
                         ) : (
@@ -1269,68 +1319,75 @@ const ChatPane = ({ onBack }) => {
                         </span>
                       </span>
                     ) : selectedChat.type === "room" ? (
-                      `${selectedChat.members?.length || 1} participants • Group`
+                      <span className="truncate">{selectedChat.members?.length || 1} members</span>
                     ) : isUserOnline ? (
-                      "online"
+                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
+                        <span>Active now</span>
+                      </span>
                     ) : (
-                      "offline"
+                      <span>Offline</span>
                     )}
-                  </span>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Monochromatic Header Action Dock */}
-            <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
+            {/* Consolidated Floating Pill Action Dock */}
+            <div className="flex items-center gap-0.5 p-1 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-[var(--glass-border)] shrink-0">
               <button
                 onClick={() => handleStartCall("audio")}
-                className="p-1.5 sm:p-2 rounded-xl bg-black/[0.03] text-zinc-700 hover:text-zinc-950 hover:bg-black/[0.08] border border-black/5 dark:bg-white/5 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 dark:border-white/5 transition-all"
-                title="Start Voice Call"
+                className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
+                title="Voice Call"
                 type="button"
               >
-                <span className="material-symbols-outlined text-lg">call</span>
+                <span className="material-symbols-outlined text-[18px]">call</span>
               </button>
               <button
                 onClick={() => handleStartCall("video")}
-                className="p-1.5 sm:p-2 rounded-xl bg-black/[0.03] text-zinc-700 hover:text-zinc-950 hover:bg-black/[0.08] border border-black/5 dark:bg-white/5 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 dark:border-white/5 transition-all"
-                title="Start Video Call"
+                className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
+                title="Video Call"
                 type="button"
               >
-                <span className="material-symbols-outlined text-lg">videocam</span>
+                <span className="material-symbols-outlined text-[18px]">videocam</span>
               </button>
               <button
                 onClick={() => setIsSearchOpen(true)}
-                className="hidden sm:flex p-2 rounded-xl bg-black/[0.03] text-zinc-700 hover:text-zinc-950 hover:bg-black/[0.08] border border-black/5 dark:bg-white/5 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 dark:border-white/5 transition-all"
+                className="hidden sm:flex w-8 h-8 rounded-full items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
                 title="Search in thread"
                 type="button"
               >
-                <span className="material-symbols-outlined text-lg">search</span>
+                <span className="material-symbols-outlined text-[18px]">search</span>
               </button>
               <button
                 onClick={() => setIsQuickNotesOpen(true)}
-                className="hidden sm:flex p-2 rounded-xl bg-black/[0.03] text-zinc-700 hover:text-zinc-950 hover:bg-black/[0.08] border border-black/5 dark:bg-white/5 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 dark:border-white/5 transition-all"
+                className="hidden lg:flex w-8 h-8 rounded-full items-center justify-center text-amber-500/85 hover:text-amber-500 hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
                 title="Scratchpad & Notes"
                 type="button"
               >
-                <StickyNote size={17} className="text-amber-500" />
+                <StickyNote size={16} />
               </button>
               <button
                 onClick={() => setIsTasksOpen(true)}
-                className="hidden sm:flex p-2 rounded-xl bg-black/[0.03] text-zinc-700 hover:text-zinc-950 hover:bg-black/[0.08] border border-black/5 dark:bg-white/5 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 dark:border-white/5 transition-all"
+                className="hidden lg:flex w-8 h-8 rounded-full items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-90 transition-all cursor-pointer"
                 title="Tasks for this chat"
                 type="button"
               >
-                <span className="material-symbols-outlined text-lg">task_alt</span>
+                <span className="material-symbols-outlined text-[18px]">task_alt</span>
               </button>
 
           <div className="relative" ref={chatOptionsRef}>
             <button
               onClick={openChatOptions}
-              className="p-1.5 sm:p-2 rounded-xl bg-black/[0.03] text-zinc-700 hover:text-zinc-950 hover:bg-black/[0.08] border border-black/5 dark:bg-white/5 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 dark:border-white/5 transition-all"
+              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
+                showChatOptions
+                  ? "bg-accent-primary/15 text-accent-primary"
+                  : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
+              }`}
               title="Thread details"
               type="button"
             >
-              <span className="material-symbols-outlined text-lg">more_vert</span>
+              <span className="material-symbols-outlined text-[18px]">more_vert</span>
             </button>
             {showChatOptions && typeof document !== "undefined" && createPortal(
                 <>
@@ -1534,7 +1591,7 @@ const ChatPane = ({ onBack }) => {
         </div>
         </>
       )}
-      </div>
+      </header>
 
       {/* Bulk Action Header for Selection Mode */}
       {isSelectionMode && (
@@ -1669,24 +1726,77 @@ const ChatPane = ({ onBack }) => {
       {/* Messages */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative w-full">
         {isMessagesLoading ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-3">
-            <Loader className="size-6 animate-spin text-accent-primary" />
-            <span className="text-[12px] text-theme-muted">Loading...</span>
+          <div className="flex-1 flex flex-col justify-end px-4 sm:px-6 md:px-8 py-6 gap-3 select-none">
+            <div className="w-[54%] sm:w-[38%] h-12 rounded-[20px] rounded-bl-[6px] bg-black/[0.05] dark:bg-white/[0.06] animate-pulse" />
+            <div className="self-end w-[48%] sm:w-[34%] h-10 rounded-[20px] rounded-br-[6px] bg-accent-primary/15 animate-pulse" />
+            <div className="w-[62%] sm:w-[44%] h-14 rounded-[20px] rounded-bl-[6px] bg-black/[0.05] dark:bg-white/[0.06] animate-pulse" />
+            <div className="flex items-center justify-center gap-2 pt-2 text-[11px] text-theme-muted">
+              <Loader className="size-3.5 animate-spin text-accent-primary" />
+              <span>Syncing messages...</span>
+            </div>
           </div>
         ) : displayedMessages.length === 0 ? (
-          <div className="text-center text-theme-muted mt-8 text-[13px]">
-            {searchQuery ? `No messages matching "${searchQuery}"` : "No messages yet. Start the conversation!"}
+          <div className="flex-1 flex items-center justify-center px-5 py-8 select-none">
+            {searchQuery ? (
+              <div className="px-5 py-4 rounded-2xl chat-date-pill backdrop-blur-xl text-center max-w-xs space-y-1.5 animate-fadeIn">
+                <Search size={20} className="mx-auto text-theme-muted opacity-70" />
+                <p className="text-[13px] font-semibold text-theme-main">No matching messages</p>
+                <p className="text-[11px] text-theme-muted">Nothing matched &ldquo;{searchQuery}&rdquo;</p>
+              </div>
+            ) : (
+              <div className="w-full max-w-sm rounded-3xl bg-[var(--glass-surface)] backdrop-blur-xl border border-[var(--glass-border)] p-5 sm:p-6 text-center shadow-glass space-y-4 animate-scaleIn">
+                <div className="relative mx-auto w-14 h-14">
+                  {selectedChat.type === "room" ? (
+                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-zinc-800 to-zinc-950 text-white dark:from-white dark:to-zinc-200 dark:text-zinc-900 flex items-center justify-center shadow-md">
+                      <span className="material-symbols-outlined text-[28px]">groups</span>
+                    </div>
+                  ) : (
+                    <img
+                      src={selectedChat.profilePic || selectedChat.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedChat.name || selectedChat.username || "Chat")}&background=27272a&color=ffffff`}
+                      alt={selectedChat.name || "Chat"}
+                      className="w-14 h-14 rounded-full object-cover ring-2 ring-accent-primary/25 shadow-md"
+                    />
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-[15px] font-bold text-theme-main truncate">
+                    {(selectedChat.name || selectedChat.username || "Chat").replace(/^#/, "")}
+                  </h3>
+                  <p className="text-[11.5px] text-theme-muted leading-relaxed">
+                    Say hello to start your end-to-end encrypted thread.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                  {["Hey! 👋", "How's it going?", "Got a minute?"].map((starter) => (
+                    <button
+                      key={starter}
+                      type="button"
+                      onClick={() => sendMessage({ text: starter })}
+                      className="px-3 py-1.5 rounded-full text-[11.5px] font-semibold bg-black/[0.05] hover:bg-accent-primary/15 text-theme-main hover:text-accent-primary dark:bg-white/[0.07] dark:hover:bg-accent-primary/20 border border-[var(--glass-border)] hover:border-accent-primary/40 transition-all active:scale-95 cursor-pointer"
+                    >
+                      {starter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div
             ref={scrollerElementRef}
             onTouchStart={(e) => {
               isUserTouchScrollingRef.current = true;
+              touchStartXRef.current = e.touches?.[0]?.clientX || 0;
               touchStartYRef.current = e.touches?.[0]?.clientY || 0;
             }}
             onTouchMove={(e) => {
+              const currentX = e.touches?.[0]?.clientX || 0;
               const currentY = e.touches?.[0]?.clientY || 0;
-              if (Math.abs(currentY - touchStartYRef.current) > 20) {
+              const dx = Math.abs(currentX - touchStartXRef.current);
+              const dy = Math.abs(currentY - touchStartYRef.current);
+              // Only dismiss the soft keyboard during a clear vertical scroll drag,
+              // never during horizontal swipe-to-reply gestures.
+              if (dy > 32 && dy > dx * 1.4) {
                 const active = document.activeElement;
                 if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) {
                   active.blur();
@@ -1718,13 +1828,13 @@ const ChatPane = ({ onBack }) => {
                   <button
                     type="button"
                     onClick={() => setVisibleCount((c) => c + MESSAGE_PAGE_SIZE)}
-                    className="px-3.5 py-1.5 rounded-full bg-black/[0.04] dark:bg-[var(--glass-heavy)] border border-black/10 dark:border-[var(--glass-border)] text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:text-accent-primary hover:border-accent-primary/40 transition-colors shadow-sm"
+                    className="px-3.5 py-1.5 rounded-full chat-date-pill backdrop-blur-md text-[11px] font-semibold hover:text-accent-primary hover:border-accent-primary/40 transition-colors cursor-pointer"
                   >
                     Show earlier messages ({hiddenEarlierCount} more)
                   </button>
                 </div>
               )}
-              <div className="flex flex-col min-h-0 w-full pb-3">
+              <div className="flex flex-col min-h-0 w-full pb-3.5">
               {visibleMessages.map((message, index, currentList) => (
                 <MessageBubble
                   key={message._id || message.tempId || `${message.createdAt || index}-${index}`}
@@ -1765,9 +1875,9 @@ const ChatPane = ({ onBack }) => {
               ))}
               {/* Real-time Incoming Typing Indicator Speech Bubble */}
               {activeTypers.length > 0 && (
-                <div className="flex items-end gap-2 px-4 sm:px-6 md:px-8 my-2 animate-messageIn select-none">
+                <div className="flex items-end gap-2 px-3 sm:px-5 md:px-7 mt-2 mb-1 animate-messageIn select-none">
                   {selectedChat.type === "room" ? (
-                    <div className="w-8 h-8 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center text-[11px] font-bold shrink-0 shadow-sm border border-black/10 dark:border-white/10 mb-0.5">
+                    <div className="w-7 h-7 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm border border-black/10 dark:border-white/10 mb-0.5">
                       {(activeTypers[0] || "U").slice(0, 2).toUpperCase()}
                     </div>
                   ) : (
@@ -1778,47 +1888,51 @@ const ChatPane = ({ onBack }) => {
                         `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedChat.name)}&background=27272a&color=ffffff`
                       }
                       alt={selectedChat.name}
-                      className="w-8 h-8 rounded-full object-cover shadow-sm border border-black/10 dark:border-white/10 shrink-0 mb-0.5"
+                      className="w-7 h-7 rounded-full object-cover shadow-sm border border-black/10 dark:border-white/10 shrink-0 mb-0.5"
                     />
                   )}
                   <div className="flex flex-col items-start max-w-[80%]">
                     {selectedChat.type === "room" && (
-                      <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 ml-1 mb-1 truncate">
+                      <span className="text-[11px] font-semibold text-theme-muted ml-1 mb-0.5 truncate">
                         {activeTypers.join(", ")}
                       </span>
                     )}
                     <div
-                      className="px-4 py-3 rounded-2xl rounded-bl-[4px] shadow-sm flex items-center gap-1.5 backdrop-blur-xl border border-black/5 dark:border-white/10"
+                      className="px-3.5 py-2.5 rounded-[20px] rounded-bl-[5px] shadow-sm flex items-center gap-1.5 backdrop-blur-xl border"
                       style={{
-                        backgroundColor: themeStyles.bubbleIncomingSurface,
+                        background: themeStyles.bubbleIncomingSurface,
                         color: themeStyles.bubbleIncomingText,
+                        borderColor: "var(--bubble-incoming-border)",
                       }}
                     >
-                      <span className="w-2 h-2 rounded-full bg-zinc-600 dark:bg-zinc-300 animate-typing-dot-1" />
-                      <span className="w-2 h-2 rounded-full bg-zinc-600 dark:bg-zinc-300 animate-typing-dot-2" />
-                      <span className="w-2 h-2 rounded-full bg-zinc-600 dark:bg-zinc-300 animate-typing-dot-3" />
+                      <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-1" />
+                      <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-2" />
+                      <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-3" />
                     </div>
                   </div>
                 </div>
               )}
             </div>
               {/* Scroll bottom sentinel with automatic hardware anchor */}
-              <div ref={messagesEndRef} className="h-2 w-full shrink-0" style={{ overflowAnchor: "auto" }} />
+              <div ref={messagesEndRef} className="h-3 w-full shrink-0" style={{ overflowAnchor: "auto" }} />
             </div>
           </div>
         )}
+
+        {/* Bottom fade scrim above the floating composer */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 composer-fade-scrim z-20" />
 
         {/* Floating Scroll-to-Bottom Button */}
         {showScrollBottomBtn && (
           <button
             type="button"
             onClick={() => scrollToBottom("smooth")}
-            className="absolute right-4 sm:right-6 bottom-4 z-30 flex items-center justify-center w-10 h-10 rounded-full bg-white/95 dark:bg-[#1e1d26]/95 text-zinc-700 dark:text-zinc-200 shadow-2xl border border-black/10 dark:border-white/10 hover:scale-110 active:scale-95 transition-all backdrop-blur-xl animate-fadeIn cursor-pointer"
+            className="absolute right-3.5 sm:right-6 bottom-3.5 z-30 flex items-center justify-center w-10 h-10 rounded-full bg-[var(--glass-heavy-opaque)] text-theme-main shadow-2xl border border-[var(--glass-border)] hover:border-accent-primary/45 hover:scale-105 active:scale-90 transition-all backdrop-blur-xl animate-fadeIn cursor-pointer"
             title="Scroll to bottom"
           >
-            <span className="material-symbols-outlined text-xl">arrow_downward</span>
+            <span className="material-symbols-outlined text-[20px]">arrow_downward</span>
             {unreadBelowCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] font-bold flex items-center justify-center shadow-md animate-pulse">
+              <span className="absolute -top-1.5 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-accent-primary text-black font-mono text-[9.5px] font-bold flex items-center justify-center shadow-md">
                 {unreadBelowCount}
               </span>
             )}
@@ -1826,27 +1940,30 @@ const ChatPane = ({ onBack }) => {
         )}
       </div>
 
-
-
       {/* Pending scheduled messages banner */}
       {scheduledMessages && scheduledMessages.length > 0 && (
-        <div className="px-5 py-2 flex items-center justify-between text-[12px] text-accent-primary bg-[var(--glass-surface)] backdrop-blur-xl border-t border-[var(--glass-border)] animate-fadeIn">
+        <div className="px-4 sm:px-5 py-1.5 flex items-center justify-between text-[11.5px] text-accent-primary bg-[var(--glass-surface)] backdrop-blur-xl border-t border-[var(--glass-border)] animate-fadeIn">
           <div className="flex items-center gap-2">
-            <Clock size={14} className="text-accent-primary animate-pulse flex-shrink-0" />
+            <Clock size={13} className="text-accent-primary animate-pulse flex-shrink-0" />
             <span className="font-medium">
               {scheduledMessages.length} scheduled {scheduledMessages.length === 1 ? "message" : "messages"} pending
             </span>
           </div>
           <button
+            type="button"
             onClick={() => setIsScheduledOpen(true)}
-            className="px-2.5 py-1 rounded-lg bg-accent-primary/15 hover:bg-accent-primary/25 text-accent-primary text-[11px] font-semibold transition-all cursor-pointer"
+            className="px-2.5 py-0.5 rounded-full bg-accent-primary/15 hover:bg-accent-primary/25 text-accent-primary text-[11px] font-semibold transition-all cursor-pointer"
           >
             View
           </button>
         </div>
       )}
 
-      <MessageInput droppedFile={droppedFile} onClearDroppedFile={() => setDroppedFile(null)} />
+      <MessageInput
+        droppedFile={droppedFile}
+        onClearDroppedFile={() => setDroppedFile(null)}
+        isKeyboardOpen={isKeyboardOpen}
+      />
       {activeImage && (
         <ImageModal
           imageUrl={activeImage}

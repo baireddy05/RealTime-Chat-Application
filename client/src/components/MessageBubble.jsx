@@ -1,6 +1,6 @@
 import { memo, Fragment, useRef, useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { Loader, Ban, Clock, Star, Reply, Check, CheckCheck, Pin, Forward, Flame, Plus, MessageCircle, Edit3, Trash2, Copy, ChevronDown, Languages, Volume2, VolumeX, X, EyeOff, MapPin, Navigation } from "lucide-react";
+import { Loader, Ban, Clock, Star, Reply, Check, CheckCheck, Pin, Forward, Flame, Plus, MessageCircle, Edit3, Trash2, Copy, Languages, Volume2, VolumeX, X, EyeOff, MapPin, Navigation, SmilePlus, MoreHorizontal } from "lucide-react";
 import FormattedMessageText from "./FormattedMessageText";
 import LinkPreview from "./LinkPreview";
 import AudioMessagePlayer from "./AudioMessagePlayer";
@@ -608,25 +608,33 @@ const MessageBubble = memo(({
     }, 400);
   };
   const prevMessage = index > 0 ? currentList[index - 1] : null;
+  const showDateDivider = !prevMessage || isDifferentDay(prevMessage.createdAt, message.createdAt);
   const prevSenderId = prevMessage ? (prevMessage.senderId?._id || prevMessage.senderId) : null;
   const currentSenderId = message.senderId?._id || message.senderId;
   const isSameSenderAsPrev =
-    prevSenderId != null && currentSenderId != null && String(prevSenderId) === String(currentSenderId);
+    !showDateDivider &&
+    !prevMessage?.isSystemMessage &&
+    prevSenderId != null &&
+    currentSenderId != null &&
+    String(prevSenderId) === String(currentSenderId);
 
   const nextMessage = index < currentList.length - 1 ? currentList[index + 1] : null;
+  const nextIsDifferentDay = !nextMessage || isDifferentDay(message.createdAt, nextMessage.createdAt);
   const nextSenderId = nextMessage ? (nextMessage.senderId?._id || nextMessage.senderId) : null;
   const isSameSenderAsNext =
-    nextSenderId != null && currentSenderId != null && String(nextSenderId) === String(currentSenderId);
+    !nextIsDifferentDay &&
+    !nextMessage?.isSystemMessage &&
+    nextSenderId != null &&
+    currentSenderId != null &&
+    String(nextSenderId) === String(currentSenderId);
 
-  const showDateDivider = !prevMessage || isDifferentDay(prevMessage.createdAt, message.createdAt);
-
-  // Authentic speech bubble curvature & corner tail
+  // Refined iMessage / Telegram Modern cluster curvature with subtle 5px tail corner
   const bubbleRadius = isMine
-    ? `${isSameSenderAsPrev ? "rounded-tr-[8px]" : "rounded-tr-[20px]"} ${
-        isSameSenderAsNext ? "rounded-br-[8px]" : "rounded-br-[4px]"
+    ? `${isSameSenderAsPrev ? "rounded-tr-[6px]" : "rounded-tr-[20px]"} ${
+        isSameSenderAsNext ? "rounded-br-[6px]" : "rounded-br-[5px]"
       } rounded-tl-[20px] rounded-bl-[20px]`
-    : `${isSameSenderAsPrev ? "rounded-tl-[8px]" : "rounded-tl-[20px]"} ${
-        isSameSenderAsNext ? "rounded-bl-[8px]" : "rounded-bl-[4px]"
+    : `${isSameSenderAsPrev ? "rounded-tl-[6px]" : "rounded-tl-[20px]"} ${
+        isSameSenderAsNext ? "rounded-bl-[6px]" : "rounded-bl-[5px]"
       } rounded-tr-[20px] rounded-br-[20px]`;
 
   const reactionGroups = (message.reactions || []).reduce((acc, r) => {
@@ -659,6 +667,19 @@ const MessageBubble = memo(({
   const isStickerOnly = !message.isDeleted && isSticker && (!message.text || !message.text.trim()) && !message.file && !message.audio && !message.videoNote && !message.location && !message.contact && !message.replyTo && !message.isForwarded && !message.isPinned;
   const isTransparentBubble = isJustEmoji || isStickerOnly;
   const isVisuallyDeleted = message.isDeleted && !isViewingWhisper;
+  const isCleanPhotoCard =
+    !isVisuallyDeleted &&
+    !isStickerOnly &&
+    Boolean(message.image) &&
+    !viewOnceUnopenedImage &&
+    !message.text &&
+    !message.file &&
+    !message.audio &&
+    !message.videoNote &&
+    !message.location &&
+    !message.contact &&
+    !(message.poll?.options?.length > 0) &&
+    !message.expiresAt;
 
   // System notices (missed calls, etc.) render as centered pills, not bubbles
   if (message.isSystemMessage) {
@@ -666,7 +687,7 @@ const MessageBubble = memo(({
       <Fragment key={message._id}>
         {showDateDivider && (
           <div className="my-3.5 flex items-center justify-center select-none w-full">
-            <span className="px-3.5 py-1 rounded-xl bg-black/40 dark:bg-zinc-800/80 backdrop-blur-xl text-zinc-100 dark:text-zinc-200 text-[11px] font-semibold tracking-wide shadow-sm border border-white/10 dark:border-white/5">
+            <span className="px-3.5 py-1 rounded-full chat-date-pill backdrop-blur-xl text-[11px] font-semibold tracking-wide">
               {formatDateDivider(message.createdAt)}
             </span>
           </div>
@@ -675,7 +696,7 @@ const MessageBubble = memo(({
           id={`msg-${message._id}`}
           className="my-1.5 flex items-center justify-center select-none w-full px-4 sm:px-6"
         >
-          <span className="px-3 py-1 rounded-full bg-black/30 dark:bg-white/10 backdrop-blur-md text-zinc-200 dark:text-zinc-300 text-[11px] font-medium shadow-sm border border-white/10 flex items-center gap-1.5">
+          <span className="px-3 py-1 rounded-full chat-date-pill backdrop-blur-md text-[11px] font-medium flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-red-400">call_missed</span>
             <span>{message.decryptedText || message.text || "Missed call"}</span>
             <span className="opacity-60 font-mono text-[10px]">
@@ -692,7 +713,7 @@ const MessageBubble = memo(({
       {/* Dynamic Date Divider */}
       {showDateDivider && (
         <div className="my-3.5 flex items-center justify-center select-none w-full">
-          <span className="px-3.5 py-1 rounded-xl bg-black/40 dark:bg-zinc-800/80 backdrop-blur-xl text-zinc-100 dark:text-zinc-200 text-[11px] font-semibold tracking-wide shadow-sm border border-white/10 dark:border-white/5">
+          <span className="px-3.5 py-1 rounded-full chat-date-pill backdrop-blur-xl text-[11px] font-semibold tracking-wide">
             {formatDateDivider(message.createdAt)}
           </span>
         </div>
@@ -703,8 +724,8 @@ const MessageBubble = memo(({
       >
         <div
           id={`msg-${message._id}`}
-          className={`msg-row flex max-w-full relative transition-all px-4 sm:px-6 md:px-8 ${
-            isSameSenderAsPrev ? "mt-1" : "mt-3.5"
+          className={`msg-row group/row flex max-w-full relative transition-all px-2.5 sm:px-5 md:px-7 ${
+            isSameSenderAsPrev ? "mt-[2px]" : "mt-3"
           } mb-0.5 ${isMine ? "justify-end" : "justify-start"}`}
         >
           {!isMine && selectedChat?.type === "room" && !isSelectionMode && (
@@ -734,8 +755,8 @@ const MessageBubble = memo(({
             </div>
           )}
 
-          <div className={`flex flex-col ${isMine && !isSelectionMode ? "items-end" : "items-start"} max-w-[85%] md:max-w-[70%] min-w-0 flex-1`}>
-            <div className={`flex items-center gap-1.5 group ${isMine && !isSelectionMode ? "flex-row-reverse" : "flex-row"} max-w-full min-w-0`}>
+          <div className={`flex flex-col ${isMine && !isSelectionMode ? "items-end" : "items-start"} max-w-[85%] sm:max-w-[74%] md:max-w-[66%] lg:max-w-[60%] min-w-0 flex-1`}>
+            <div className={`flex items-center gap-2 group ${isMine && !isSelectionMode ? "flex-row-reverse" : "flex-row"} max-w-full min-w-0`}>
               {/* Speech Bubble */}
               <div 
                 ref={bubbleRef}
@@ -769,21 +790,28 @@ const MessageBubble = memo(({
                         ? {
                             background: 'var(--bubble-outgoing-gradient)',
                             color: 'var(--bubble-outgoing-text)',
-                            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 1px 0 rgba(255, 255, 255, 0.4)',
+                            boxShadow: '0 4px 16px -4px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.32)',
                           }
                         : {
                             background: 'var(--bubble-incoming-surface)',
                             color: 'var(--bubble-incoming-text)',
                             border: '1px solid var(--bubble-incoming-border)',
-                            boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.12)',
+                            backdropFilter: 'blur(12px)',
+                            boxShadow: '0 2px 10px -4px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.14)',
                           }
                     : {}
                 }
-                className={`message-bubble-touch ${isTransparentBubble ? "py-0 px-0" : "py-2 px-3.5"} ${bubbleRadius} relative group/bubble transition-[box-shadow,border-color,opacity] duration-150 w-fit max-w-full min-w-0 ${
+                className={`message-bubble-touch ${
+                  isTransparentBubble
+                    ? "py-0 px-0"
+                    : isCleanPhotoCard
+                    ? "p-1.5"
+                    : "py-2 px-3.5"
+                } ${bubbleRadius} relative group/bubble transition-[box-shadow,border-color,opacity,transform] duration-150 w-fit max-w-full min-w-0 ${
                   message.isDeleted
-                    ? "bg-surface-container/40 text-outline italic"
+                    ? "bg-black/[0.04] dark:bg-white/[0.04] border border-[var(--glass-border)] text-theme-muted italic"
                     : isMine && !isTransparentBubble
-                    ? "border border-black/10 dark:border-white/40 shadow-sm"
+                    ? "border border-black/10 dark:border-white/25"
                     : ""
                 } ${
                   isFreshlySent
@@ -798,10 +826,10 @@ const MessageBubble = memo(({
                       e.stopPropagation();
                       scrollToMessage(message.parentMessageId._id);
                     }}
-                    className="mb-2 p-1.5 rounded-lg cursor-pointer transition-colors text-[10px] select-none bg-current/10 border-l-2 border-current/50 opacity-80 hover:opacity-100 flex items-center gap-1.5"
+                    className="mb-1.5 p-2 rounded-xl cursor-pointer transition-colors text-[11px] select-none bg-black/[0.08] dark:bg-white/[0.08] border-l-[3px] border-current/55 opacity-85 hover:opacity-100 flex items-center gap-1.5"
                   >
-                    <MessageCircle size={10} className="shrink-0" />
-                    <span className="truncate">Thread: {message.parentMessageId.decryptedText || message.parentMessageId.text || "Message"}</span>
+                    <MessageCircle size={11} className="shrink-0" />
+                    <span className="truncate font-medium">Thread: {message.parentMessageId.decryptedText || message.parentMessageId.text || "Message"}</span>
                   </div>
                 )}
                 
@@ -811,28 +839,28 @@ const MessageBubble = memo(({
                     <p className={`text-[11.5px] font-bold mb-1 tracking-tight ${getSenderColor(sender?.username)}`}>{sender?.username || "User"}</p>
                   )}
                   {message.isPinned && !message.isDeleted && (
-                    <div className="flex items-center gap-1 text-[9px] font-medium mb-1 pb-1 border-b border-current/15 opacity-75">
+                    <div className="flex items-center gap-1 text-[9.5px] font-semibold mb-1 pb-1 border-b border-current/15 opacity-75">
                       <Pin size={9} /> Pinned
                     </div>
                   )}
                   {message.isAnnouncement && !message.isDeleted && (
-                    <div className="flex items-center gap-1 text-[9px] font-bold mb-1 pb-1 border-b border-current/15 text-amber-500">
+                    <div className="flex items-center gap-1 text-[9.5px] font-bold mb-1 pb-1 border-b border-current/15 text-amber-500">
                       <span className="material-symbols-outlined text-[11px]">campaign</span> Announcement
                     </div>
                   )}
                   {message.isForwarded && !message.isDeleted && (
-                    <div className="flex items-center gap-1 text-[9px] italic mb-1 opacity-75">
+                    <div className="flex items-center gap-1 text-[9.5px] italic mb-1 opacity-75">
                       <Forward size={10} /> Forwarded
                     </div>
                   )}
                   {message.isBroadcast && !message.isDeleted && (
-                    <div className="flex items-center gap-1 text-[9px] italic mb-1 opacity-75">
+                    <div className="flex items-center gap-1 text-[9.5px] italic mb-1 opacity-75">
                       <span className="material-symbols-outlined text-[11px]">campaign</span> Broadcast
                     </div>
                   )}
                   {message.replyTo && !message.isDeleted && (
                     <div onClick={() => message.replyTo.messageId && scrollToMessage(message.replyTo.messageId)}
-                      className="mb-1.5 p-2 rounded-xl cursor-pointer transition-colors text-[11px] select-none bg-current/5 border-l-2 border-current/40 flex items-center gap-2">
+                      className="mb-1.5 px-2.5 py-1.5 rounded-xl cursor-pointer transition-colors text-[11px] select-none bg-black/[0.08] dark:bg-white/[0.08] border-l-[3px] border-current/60 flex items-center gap-2 hover:bg-black/[0.12] dark:hover:bg-white/[0.12]">
                       {message.replyTo.image && (
                         <img src={message.replyTo.image} alt="Reply preview" className="w-8 h-8 rounded object-cover flex-shrink-0 bg-black/10 dark:bg-white/10" />
                       )}
@@ -959,18 +987,36 @@ const MessageBubble = memo(({
                           (() => {
                             const isGif = isGifUrl(message.image);
                             return (
-                              <div className={`relative overflow-hidden rounded-2xl mb-1.5 max-w-full ${isGif ? 'sm:max-w-[260px] md:max-w-[280px]' : 'sm:max-w-[360px] md:max-w-[420px]'}`}>
+                              <div className={`relative overflow-hidden ${isCleanPhotoCard ? "rounded-[15px] mb-0" : "rounded-2xl mb-1.5"} max-w-full ${isGif ? 'sm:max-w-[260px] md:max-w-[280px]' : 'sm:max-w-[360px] md:max-w-[420px]'}`}>
                                 <img
                                   src={message.image}
                                   alt={isGif ? "GIF" : "Attachment"}
                                   loading="lazy"
                                   onClick={() => setActiveImage(message.image)}
-                                  className={`w-auto h-auto max-w-full ${isGif ? 'max-h-[240px] sm:max-h-[280px]' : 'max-h-[380px] sm:max-h-[460px]'} object-contain rounded-2xl cursor-pointer hover:opacity-95 transition-all active:scale-[0.99] shadow-sm block bg-black/5 dark:bg-white/5`}
+                                  className={`w-auto h-auto max-w-full ${isGif ? 'max-h-[240px] sm:max-h-[280px]' : 'max-h-[380px] sm:max-h-[460px]'} object-contain ${isCleanPhotoCard ? "rounded-[15px]" : "rounded-2xl"} cursor-pointer hover:opacity-95 transition-all active:scale-[0.99] shadow-sm block bg-black/5 dark:bg-white/5`}
                                 />
                                 {isGif && (
                                   <span className="absolute bottom-1.5 left-1.5 px-1.5 py-px rounded-md bg-black/60 text-white text-[9px] font-bold tracking-wide pointer-events-none select-none">
                                     GIF
                                   </span>
+                                )}
+                                {isCleanPhotoCard && (
+                                  <div className="absolute bottom-2 right-2 flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md text-white/95 shadow-sm select-none tabular-nums">
+                                    {message.isEdited && <span className="italic text-[9px] opacity-80">(edited)</span>}
+                                    <span>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                                    {isMine && !message.isDeleted && (
+                                      message.isOptimistic ? (
+                                        <Clock size={10} className="opacity-80 animate-pulse text-white" title="Sending..." />
+                                      ) : (
+                                        <MessageTicks
+                                          status={isReadByRecipient ? "read" : isDeliveredToRecipient ? "delivered" : "sent"}
+                                          title={statusTitle}
+                                          size={13}
+                                          className="text-white/95"
+                                        />
+                                      )
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             );
@@ -1210,8 +1256,8 @@ const MessageBubble = memo(({
                         return url ? <LinkPreview url={url} /> : null;
                       })()}
 
-                      {!message.text && !isStickerOnly && !isJustEmoji && (
-                        <div className="flex items-center justify-end gap-1 mt-1 select-none opacity-70">
+                      {!message.text && !isStickerOnly && !isJustEmoji && !isCleanPhotoCard && (
+                        <div className="flex items-center justify-end gap-1 mt-1 select-none opacity-75 tabular-nums">
                           {message.isEdited && <span className="text-[9px] italic opacity-75">(edited)</span>}
                           <span className="text-[10px] font-medium">
                             {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -1230,41 +1276,6 @@ const MessageBubble = memo(({
                         </div>
                       )}
                     </>
-                  )}
-                  
-                  {/* WhatsApp-style Hover Menu Trigger */}
-                  {!message.isDeleted && (
-                    <div
-                      role="button"
-                      onTouchStart={(e) => e.stopPropagation()}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (isMenuOpen) {
-                          setOpenMenuMessageId(null);
-                          setMenuAnchor(null);
-                        } else {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setOpenMenuMessageId(message._id);
-                          setMenuAnchor({
-                            top: rect.top,
-                            bottom: rect.bottom,
-                            left: rect.left,
-                            right: rect.right,
-                            isMine,
-                          });
-                        }
-                      }}
-                      className={`hidden md:flex absolute top-1 right-1 items-center justify-center p-0.5 rounded-full bg-black/10 dark:bg-white/10 backdrop-blur-md shadow-sm transition-opacity duration-150 cursor-pointer z-10 ${
-                        isMenuOpen
-                          ? "opacity-100 pointer-events-auto"
-                          : "opacity-0 pointer-events-none group-hover/bubble:opacity-100 group-hover/bubble:pointer-events-auto text-current"
-                      }`}
-                      title="Message options"
-                    >
-                      <ChevronDown size={14} className="opacity-80" />
-                    </div>
                   )}
                 </div>
 
@@ -1609,26 +1620,85 @@ const MessageBubble = memo(({
                   document.body
                 )}
               </div>
+
+              {/* Laptop Hover Quick-Action Pill beside bubble */}
+              {!message.isDeleted && !isSelectionMode && (
+                <div
+                  className={`hidden md:flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-sm transition-all duration-150 shrink-0 ${
+                    isMenuOpen
+                      ? "opacity-100 scale-100 pointer-events-auto"
+                      : "opacity-0 scale-95 pointer-events-none group-hover/row:opacity-100 group-hover/row:scale-100 group-hover/row:pointer-events-auto"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setReplyingTo(replySafeMessage);
+                    }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
+                    title="Reply"
+                  >
+                    <Reply size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setFullReactionPickerMsgId(message._id);
+                    }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-theme-muted hover:text-accent-primary hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
+                    title="React"
+                  >
+                    <SmilePlus size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (isMenuOpen) {
+                        setOpenMenuMessageId(null);
+                        setMenuAnchor(null);
+                      } else {
+                        const rect = (bubbleRef.current || e.currentTarget).getBoundingClientRect();
+                        setOpenMenuMessageId(message._id);
+                        setMenuAnchor({
+                          top: rect.top,
+                          bottom: rect.bottom,
+                          left: rect.left,
+                          right: rect.right,
+                          isMine,
+                        });
+                      }
+                    }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
+                    title="More options"
+                  >
+                    <MoreHorizontal size={13} />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Reactions Display below the bubble */}
             {Object.keys(reactionGroups).length > 0 && !message.isDeleted && (
-              <div className={`flex flex-wrap gap-1 max-w-[280px] sm:max-w-md ${isMine ? "justify-end mr-3 mt-1" : "justify-start ml-3 mt-1"}`}>
+              <div className={`flex flex-wrap gap-1 max-w-[280px] sm:max-w-md ${isMine ? "justify-end mr-2 mt-1" : "justify-start ml-2 mt-1"}`}>
                 {Object.values(reactionGroups).map((group) => (
                   <button
                     key={group.emoji}
                     type="button"
                     onClick={() => reactToMessage(message._id, group.emoji)}
-                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium transition-all shadow-sm border
+                    className={`reaction-pill flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold transition-all shadow-sm border cursor-pointer active:scale-95
                       ${group.hasReacted 
-                        ? "bg-accent-primary/20 text-accent-primary border-accent-primary/30 scale-[1.02]" 
-                        : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high border-[var(--glass-border)]"
+                        ? "bg-accent-primary/20 text-accent-primary border-accent-primary/40" 
+                        : "chat-date-pill hover:border-accent-primary/35"
                       }
                     `}
                     title={group.users.join(", ")}
                   >
                     <EmojiSpan text={group.emoji} />
-                    <span>{group.count}</span>
+                    <span className="tabular-nums">{group.count}</span>
                   </button>
                 ))}
               </div>
@@ -1642,6 +1712,8 @@ const MessageBubble = memo(({
   return (
     prevProps.message === nextProps.message &&
     prevProps.index === nextProps.index &&
+    prevProps.currentList?.[prevProps.index - 1] === nextProps.currentList?.[nextProps.index - 1] &&
+    prevProps.currentList?.[prevProps.index + 1] === nextProps.currentList?.[nextProps.index + 1] &&
     prevProps.isMenuOpen === nextProps.isMenuOpen &&
     prevProps.searchQuery === nextProps.searchQuery &&
     prevProps.downloadingFileId === nextProps.downloadingFileId &&

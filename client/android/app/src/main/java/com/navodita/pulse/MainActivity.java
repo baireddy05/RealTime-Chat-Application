@@ -6,6 +6,7 @@ import android.os.Bundle;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsAnimationCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
@@ -15,6 +16,9 @@ public class MainActivity extends BridgeActivity {
     public static volatile String pendingChatId = null;
     public static volatile String pendingChatType = null;
     public static volatile String pendingSenderName = null;
+    private int lastDispatchedImeCssPx = -1;
+    private boolean lastDispatchedImeOpen = false;
+    private boolean lastDispatchedImeAnimating = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -132,10 +136,75 @@ public class MainActivity extends BridgeActivity {
                 try {
                     android.view.View parent = (android.view.View) webView.getParent();
                     if (parent != null) {
+                        final float density = Math.max(1f, getResources().getDisplayMetrics().density);
                         ViewCompat.setOnApplyWindowInsetsListener(parent, (v, insets) -> {
                             v.setPadding(0, 0, 0, 0);
+                            boolean imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
+                            int imeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                            int imeCssPx = imeVisible ? Math.max(0, Math.round(imeBottomPx / density)) : 0;
+                            dispatchImeState(webView, imeVisible, imeCssPx, lastDispatchedImeAnimating, false);
                             return insets;
                         });
+                        ViewCompat.setWindowInsetsAnimationCallback(
+                            parent,
+                            new WindowInsetsAnimationCompat.Callback(
+                                WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE
+                            ) {
+                                @Override
+                                public WindowInsetsAnimationCompat.BoundsCompat onStart(
+                                    WindowInsetsAnimationCompat animation,
+                                    WindowInsetsAnimationCompat.BoundsCompat bounds
+                                ) {
+                                    if ((animation.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0) {
+                                        WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(parent);
+                                        boolean opening = rootInsets != null && rootInsets.isVisible(WindowInsetsCompat.Type.ime());
+                                        int targetBottom = opening
+                                            ? rootInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                                            : 0;
+                                        int targetCssPx = Math.max(0, Math.round(targetBottom / density));
+                                        dispatchImeState(webView, opening, targetCssPx, true, true);
+                                    }
+                                    return super.onStart(animation, bounds);
+                                }
+
+                                @Override
+                                public WindowInsetsCompat onProgress(
+                                    WindowInsetsCompat insets,
+                                    java.util.List<WindowInsetsAnimationCompat> runningAnimations
+                                ) {
+                                    boolean hasImeAnim = false;
+                                    for (WindowInsetsAnimationCompat anim : runningAnimations) {
+                                        if ((anim.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0) {
+                                            hasImeAnim = true;
+                                            break;
+                                        }
+                                    }
+                                    if (hasImeAnim) {
+                                        int imeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                                        boolean open = imeBottomPx > 0 || insets.isVisible(WindowInsetsCompat.Type.ime());
+                                        int imeCssPx = Math.max(0, Math.round(imeBottomPx / density));
+                                        if (Math.abs(imeCssPx - lastDispatchedImeCssPx) >= 6 || open != lastDispatchedImeOpen) {
+                                            dispatchImeState(webView, open, imeCssPx, true, false);
+                                        }
+                                    }
+                                    return insets;
+                                }
+
+                                @Override
+                                public void onEnd(WindowInsetsAnimationCompat animation) {
+                                    if ((animation.getTypeMask() & WindowInsetsCompat.Type.ime()) != 0) {
+                                        WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(parent);
+                                        boolean imeVisible = rootInsets != null && rootInsets.isVisible(WindowInsetsCompat.Type.ime());
+                                        int imeBottomPx = imeVisible
+                                            ? rootInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                                            : 0;
+                                        int imeCssPx = Math.max(0, Math.round(imeBottomPx / density));
+                                        dispatchImeState(webView, imeVisible, imeCssPx, false, true);
+                                    }
+                                    super.onEnd(animation);
+                                }
+                            }
+                        );
                         webView.requestApplyInsets();
                     }
                 } catch (Exception ignored) {}
@@ -344,6 +413,26 @@ public class MainActivity extends BridgeActivity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         PulseWebChromeClient.handlePermissionsResult(this, requestCode, permissions, grantResults);
+    }
+
+    private void dispatchImeState(android.webkit.WebView webView, boolean open, int heightCssPx, boolean animating, boolean force) {
+        if (webView == null) return;
+        if (!force && open == lastDispatchedImeOpen && animating == lastDispatchedImeAnimating && Math.abs(heightCssPx - lastDispatchedImeCssPx) < 4) {
+            return;
+        }
+        lastDispatchedImeOpen = open;
+        lastDispatchedImeCssPx = heightCssPx;
+        lastDispatchedImeAnimating = animating;
+        final String js = "(function(){window.__PULSE_NATIVE_IME__=true;" +
+            "var d={open:" + open + ",height:" + heightCssPx + ",animating:" + animating + "};" +
+            "window.__PULSE_IME__=d;" +
+            "var r=document.documentElement;if(r){r.classList.toggle('ime-open'," + open + ");r.classList.toggle('ime-animating'," + animating + ");r.style.setProperty('--ime-height','" + heightCssPx + "px');}" +
+            "window.dispatchEvent(new CustomEvent('pulse:ime',{detail:d}));})();";
+        runOnUiThread(() -> {
+            try {
+                webView.evaluateJavascript(js, null);
+            } catch (Exception ignored) {}
+        });
     }
 
     @Override
