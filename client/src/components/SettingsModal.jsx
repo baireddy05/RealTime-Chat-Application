@@ -319,9 +319,22 @@ const SettingsModal = ({ isOpen, onClose }) => {
   const [isDesktopLg, setIsDesktopLg] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
   );
-  // Defer mounting the 51 native <input type="color"> pickers until 1 animation frame after open
-  // so opening Settings renders its shell cleanly on frame 0 with zero synchronous picker stall.
+  // Defer mounting the 51 native <input type="color"> pickers until the modal entrance
+  // animation has finished so opening runs at steady 60/120fps on laptop and mobile.
   const [customColorsReady, setCustomColorsReady] = useState(false);
+  const [hasSwitchedTab, setHasSwitchedTab] = useState(false);
+
+  const handleSelectTab = (tab) => {
+    if (tab !== activeTab) {
+      setHasSwitchedTab(true);
+      setActiveTab(tab);
+    }
+  };
+
+  const handleClose = () => {
+    setHasSwitchedTab(false);
+    onClose?.();
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -332,15 +345,15 @@ const SettingsModal = ({ isOpen, onClose }) => {
   }, []);
 
   useEffect(() => {
-    if (!isOpen || activeTab !== "appearance") return;
-    const rafId = requestAnimationFrame(() => setCustomColorsReady(true));
+    if (!isOpen || activeTab !== "appearance") return undefined;
+    const timer = setTimeout(() => setCustomColorsReady(true), 320);
     return () => {
-      cancelAnimationFrame(rafId);
+      clearTimeout(timer);
       setCustomColorsReady(false);
     };
   }, [isOpen, activeTab]);
 
-  useBackHandler(isOpen && !previewMobileOpen, onClose, "settings-modal");
+  useBackHandler(isOpen && !previewMobileOpen, handleClose, "settings-modal");
   useBackHandler(previewMobileOpen, () => setPreviewMobileOpen(false), "settings-preview-mobile");
   const [notificationsAllowed, setNotificationsAllowed] = useState(
     typeof Notification !== "undefined" && Notification.permission === "granted"
@@ -381,9 +394,11 @@ const SettingsModal = ({ isOpen, onClose }) => {
   };
 
   useEffect(() => {
-    if (isOpen) {
-      queueMicrotask(() => refreshPushStatus());
-    }
+    if (!isOpen) return undefined;
+    const timer = setTimeout(() => {
+      refreshPushStatus();
+    }, 300);
+    return () => clearTimeout(timer);
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -479,10 +494,10 @@ const SettingsModal = ({ isOpen, onClose }) => {
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn">
       {/* Backdrop */}
-      <div className="fixed inset-0" onClick={onClose} />
+      <div className="fixed inset-0" onClick={handleClose} />
 
       {/* Settings + standalone preview — preview docks left / right on desktop */}
-      <div className={`relative z-10 w-full flex flex-col lg:flex-row items-stretch justify-center gap-4 max-h-[92dvh] sm:max-h-[90vh] animate-scaleIn ${isAppearance ? "lg:max-w-6xl" : "lg:max-w-xl"}`}>
+      <div className={`relative z-10 w-full flex flex-col lg:flex-row items-stretch justify-center gap-4 max-h-[92dvh] sm:max-h-[90vh] animate-slideUp sm:animate-modalIn smooth-gpu ${isAppearance ? "lg:max-w-6xl" : "lg:max-w-xl"}`}>
         {showSidePreview && previewSide === "left" && previewPanel}
         {/* Main Modal Card — bottom sheet on mobile, centered dialog on desktop */}
         <div className="relative w-full lg:flex-1 lg:min-w-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
@@ -498,7 +513,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="p-2 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
             title="Close"
           >
@@ -525,7 +540,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
           )}
           <button
             data-settings-tab="appearance"
-            onClick={() => setActiveTab("appearance")}
+            onClick={() => handleSelectTab("appearance")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "appearance"
                 ? "text-zinc-900 dark:text-white"
@@ -537,7 +552,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
           </button>
           <button
             data-settings-tab="sound"
-            onClick={() => setActiveTab("sound")}
+            onClick={() => handleSelectTab("sound")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "sound"
                 ? "text-zinc-900 dark:text-white"
@@ -549,7 +564,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
           </button>
           <button
             data-settings-tab="privacy"
-            onClick={() => setActiveTab("privacy")}
+            onClick={() => handleSelectTab("privacy")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "privacy"
                 ? "text-zinc-900 dark:text-white"
@@ -561,7 +576,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
           </button>
           <button
             data-settings-tab="updates"
-            onClick={() => setActiveTab("updates")}
+            onClick={() => handleSelectTab("updates")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "updates"
                 ? "text-zinc-900 dark:text-white"
@@ -578,7 +593,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
         {/* Body Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 select-none">
-          <div key={activeTab} className="min-w-0 space-y-5 sm:space-y-6 animate-tab-flow">
+          <div key={activeTab} className={`min-w-0 space-y-5 sm:space-y-6 ${hasSwitchedTab ? "animate-tab-flow" : ""}`}>
           {activeTab === "appearance" && (
             <div className="min-w-0 space-y-5 sm:space-y-6">
               {/* Standalone preview controls — the preview itself docks left / right */}
@@ -767,7 +782,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                           styleId={typingAnimationStyle}
                           enabled={typingShockwavesEnabled}
                           variant="sandbox"
-                          autoDemo={!previewMobileOpen}
+                          autoDemo={customColorsReady && !previewMobileOpen}
                         />
                       </div>
                     )}
@@ -879,20 +894,22 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
                 <div className="rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] p-3 sm:p-4 space-y-4">
                   {customColorsReady ? (
-                    CUSTOM_COLOR_GROUPS.map((group) => (
-                      <div key={group.id} className="space-y-1">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-2">
-                          {group.label}
-                        </p>
-                        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-3 gap-y-0.5">
-                          {group.fields.map((field) => (
-                            <CustomColorRow key={field.id} field={field} computedStyle={rootComputedStyle} />
-                          ))}
+                    <div className="space-y-4 animate-fadeIn">
+                      {CUSTOM_COLOR_GROUPS.map((group) => (
+                        <div key={group.id} className="space-y-1">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-2">
+                            {group.label}
+                          </p>
+                          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-3 gap-y-0.5">
+                            {group.fields.map((field) => (
+                              <CustomColorRow key={field.id} field={field} computedStyle={rootComputedStyle} />
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    ))
+                      ))}
+                    </div>
                   ) : (
-                    <div className="py-6 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
+                    <div className="min-h-[120px] flex items-center justify-center text-[11px] text-zinc-400 dark:text-zinc-500">
                       Loading custom palette...
                     </div>
                   )}
@@ -1194,7 +1211,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
             Pulse v{otaVersion || nativeVersion} <span className="opacity-60">(Build {nativeBuild})</span>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="px-5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 active:scale-95 transition-all shadow-md cursor-pointer"
           >
             Done

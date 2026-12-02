@@ -1818,6 +1818,10 @@ const Sidebar = ({
                   preloadLazyComponents(SIDEBAR_LAZY_MODALS);
                   onPreloadModals?.();
                 }}
+                onPointerDown={() => {
+                  preloadLazyComponents(SIDEBAR_LAZY_MODALS);
+                  onPreloadModals?.();
+                }}
                 onClick={() => {
                   preloadLazyComponents(SIDEBAR_LAZY_MODALS);
                   onPreloadModals?.();
@@ -2691,9 +2695,11 @@ const Sidebar = ({
               </button>
             )}
             <button
+              onPointerEnter={() => onPreloadModals?.()}
+              onPointerDown={() => onPreloadModals?.()}
               onClick={() => {
-                setIsSettingsOpen(true);
                 setShowOptionsDropdown(false);
+                setIsSettingsOpen(true);
               }}
               className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
             >
