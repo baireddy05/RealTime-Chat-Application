@@ -259,12 +259,6 @@ const Sidebar = ({
   const mobileNavRef = useRef(null);
   const gestureRef = useRef(null); // { startX, startY, dx, locked, startT, lastX, lastT, vel }
 
-  const filterIndicator = useSlidingIndicator(
-    tabsRef,
-    mobileTab === "chats" ? activeFilter : null,
-    "data-filter-tab",
-    `${allCount}-${totalUnreadCount}-${pendingCount}-${roomsCount}-${channelsCount}-${directCount}`
-  );
   const mobileNavIndicator = useSlidingIndicator(
     mobileNavRef,
     mobileTab,
@@ -1002,6 +996,13 @@ const Sidebar = ({
   const directCount = filteredFriends.length;
   const channelsCount = filteredChannels.length;
   const allCount = roomsCount + directCount + channelsCount;
+
+  const filterIndicator = useSlidingIndicator(
+    tabsRef,
+    mobileTab === "chats" ? activeFilter : null,
+    "data-filter-tab",
+    `${allCount}-${totalUnreadCount}-${pendingCount}-${roomsCount}-${channelsCount}-${directCount}`
+  );
 
 
   const handleOpenGroupModal = () => {
