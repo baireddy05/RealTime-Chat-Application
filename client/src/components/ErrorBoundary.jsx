@@ -1,4 +1,6 @@
 import React from 'react';
+import { Capacitor } from '@capacitor/core';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -25,9 +27,14 @@ class ErrorBoundary extends React.Component {
     } catch {}
   };
 
-  // Nuclear option for stale cached chunks after a deploy: drop the service
-  // worker + every cache, then reload fresh from the network.
+  // Nuclear option for stale cached chunks after a deploy: reset native OTA
+  // bundle if needed, drop the service worker + every cache, then reload.
   handlePurgeAndReload = async () => {
+    try {
+      if (Capacitor.isNativePlatform()) {
+        await CapacitorUpdater.reset().catch(() => {});
+      }
+    } catch {}
     try {
       if ("serviceWorker" in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();

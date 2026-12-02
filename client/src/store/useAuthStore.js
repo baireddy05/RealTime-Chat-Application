@@ -48,7 +48,7 @@ export const useAuthStore = create((set, get) => ({
 
   checkAuth: async () => {
     try {
-      const res = await axiosInstance.get("/auth/check");
+      const res = await axiosInstance.get("/auth/check", { timeout: 8000 });
       if (res.data.token) {
         try {
           localStorage.setItem("pulse-token", res.data.token);

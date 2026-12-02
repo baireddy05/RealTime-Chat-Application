@@ -317,7 +317,6 @@ export async function openApkInstallPermission() {
 }
 
 export function initAppUpdater() {
-  notifyNativeAppReadyImmediate();
   if (updaterInitialized) return () => {};
   updaterInitialized = true;
 
@@ -329,7 +328,7 @@ export function initAppUpdater() {
 
   const bootTimer = setTimeout(() => {
     checkForAppUpdates({ force: false, silent: true });
-  }, 2200);
+  }, 600);
 
   CapApp.addListener("appStateChange", async ({ isActive }) => {
     if (!isActive) return;
