@@ -974,6 +974,7 @@ const MessageBubble = memo(({
                                   <Clock size={11} className="opacity-70 animate-pulse text-white" title="Sending..." />
                                 ) : (
                                   <MessageTicks
+                                    messageId={message._id}
                                     status={isReadByRecipient ? "read" : isDeliveredToRecipient ? "delivered" : "sent"}
                                     title={statusTitle}
                                     size={13}
@@ -1009,6 +1010,7 @@ const MessageBubble = memo(({
                                         <Clock size={10} className="opacity-80 animate-pulse text-white" title="Sending..." />
                                       ) : (
                                         <MessageTicks
+                                          messageId={message._id}
                                           status={isReadByRecipient ? "read" : isDeliveredToRecipient ? "delivered" : "sent"}
                                           title={statusTitle}
                                           size={13}
@@ -1150,6 +1152,7 @@ const MessageBubble = memo(({
                                   <Clock size={11} className={`opacity-70 animate-pulse ${isJustEmoji ? "text-theme-muted drop-shadow-sm" : ""}`} title="Sending..." />
                                 ) : (
                                   <MessageTicks
+                                    messageId={message._id}
                                     status={isReadByRecipient ? "read" : isDeliveredToRecipient ? "delivered" : "sent"}
                                     title={statusTitle}
                                     size={14}
@@ -1267,6 +1270,7 @@ const MessageBubble = memo(({
                               <Clock size={11} className="opacity-70 animate-pulse" title="Sending..." />
                             ) : (
                               <MessageTicks
+                                messageId={message._id}
                                 status={isReadByRecipient ? "read" : isDeliveredToRecipient ? "delivered" : "sent"}
                                 title={statusTitle}
                                 size={14}

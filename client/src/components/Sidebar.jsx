@@ -1254,6 +1254,8 @@ const Sidebar = ({
                 <>
                   {isOutgoing && (
                     <MessageTicks
+                      messageId={lastMsg?._id}
+                      scope="sidebar"
                       status={isRead ? "read" : isDelivered ? "delivered" : "sent"}
                       size={13}
                       className={isSelected ? "text-white dark:text-black" : "text-zinc-400"}

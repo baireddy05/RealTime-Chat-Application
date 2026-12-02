@@ -10,7 +10,7 @@ Whenever you (the agent) make ANY modification, fix, or feature change to the ap
    .\scripts\publish-update.ps1 -Mode web -Notes "<brief summary of changes>"
    ```
    This builds `client/dist`, zips the OTA web bundle, uploads it + updated `manifest.json` to OCI (`ubuntu@129.225.121.196`), and broadcasts `app:update-available` to connected apps.
-3. **Sync & Rebuild Local APK**: Run `npx --prefix client cap sync android`, `cd client\android; .\gradlew.bat assembleDebug`, copy `client\android\app\build\outputs\apk\debug\app-debug.apk` to `PulseChat.apk` at workspace root, and verify the file size and SHA-256 hash of `PulseChat.apk`.
+3. **Sync & Rebuild Local APK**: Run `cd client; npx cap sync android`, `cd client\android; .\gradlew.bat assembleDebug`, copy `client\android\app\build\outputs\apk\debug\app-debug.apk` to `PulseChat.apk` at workspace root, and verify the file size and SHA-256 hash of `PulseChat.apk`.
 
 ### 2. Android Native / Java / Manifest / Capacitor Plugin Changes
 1. **Publish Native APK Update**: Automatically run:

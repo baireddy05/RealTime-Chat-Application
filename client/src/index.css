@@ -1351,29 +1351,26 @@ img.emoji {
   touch-action: pan-y;
 }
 
-/* ── Animated Message Delivery Ticks ── */
+/* ── Animated Message Delivery Ticks (one-shot on live send / upgrade only) ── */
 @keyframes tick-draw {
   from { stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }
 }
 
-.tick-draw {
+.tick-anim-sent .tick-draw-1,
+.tick-anim-delivered .tick-draw-2 {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   animation: tick-draw 0.28s ease-out forwards;
 }
 
-.tick-draw-2 {
-  animation-delay: 0.14s;
-}
-
 @keyframes tick-pop {
-  0% { transform: scale(0.6); }
-  60% { transform: scale(1.18); }
+  0% { transform: scale(0.7); }
+  55% { transform: scale(1.2); }
   100% { transform: scale(1); }
 }
 
-.tick-pop {
+.tick-anim-read.tick-read {
   animation: tick-pop 0.35s cubic-bezier(0.16, 1, 0.3, 1);
   transform-box: fill-box;
   transform-origin: center;
@@ -1439,11 +1436,11 @@ img.emoji {
   .animate-composer-tray,
   .animate-messageIn,
   .animate-modalIn,
-  .tick-pop {
+  .tick-anim-read.tick-read {
     animation: none !important;
   }
-  .tick-draw,
-  .tick-draw-2 {
+  .tick-anim-sent .tick-draw-1,
+  .tick-anim-delivered .tick-draw-2 {
     animation: none !important;
     stroke-dashoffset: 0;
   }

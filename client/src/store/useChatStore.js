@@ -13,6 +13,7 @@ import {
 } from "../lib/crypto";
 import { imageSnippet } from "../lib/attachments";
 import { normalizeKeystrokeAnimation } from "../lib/keystrokeAnimations";
+import { markMessageTickJustSent } from "../lib/tickState";
 
 // Typing-indicator TTL timers (module scope: survives re-subscribes so a
 // lost `stopTyping` can never leave a permanent ghost "typing..." badge).
@@ -1068,6 +1069,9 @@ export const useChatStore = create((set, get) => ({
           };
         });
       } else {
+        if (msgDataWithDecrypted?._id) {
+          markMessageTickJustSent(msgDataWithDecrypted._id);
+        }
         set((state) => {
           const sameChat = state.selectedChat?.id?.toString() === selectedChat.id?.toString() && state.selectedChat?.type === selectedChat.type;
           const nextLast = {
@@ -1381,6 +1385,10 @@ export const useChatStore = create((set, get) => ({
 
           let currentMessages = state.messages;
           if (isMyMessage) {
+            const hadOptimistic = currentMessages.some((m) => m.isOptimistic);
+            if (hadOptimistic && processedMessage?._id) {
+              markMessageTickJustSent(processedMessage._id);
+            }
             currentMessages = currentMessages.filter((m) => !m.isOptimistic);
           }
 
