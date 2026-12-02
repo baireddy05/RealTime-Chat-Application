@@ -24,6 +24,12 @@ import { isEncryptedMessage } from "../lib/crypto";
 import { useBackHandler } from "../lib/backNavigation";
 import { useAppUpdateStore } from "../lib/appUpdater";
 import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
+import {
+  describeCallLog,
+  formatCallDuration,
+  formatCallTimestamp,
+  matchesCallFilter,
+} from "../lib/callHistoryUtils";
 
 const SidebarVersionLabel = () => {
   const nativeVersion = useAppUpdateStore((s) => s.nativeVersion);
@@ -418,6 +424,8 @@ const Sidebar = ({
   const [selectedBg, setSelectedBg] = useState(STATUS_BG_COLORS[0]);
   const [mediaFile, setMediaFile] = useState(null);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+  const [callsFilter, setCallsFilter] = useState("all");
+  const [confirmClearCalls, setConfirmClearCalls] = useState(false);
   const [mediaPickerType, setMediaPickerType] = useState("image");
   const mediaInputRef = useRef(null);
   const mediaFileRef = useRef(null);
@@ -1633,61 +1641,114 @@ const Sidebar = ({
   );
 
   const renderCallsTabContent = () => {
-    const formatCallTime = (d) => {
-      try {
-        const date = new Date(d);
-        const now = new Date();
-        if (date.toDateString() === now.toDateString()) {
-          return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        }
-        return date.toLocaleDateString([], { month: "short", day: "numeric" });
-      } catch {
-        return "";
-      }
+    const myId = authUser?._id?.toString();
+    const filteredCalls = (callHistory || []).filter((log) =>
+      matchesCallFilter(log, myId, callsFilter, searchQuery)
+    );
+
+    const startRedial = (other, otherId, callType) => {
+      if (!otherId) return;
+      soundManager.initContext();
+      startCall({
+        targetUser: {
+          _id: otherId,
+          id: otherId,
+          name: other?.username || "User",
+          username: other?.username || "User",
+          profilePic: other?.profilePic || "",
+          authName: authUser?.username,
+        },
+        callType,
+      });
     };
+
     return (
-      <div className="space-y-1.5 p-1">
+      <div className="space-y-2 p-1">
         <div className="flex items-center justify-between px-1 pt-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-900 dark:text-white">Recent calls</span>
+          <div className="flex items-center gap-1.5">
+            {["all", "missed"].map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setCallsFilter(tab)}
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize bouncy-pill cursor-pointer transition-colors ${
+                  callsFilter === tab
+                    ? "bg-accent-primary text-white"
+                    : "bg-black/[0.04] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300"
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2">
-            {(callHistory || []).length > 0 && (
+            {(callHistory || []).length > 0 && !confirmClearCalls && (
               <button
                 type="button"
-                onClick={async () => {
-                  if (!window.confirm("Clear your entire call history?")) return;
-                  await clearCallHistory();
-                }}
-                className="text-[11px] text-zinc-500 hover:text-red-500 dark:text-zinc-400 transition-colors"
+                onClick={() => setConfirmClearCalls(true)}
+                className="text-[11px] text-zinc-500 hover:text-rose-500 dark:text-zinc-400 transition-colors cursor-pointer"
               >
                 Clear
               </button>
             )}
             {onOpenCalls && (
-              <button type="button" onClick={onOpenCalls} className="text-[11px] font-semibold text-accent-primary hover:underline">
+              <button type="button" onClick={onOpenCalls} className="text-[11px] font-semibold text-accent-primary hover:underline cursor-pointer">
                 View all
               </button>
             )}
           </div>
         </div>
+
+        {confirmClearCalls && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-[11px] animate-scaleIn">
+            <span className="text-rose-500 dark:text-rose-400 font-medium">Clear call logs?</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setConfirmClearCalls(false)}
+                className="px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await clearCallHistory();
+                  setConfirmClearCalls(false);
+                }}
+                className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-semibold cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
+
         {isCallHistoryLoading && (callHistory || []).length === 0 ? (
           <div className="flex items-center justify-center py-10 gap-2 text-zinc-500 text-xs">
             <span className="material-symbols-outlined text-base animate-spin">progress_activity</span>
             Loading calls…
           </div>
-        ) : (callHistory || []).length === 0 ? (
+        ) : filteredCalls.length === 0 ? (
           <div className="p-8 text-center text-xs text-zinc-500">
-            No calls yet. Your recent calls will appear here.
+            {(callHistory || []).length === 0
+              ? "No calls yet. Your recent calls will appear here."
+              : "No matching calls."}
           </div>
         ) : (
-          (callHistory || []).slice(0, 30).map((log, idx) => {
-            const myId = authUser?._id?.toString();
-            const outgoing = (log.callerId?._id || log.callerId)?.toString() === myId;
-            const other = outgoing ? log.receiverId : log.callerId;
-            const missed = log.status === "missed" || log.status === "rejected";
+          filteredCalls.slice(0, 30).map((log, idx) => {
+            const { other, otherId, missed, label, tone } = describeCallLog(log, myId);
+            const duration = formatCallDuration(log.durationSec);
+            const isSelf = myId && otherId && String(otherId) === myId;
             return (
               <div
                 key={log._id}
-                className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 bouncy-card animate-card-enter"
+                onClick={() => {
+                  if (!isSelf && otherId) {
+                    useChatStore.getState().openChatById?.(otherId, "user", other);
+                  }
+                }}
+                className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 bouncy-card animate-card-enter cursor-pointer"
                 style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -1697,37 +1758,35 @@ const Sidebar = ({
                     className="w-9 h-9 rounded-full object-cover border border-black/10 dark:border-white/10 shrink-0"
                   />
                   <div className="min-w-0">
-                    <p className={`text-xs font-semibold truncate ${missed ? "text-red-500" : "text-zinc-900 dark:text-white"}`}>
+                    <p className={`text-xs font-semibold truncate ${missed ? "text-rose-500" : "text-zinc-900 dark:text-white"}`}>
                       {other?.username || "User"}
                     </p>
-                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-                      {missed ? "Missed" : outgoing ? "Outgoing" : "Incoming"} • {log.callType === "audio" ? "Voice" : "Video"} • {formatCallTime(log.startedAt)}
+                    <p className={`text-[10px] truncate ${missed ? tone : "text-zinc-500 dark:text-zinc-400"}`}>
+                      {label} • {log.callType === "audio" ? "Voice" : "Video"}
+                      {duration ? ` • ${duration}` : ""} • {formatCallTimestamp(log.startedAt)}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const otherId = other?._id || other;
-                    if (!otherId) return;
-                    try { onOpenCalls?.(); } catch {}
-                    startCall({
-                      targetUser: {
-                        _id: otherId,
-                        id: otherId,
-                        name: other?.username || "User",
-                        username: other?.username || "User",
-                        profilePic: other?.profilePic || "",
-                        authName: authUser?.username,
-                      },
-                      callType: log.callType || "video",
-                    });
-                  }}
-                  className="p-2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 bouncy-icon shrink-0"
-                  title="Call back"
-                >
-                  <span className="material-symbols-outlined text-[18px]">{log.callType === "audio" ? "call" : "videocam"}</span>
-                </button>
+                {!isSelf && (
+                  <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => startRedial(other, otherId, "audio")}
+                      className="p-2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 bouncy-icon cursor-pointer"
+                      title="Voice Call"
+                    >
+                      <span className="material-symbols-outlined text-[17px]">call</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startRedial(other, otherId, "video")}
+                      className="p-2 rounded-full bg-accent-primary/15 text-accent-primary hover:bg-accent-primary/25 bouncy-icon cursor-pointer"
+                      title="Video Call"
+                    >
+                      <span className="material-symbols-outlined text-[17px]">videocam</span>
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })

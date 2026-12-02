@@ -1,116 +1,175 @@
-import { requestNativeCallPermissions } from "../lib/backgroundSync";
 import { create } from "zustand";
+import { Capacitor } from "@capacitor/core";
+import { requestNativeCallPermissions, setNativeCallAudioRoute } from "../lib/backgroundSync";
 import { soundManager } from "../lib/sound";
-import { notificationManager } from "../lib/notification";
+import { notificationManager, showInAppBanner } from "../lib/notification";
 import { useAuthStore } from "./useAuthStore";
-
-const ICE_SERVERS = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-    { urls: "stun:stun2.l.google.com:19302" },
-    { urls: "stun:stun3.l.google.com:19302" },
-    { urls: "stun:stun4.l.google.com:19302" },
-    { urls: "stun:global.stun.twilio.com:3478" },
-    { urls: "stun:openrelay.metered.ca:80" },
-    {
-      urls: "turn:openrelay.metered.ca:80",
-      username: "openrelayproject",
-      credential: "openrelayproject",
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443",
-      username: "openrelayproject",
-      credential: "openrelayproject",
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443?transport=tcp",
-      username: "openrelayproject",
-      credential: "openrelayproject",
-    },
-  ],
-  iceCandidatePoolSize: 10,
-};
+import {
+  ICE_SERVERS,
+  getVideoConstraints,
+  getDeviceLayout,
+  acquireCallMediaStream,
+  bindRemoteTracks,
+  formatCallTimer,
+} from "../lib/webrtcConfig";
 
 let timerInterval = null;
+let statsInterval = null;
 let pendingIceCandidates = [];
 let iceDisconnectTimeout = null;
+let endBannerTimeout = null;
+let noticeTimeout = null;
+let makingOffer = false;
 
-const setupIceMonitoring = (pc, get, set) => {
-  pc.oniceconnectionstatechange = () => {
+const MAX_ICE_RESTARTS = 3;
+
+const clearTimers = (get) => {
+  try {
+    const t = get()._timerInterval;
+    if (t) clearInterval(t);
+  } catch {}
+  if (timerInterval) {
+    try {
+      clearInterval(timerInterval);
+    } catch {}
+    timerInterval = null;
+  }
+  if (statsInterval) {
+    try {
+      clearInterval(statsInterval);
+    } catch {}
+    statsInterval = null;
+  }
+  if (iceDisconnectTimeout) {
+    try {
+      clearTimeout(iceDisconnectTimeout);
+    } catch {}
+    iceDisconnectTimeout = null;
+  }
+};
+
+const startStatsMonitor = (pc, get, set) => {
+  if (statsInterval) {
+    clearInterval(statsInterval);
+    statsInterval = null;
+  }
+  let prevLost = 0;
+  let prevPackets = 0;
+  statsInterval = setInterval(async () => {
+    if (!pc || pc.connectionState === "closed" || get().callState !== "connected") return;
+    try {
+      const stats = await pc.getStats();
+      let rtt = null;
+      let lost = 0;
+      let total = 0;
+      stats.forEach((report) => {
+        if (report.type === "candidate-pair" && report.state === "succeeded" && report.nominated) {
+          if (typeof report.currentRoundTripTime === "number") {
+            rtt = report.currentRoundTripTime;
+          }
+        }
+        if (report.type === "inbound-rtp" && (report.kind === "audio" || report.kind === "video")) {
+          lost += report.packetsLost || 0;
+          total += (report.packetsReceived || 0) + (report.packetsLost || 0);
+        }
+      });
+      const dLost = Math.max(0, lost - prevLost);
+      const dTotal = Math.max(0, total - prevPackets);
+      prevLost = lost;
+      prevPackets = total;
+      const lossRatio = dTotal > 0 ? dLost / dTotal : 0;
+
+      let quality = "good";
+      if ((rtt !== null && rtt > 0.42) || lossRatio > 0.08) quality = "poor";
+      else if ((rtt !== null && rtt > 0.2) || lossRatio > 0.03) quality = "fair";
+
+      if (get().connectionQuality !== quality) {
+        set({ connectionQuality: quality });
+      }
+    } catch {}
+  }, 3000);
+};
+
+const setupIceMonitoring = (pc, peerId, get, set) => {
+  const attemptRestart = async () => {
+    const { callState, _iceRestarts, activeSocket } = get();
+    if (callState === "idle" || callState === "ended" || !pc || pc.signalingState === "closed") {
+      return false;
+    }
+    if ((_iceRestarts || 0) >= MAX_ICE_RESTARTS || !activeSocket?.connected || !peerId) {
+      return false;
+    }
+    set({ _iceRestarts: (_iceRestarts || 0) + 1, isReconnecting: true });
+    try {
+      if (pc.restartIce) pc.restartIce();
+      makingOffer = true;
+      const offer = await pc.createOffer({ iceRestart: true });
+      await pc.setLocalDescription(offer);
+      activeSocket.emit("renegotiateOffer", {
+        to: peerId,
+        signal: pc.localDescription,
+      });
+      return true;
+    } catch (err) {
+      console.warn("[PulseCall] ICE restart offer failed:", err);
+      return false;
+    } finally {
+      makingOffer = false;
+    }
+  };
+
+  pc.oniceconnectionstatechange = async () => {
     const st = pc.iceConnectionState;
     if (st === "connected" || st === "completed") {
       if (iceDisconnectTimeout) {
         clearTimeout(iceDisconnectTimeout);
         iceDisconnectTimeout = null;
       }
-      set({ _iceRestarts: 0 });
+      set({ _iceRestarts: 0, isReconnecting: false });
     } else if (st === "disconnected") {
+      set({ isReconnecting: true });
       if (!iceDisconnectTimeout) {
-        iceDisconnectTimeout = setTimeout(() => {
-          if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed") {
-            try { soundManager.stopRinging?.(); } catch {}
-            get().cleanupCall();
-          }
+        iceDisconnectTimeout = setTimeout(async () => {
           iceDisconnectTimeout = null;
-        }, 12000);
+          if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed") {
+            const restarted = await attemptRestart();
+            if (!restarted) {
+              get().finishCallWithBanner({
+                title: "Connection lost",
+                subtitle: "Network dropped during the call",
+                tone: "warning",
+              });
+            }
+          }
+        }, 7000);
       }
     } else if (st === "failed") {
-      if (iceDisconnectTimeout) clearTimeout(iceDisconnectTimeout);
-      iceDisconnectTimeout = null;
-      try {
-        if (pc.restartIce && get().callState !== "idle") {
-          pc.restartIce();
-        } else {
-          get().cleanupCall();
-        }
-      } catch {
-        get().cleanupCall();
+      if (iceDisconnectTimeout) {
+        clearTimeout(iceDisconnectTimeout);
+        iceDisconnectTimeout = null;
+      }
+      const restarted = await attemptRestart();
+      if (!restarted) {
+        get().finishCallWithBanner({
+          title: "Connection failed",
+          subtitle: "Unable to establish media path",
+          tone: "warning",
+        });
       }
     } else if (st === "closed") {
-      if (iceDisconnectTimeout) clearTimeout(iceDisconnectTimeout);
-      iceDisconnectTimeout = null;
-      get().cleanupCall();
+      if (iceDisconnectTimeout) {
+        clearTimeout(iceDisconnectTimeout);
+        iceDisconnectTimeout = null;
+      }
+      if (get().callState !== "idle" && get().callState !== "ended") {
+        get().cleanupCall();
+      }
     }
   };
 };
 
-const getAudioConstraints = () => ({
-  echoCancellation: true,
-  noiseSuppression: true,
-  autoGainControl: true,
-});
-
-const getDeviceLayout = () => {
-  const isPortrait =
-    typeof window !== "undefined" ? window.innerHeight >= window.innerWidth : false;
-  const isMobile =
-    typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "");
-  return { isPortrait, isMobile };
-};
-
-const getVideoConstraints = (facingMode = "user") => {
-  // Request portrait capture on portrait phones so a mobile publisher
-  // actually sends portrait (9:16) instead of a forced landscape crop.
-  // On laptop/desktop (landscape window) keep the HD landscape default.
-  const isPortraitWindow =
-    typeof window !== "undefined" && window.innerHeight > window.innerWidth;
-  if (isPortraitWindow) {
-    return {
-      facingMode: facingMode ? { ideal: facingMode } : "user",
-      width: { ideal: 720, max: 1080 },
-      height: { ideal: 1280, max: 1920 },
-    };
-  }
-  return {
-    facingMode: facingMode ? { ideal: facingMode } : "user",
-    width: { ideal: 1280, max: 1920 },
-    height: { ideal: 720, max: 1080 },
-  };
-};
-
 export const useCallStore = create((set, get) => ({
-  callState: "idle", // 'idle' | 'calling' | 'incoming' | 'connected'
+  callState: "idle", // 'idle' | 'calling' | 'incoming' | 'connected' | 'ended'
   callType: "video", // 'audio' | 'video'
   peerUser: null, // { _id, name, username, profilePic }
   localStream: null,
@@ -125,33 +184,112 @@ export const useCallStore = create((set, get) => ({
   currentFacingMode: "user", // 'user' | 'environment'
   hasMultipleCameras: false,
   isSwapped: false,
-  // Peer's device layout, signaled end-to-end (null = unknown yet)
+  isMinimized: false,
+  isReconnecting: false,
+  connectionQuality: "good", // 'good' | 'fair' | 'poor' | 'checking'
+  callNotice: null,
+  callEndBanner: null,
+  liveReactions: [],
   peerIsPortrait: null,
   peerIsMobile: false,
   callDuration: 0,
   incomingSignal: null,
   peerConnection: null,
   activeSocket: null,
+  _timerInterval: null,
+  _iceRestarts: 0,
 
-  // Broadcast our current window orientation to the peer (debounced by caller)
+  setMinimized: (minimized) => set({ isMinimized: !!minimized }),
+
+  showCallNotice: (msg) => {
+    if (noticeTimeout) clearTimeout(noticeTimeout);
+    set({ callNotice: msg || null });
+    if (msg) {
+      noticeTimeout = setTimeout(() => {
+        set({ callNotice: null });
+      }, 3600);
+    }
+  },
+
+  dismissEndBanner: () => {
+    if (endBannerTimeout) {
+      clearTimeout(endBannerTimeout);
+      endBannerTimeout = null;
+    }
+    if (get().callState === "ended") {
+      set({ callState: "idle", callEndBanner: null, peerUser: null });
+    } else {
+      set({ callEndBanner: null });
+    }
+  },
+
+  finishCallWithBanner: ({ title, subtitle, tone = "neutral", delayMs = 1750 }) => {
+    const snapshotPeer = get().peerUser;
+    const duration = get().callDuration;
+    const resolvedSubtitle =
+      subtitle || (duration > 0 ? `Duration ${formatCallTimer(duration)}` : "");
+    get().cleanupCall({ keepEndedBanner: true });
+    if (endBannerTimeout) clearTimeout(endBannerTimeout);
+    set({
+      callState: "ended",
+      peerUser: snapshotPeer,
+      callEndBanner: {
+        title: title || "Call ended",
+        subtitle: resolvedSubtitle,
+        tone,
+      },
+    });
+    endBannerTimeout = setTimeout(() => {
+      endBannerTimeout = null;
+      if (get().callState === "ended") {
+        set({ callState: "idle", peerUser: null, callEndBanner: null });
+      }
+    }, delayMs);
+  },
+
+  pushLocalReaction: (emoji, from = "self") => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const left = Math.floor(Math.random() * 58) + 21;
+    set((state) => ({
+      liveReactions: [...state.liveReactions.slice(-10), { id, emoji, left, from }],
+    }));
+    setTimeout(() => {
+      set((state) => ({
+        liveReactions: state.liveReactions.filter((r) => r.id !== id),
+      }));
+    }, 1700);
+  },
+
+  sendReaction: (emoji) => {
+    if (!emoji) return;
+    get().pushLocalReaction(emoji, "self");
+    const { activeSocket, peerUser } = get();
+    if (activeSocket?.connected && peerUser?._id) {
+      activeSocket.emit("callReaction", { to: peerUser._id, emoji });
+    }
+  },
+
   sendLayoutUpdate: () => {
     const { activeSocket, peerUser, callState } = get();
     if (!activeSocket || !peerUser?._id || (callState !== "calling" && callState !== "connected")) return;
+    const { isPortrait, isMobile } = getDeviceLayout();
     try {
-      const layout = getDeviceLayout();
-      activeSocket.emit("peerLayout", { to: peerUser._id, ...layout });
+      activeSocket.emit("peerLayout", {
+        to: peerUser._id,
+        isPortrait,
+        isMobile,
+      });
     } catch {}
   },
 
   checkMultipleCameras: async () => {
     try {
-      if (navigator.mediaDevices?.enumerateDevices) {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const videoInputs = devices.filter((d) => d.kind === "videoinput");
-        set({ hasMultipleCameras: videoInputs.length > 1 });
-      }
-    } catch (err) {
-      console.warn("[PulseCall] Error enumerating media devices:", err);
+      if (!navigator?.mediaDevices?.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter((d) => d.kind === "videoinput");
+      set({ hasMultipleCameras: videoInputs.length > 1 });
+    } catch {
+      set({ hasMultipleCameras: false });
     }
   },
 
@@ -160,11 +298,12 @@ export const useCallStore = create((set, get) => ({
   },
 
   switchCamera: async () => {
-    const { currentFacingMode, localStream, peerConnection, callType } = get();
+    const { currentFacingMode, localStream, peerConnection, callType, isVideoOff } = get();
     if (callType !== "video") return;
     const nextFacing = currentFacingMode === "user" ? "environment" : "user";
 
     let newStream = null;
+    let releasedOldFirst = false;
     try {
       if (!navigator?.mediaDevices?.getUserMedia) return;
       try {
@@ -177,10 +316,12 @@ export const useCallStore = create((set, get) => ({
             video: { facingMode: nextFacing },
           });
         } catch {
-          // Single-camera HAL on Android rejects concurrent streams until old track stops
+          releasedOldFirst = true;
           const oldTrack = localStream?.getVideoTracks?.()?.[0];
           if (oldTrack) {
-            try { oldTrack.stop(); } catch {}
+            try {
+              oldTrack.stop();
+            } catch {}
           }
           try {
             newStream = await navigator.mediaDevices.getUserMedia({
@@ -196,6 +337,7 @@ export const useCallStore = create((set, get) => ({
 
       const newVideoTrack = newStream?.getVideoTracks()?.[0];
       if (newVideoTrack) {
+        newVideoTrack.enabled = !isVideoOff;
         if (localStream) {
           const oldVideoTrack = localStream.getVideoTracks()[0];
           if (oldVideoTrack && oldVideoTrack !== newVideoTrack) {
@@ -210,7 +352,6 @@ export const useCallStore = create((set, get) => ({
             localStream.addTrack(newVideoTrack);
           } catch {}
         }
-        // Stop spare tracks (e.g. audio) from the throwaway stream.
         try {
           newStream.getTracks().forEach((t) => {
             if (t !== newVideoTrack) t.stop();
@@ -238,11 +379,32 @@ export const useCallStore = create((set, get) => ({
       try {
         newStream?.getTracks()?.forEach((t) => t.stop());
       } catch {}
+      // Recover previous camera if Android HAL released old track before failing
+      if (releasedOldFirst && !isVideoOff) {
+        try {
+          const fallback = await navigator.mediaDevices.getUserMedia({
+            video: getVideoConstraints(currentFacingMode),
+          });
+          const restored = fallback?.getVideoTracks()?.[0];
+          if (restored && localStream) {
+            localStream.getVideoTracks().forEach((t) => {
+              try {
+                t.stop();
+                localStream.removeTrack(t);
+              } catch {}
+            });
+            localStream.addTrack(restored);
+            const sender = peerConnection?.getSenders?.().find((s) => s.track?.kind === "video");
+            await sender?.replaceTrack?.(restored);
+            set({ localStream: new MediaStream(localStream.getTracks()) });
+          }
+        } catch {}
+      }
+      get().showCallNotice("Only one camera is accessible on this device");
       console.warn("[PulseCall] Failed to switch camera facingMode:", err);
     }
   },
 
-  // Initialize Socket Listeners for incoming calls and signaling
   initSocketListeners: (socket) => {
     if (!socket) return;
     const prevSocket = get().activeSocket;
@@ -255,8 +417,11 @@ export const useCallStore = create((set, get) => ({
         prevSocket.off("callHandledElsewhere");
         prevSocket.off("callUnavailable");
         prevSocket.off("iceCandidate");
+        prevSocket.off("renegotiateOffer");
+        prevSocket.off("renegotiateAnswer");
         prevSocket.off("peerToggleVideo");
         prevSocket.off("peerToggleMute");
+        prevSocket.off("callReaction");
         prevSocket.off("peerLayout");
       } catch {}
     }
@@ -269,22 +434,31 @@ export const useCallStore = create((set, get) => ({
     socket.off("callHandledElsewhere");
     socket.off("callUnavailable");
     socket.off("iceCandidate");
+    socket.off("renegotiateOffer");
+    socket.off("renegotiateAnswer");
     socket.off("peerToggleVideo");
     socket.off("peerToggleMute");
+    socket.off("callReaction");
     socket.off("peerLayout");
 
     socket.on("incomingCall", ({ signal, from, callType, callerInfo, deviceInfo }) => {
-      // If already in a call, reject the incoming call automatically
-      if (get().callState !== "idle") {
-        socket.emit("rejectCall", { to: from });
+      const stateNow = get().callState;
+      // Busy on an active call (dismiss brief 'ended' banner if a new call arrives)
+      if (stateNow !== "idle" && stateNow !== "ended") {
+        socket.emit("rejectCall", { to: from, reason: "busy" });
         return;
+      }
+      if (stateNow === "ended") {
+        get().dismissEndBanner();
       }
 
       if (iceDisconnectTimeout) {
-      try { clearTimeout(iceDisconnectTimeout); } catch {}
-      iceDisconnectTimeout = null;
-    }
-    pendingIceCandidates = [];
+        try {
+          clearTimeout(iceDisconnectTimeout);
+        } catch {}
+        iceDisconnectTimeout = null;
+      }
+      pendingIceCandidates = [];
       soundManager.playIncomingRing();
       notificationManager.sendNotification({
         title: `Incoming ${callType === "video" ? "Video" : "Voice"} Call`,
@@ -313,20 +487,22 @@ export const useCallStore = create((set, get) => ({
         incomingSignal: signal,
         isPeerMuted: false,
         isPeerVideoOff: false,
-        // Caller tells us its orientation up-front so the first frame already lays out right
+        isMinimized: false,
+        isReconnecting: false,
+        callEndBanner: null,
+        callNotice: null,
         peerIsPortrait: deviceInfo?.isPortrait ?? callerInfo?.deviceInfo?.isPortrait ?? null,
         peerIsMobile: deviceInfo?.isMobile ?? callerInfo?.deviceInfo?.isMobile ?? false,
       });
     });
 
-    socket.on("callAccepted", async ({ signal, deviceInfo }) => {
+    socket.on("callAccepted", async ({ signal, deviceInfo, isVideoOff }) => {
       soundManager.stopRinging();
       const pc = get().peerConnection;
       if (pc && signal) {
         try {
           if (pc.signalingState !== "closed") {
             await pc.setRemoteDescription(new RTCSessionDescription(signal));
-            // Process any queued ICE candidates
             while (pendingIceCandidates.length > 0) {
               const candidate = pendingIceCandidates.shift();
               try {
@@ -341,48 +517,84 @@ export const useCallStore = create((set, get) => ({
         }
       }
 
-      // Start call duration counter
+      if (Capacitor.isNativePlatform()) {
+        setNativeCallAudioRoute(true, get().isSpeakerOn);
+      }
+
       try {
         if (timerInterval) clearInterval(timerInterval);
         const prev = get()._timerInterval;
         if (prev) clearInterval(prev);
       } catch {}
+
       set({
         callState: "connected",
         callDuration: 0,
+        isReconnecting: false,
+        connectionQuality: "good",
+        ...(typeof isVideoOff === "boolean" ? { isPeerVideoOff: isVideoOff } : {}),
         ...(deviceInfo ? { peerIsPortrait: deviceInfo.isPortrait ?? null, peerIsMobile: !!deviceInfo.isMobile } : {}),
       });
       timerInterval = setInterval(() => {
         set((state) => ({ callDuration: state.callDuration + 1 }));
       }, 1000);
       set({ _timerInterval: timerInterval });
+
+      if (pc) startStatsMonitor(pc, get, set);
     });
 
-    socket.on("callRejected", () => {
+    socket.on("callRejected", (payload = {}) => {
       soundManager.stopRinging();
       soundManager.playCallEndSound();
-      get().cleanupCall();
+      const reason = payload?.reason;
+      get().finishCallWithBanner({
+        title: reason === "busy" ? "Busy on another call" : "Call declined",
+        subtitle: reason === "busy" ? "Try again in a moment" : "Recipient declined the call",
+        tone: "danger",
+      });
     });
 
-    socket.on("callEnded", () => {
+    socket.on("callEnded", (payload = {}) => {
       soundManager.stopRinging();
       soundManager.playCallEndSound();
-      get().cleanupCall();
+      const reason = payload?.reason;
+      const wasIncomingOrCalling = get().callState === "incoming" || get().callState === "calling";
+      if (reason === "timeout") {
+        get().finishCallWithBanner({
+          title: "No answer",
+          subtitle: "Recipient didn't answer",
+          tone: "warning",
+        });
+      } else if (wasIncomingOrCalling) {
+        get().finishCallWithBanner({
+          title: "Call cancelled",
+          subtitle: "Caller hung up",
+          tone: "neutral",
+        });
+      } else {
+        get().finishCallWithBanner({
+          title: "Call ended",
+          tone: "neutral",
+        });
+      }
     });
 
-    // I answered/declined/ended on my OTHER device (phone <-> laptop):
-    // stop ringing here, but never touch an already-connected call.
     socket.on("callHandledElsewhere", () => {
       if (get().callState !== "incoming") return;
-      try { soundManager.stopRinging(); } catch {}
+      try {
+        soundManager.stopRinging();
+      } catch {}
       get().cleanupCall();
     });
 
     socket.on("callUnavailable", ({ message }) => {
       soundManager.stopRinging();
       soundManager.playCallEndSound();
-      alert(message || "User is currently offline or unavailable.");
-      get().cleanupCall();
+      get().finishCallWithBanner({
+        title: "Unavailable",
+        subtitle: message || "User is currently offline or unavailable.",
+        tone: "warning",
+      });
     });
 
     socket.on("iceCandidate", async ({ candidate }) => {
@@ -399,12 +611,64 @@ export const useCallStore = create((set, get) => ({
       }
     });
 
+    socket.on("renegotiateOffer", async ({ from, signal }) => {
+      const pc = get().peerConnection;
+      const activeSock = get().activeSocket;
+      if (!pc || !signal || !activeSock || pc.signalingState === "closed") return;
+      const myId = useAuthStore.getState().authUser?._id?.toString() || "";
+      const polite = myId < String(from);
+      const offerCollision = makingOffer || pc.signalingState !== "stable";
+      if (offerCollision && !polite) {
+        return;
+      }
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription(signal));
+        while (pendingIceCandidates.length > 0) {
+          const c = pendingIceCandidates.shift();
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(c));
+          } catch {}
+        }
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        activeSock.emit("renegotiateAnswer", {
+          to: from,
+          signal: pc.localDescription,
+        });
+        if (get().callType !== "video" && signal.sdp?.includes("m=video")) {
+          set({ callType: "video" });
+        }
+      } catch (err) {
+        console.warn("[PulseCall] Failed handling renegotiateOffer:", err);
+      }
+    });
+
+    socket.on("renegotiateAnswer", async ({ signal }) => {
+      const pc = get().peerConnection;
+      if (!pc || !signal || pc.signalingState === "closed") return;
+      try {
+        if (pc.signalingState === "have-local-offer") {
+          await pc.setRemoteDescription(new RTCSessionDescription(signal));
+        }
+      } catch (err) {
+        console.warn("[PulseCall] Failed handling renegotiateAnswer:", err);
+      }
+    });
+
     socket.on("peerToggleVideo", ({ isVideoOff }) => {
-      set({ isPeerVideoOff: !!isVideoOff });
+      set((state) => ({
+        isPeerVideoOff: !!isVideoOff,
+        ...(!isVideoOff && state.callType === "audio" ? { callType: "video" } : {}),
+      }));
     });
 
     socket.on("peerToggleMute", ({ isMuted }) => {
       set({ isPeerMuted: !!isMuted });
+    });
+
+    socket.on("callReaction", ({ from, emoji }) => {
+      if (!emoji) return;
+      get().pushLocalReaction(emoji, from || "peer");
     });
 
     socket.on("peerLayout", ({ isPortrait, isMobile }) => {
@@ -415,135 +679,137 @@ export const useCallStore = create((set, get) => ({
     });
   },
 
-  // Start outgoing call
   startCall: async ({ targetUser, callType = "video" }) => {
-    if (get().callState !== "idle") return;
-    await requestNativeCallPermissions();
-    if (get().callState !== "idle") return;
-    const socket = get().activeSocket;
-    if (!socket || !targetUser) return;
-
-    if (!navigator?.mediaDevices?.getUserMedia) {
-      alert("Camera and microphone access requires a Secure Context (HTTPS or localhost). If testing on mobile across a local network, please connect via HTTPS or use localhost.");
+    const stateNow = get().callState;
+    if (stateNow === "ended") {
+      get().dismissEndBanner();
+    } else if (stateNow !== "idle") {
       return;
     }
 
+    const currentAuthUser = useAuthStore.getState().authUser;
+    const targetId = (targetUser?._id || targetUser?.id)?.toString();
+    const myId = (currentAuthUser?._id || currentAuthUser?.id)?.toString();
+    if (!targetUser || !targetId) return;
+
+    if (myId && targetId === myId) {
+      showInAppBanner({
+        title: "Cannot place call",
+        body: "Voice and video calls aren't available inside Saved Messages.",
+      });
+      return;
+    }
+
+    let socket = get().activeSocket || useAuthStore.getState().socket;
+    if (!socket || !socket.connected) {
+      try {
+        useAuthStore.getState().connectSocket?.();
+      } catch {}
+      socket = get().activeSocket || useAuthStore.getState().socket;
+      if (!socket || !socket.connected) {
+        showInAppBanner({
+          title: "Connection unavailable",
+          body: "Reconnecting to Pulse network — please try again in a second.",
+        });
+        return;
+      }
+    }
+
+    await requestNativeCallPermissions();
+    if (get().callState !== "idle") return;
+
     if (iceDisconnectTimeout) {
-      try { clearTimeout(iceDisconnectTimeout); } catch {}
+      try {
+        clearTimeout(iceDisconnectTimeout);
+      } catch {}
       iceDisconnectTimeout = null;
     }
     pendingIceCandidates = [];
     soundManager.playOutgoingRing();
     get().checkMultipleCameras();
 
-    let stream = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: getAudioConstraints(),
-        video: callType === "video" ? getVideoConstraints(get().currentFacingMode) : false,
+    const wantVideo = callType === "video";
+    const { stream, hasVideo, notice, error } = await acquireCallMediaStream({
+      wantVideo,
+      facingMode: get().currentFacingMode,
+    });
+
+    if (error || !stream) {
+      soundManager.stopRinging();
+      showInAppBanner({
+        title: "Call permission required",
+        body: error || "Unable to access microphone or camera.",
       });
-    } catch (err) {
-      console.warn("[PulseCall] Could not obtain optimal stream, trying fallback:", err);
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: callType === "video" ? { facingMode: "user" } : false,
-        });
-      } catch {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-          callType = "audio";
-        } catch {
-          soundManager.stopRinging();
-          alert("Camera or Microphone permission was denied or unavailable.");
-          return;
-        }
-      }
+      return;
     }
 
+    const effectiveType = hasVideo ? "video" : "audio";
     const currentSocket = get().activeSocket || socket;
     if (get().callState !== "idle" || !currentSocket) {
-      stream?.getTracks().forEach((t) => t.stop());
+      stream.getTracks().forEach((t) => t.stop());
       soundManager.stopRinging();
       return;
     }
 
     const pc = new RTCPeerConnection(ICE_SERVERS);
-    // Fresh ICE budget per call: past restarts must not doom the next call.
     set({ _iceRestarts: 0 });
-
-    // Add local tracks to peer connection
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
-    // Handle remote tracks with React state reactivity
     const remoteStream = new MediaStream();
-    pc.ontrack = (event) => {
-      if (event.streams && event.streams[0]) {
-        event.streams[0].getTracks().forEach((track) => {
-          if (!remoteStream.getTracks().some((t) => t.id === track.id)) {
-            remoteStream.addTrack(track);
-          }
-          // Force new ref so React re-renders (same object set may bail out).
-          track.onmute = () => set({ remoteStream: new MediaStream(remoteStream.getTracks()) });
-          track.onunmute = () => set({ remoteStream: new MediaStream(remoteStream.getTracks()) });
-          track.onended = () => {
-            try {
-              remoteStream.removeTrack(track);
-            } catch {}
-            set({ remoteStream: new MediaStream(remoteStream.getTracks()) });
-          };
-        });
-      } else if (event.track) {
-        if (!remoteStream.getTracks().some((t) => t.id === event.track.id)) {
-          remoteStream.addTrack(event.track);
-        }
-      }
+    const refreshRemote = () => set({ remoteStream: new MediaStream(remoteStream.getTracks()) });
+    pc.ontrack = (event) => bindRemoteTracks(event, remoteStream, refreshRemote);
 
-      set({ remoteStream: new MediaStream(remoteStream.getTracks()) });
-    };
-
-    // Handle ICE candidates
     pc.onicecandidate = (event) => {
-      const activeSock = get().activeSocket || socket;
-      if (event.candidate && activeSock) {
+      const activeSock = get().activeSocket || currentSocket;
+      if (event.candidate && activeSock?.connected) {
         activeSock.emit("iceCandidate", {
-          to: targetUser._id || targetUser.id,
+          to: targetId,
           candidate: event.candidate,
         });
       }
     };
 
-    setupIceMonitoring(pc, get, set);
+    setupIceMonitoring(pc, targetId, get, set);
+
+    const peerObj = {
+      _id: targetId,
+      name: targetUser.name || targetUser.username,
+      username: targetUser.username,
+      profilePic: targetUser.profilePic,
+    };
 
     set({
       callState: "calling",
-      callType,
-      peerUser: {
-        _id: targetUser._id || targetUser.id,
-        name: targetUser.name || targetUser.username,
-        username: targetUser.username,
-        profilePic: targetUser.profilePic,
-      },
+      callType: effectiveType,
+      peerUser: peerObj,
       localStream: stream,
       remoteStream,
       peerConnection: pc,
       isMuted: false,
-      isVideoOff: callType !== "video",
+      isVideoOff: effectiveType !== "video",
       isPeerMuted: false,
       isPeerVideoOff: false,
+      isMinimized: false,
+      isReconnecting: false,
+      connectionQuality: "checking",
+      callEndBanner: null,
       callDuration: 0,
     });
 
+    if (notice) get().showCallNotice(notice);
+    if (Capacitor.isNativePlatform()) {
+      setNativeCallAudioRoute(true, true);
+    }
+
     try {
+      makingOffer = true;
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-
-      const currentAuthUser = useAuthStore.getState().authUser;
       const deviceInfo = getDeviceLayout();
-      socket.emit("callUser", {
-        userToCall: targetUser._id || targetUser.id,
+      currentSocket.emit("callUser", {
+        userToCall: targetId,
         signalData: offer,
-        callType,
+        callType: effectiveType,
         deviceInfo,
         callerInfo: {
           _id: currentAuthUser?._id,
@@ -553,14 +819,15 @@ export const useCallStore = create((set, get) => ({
           deviceInfo,
         },
       });
-    } catch (error) {
-      console.error("[PulseCall] Error creating WebRTC offer:", error);
+    } catch (err) {
+      console.error("[PulseCall] Error creating WebRTC offer:", err);
       get().cleanupCall();
+    } finally {
+      makingOffer = false;
     }
   },
 
-  // Answer incoming call
-  answerCall: async () => {
+  answerCall: async ({ audioOnly = false } = {}) => {
     if (get().callState !== "incoming") return;
     await requestNativeCallPermissions();
     soundManager.stopRinging();
@@ -568,96 +835,38 @@ export const useCallStore = create((set, get) => ({
     const { activeSocket, peerUser, incomingSignal, callType } = get();
     if (!activeSocket || !peerUser || !incomingSignal) return;
 
-    if (!navigator?.mediaDevices?.getUserMedia) {
-      alert("Camera and microphone access requires a Secure Context (HTTPS or localhost). If testing on mobile across a local network, please connect via HTTPS or use localhost.");
+    get().checkMultipleCameras();
+    const wantVideo = callType === "video" && !audioOnly;
+    const { stream, hasVideo, notice, error } = await acquireCallMediaStream({
+      wantVideo,
+      facingMode: get().currentFacingMode,
+    });
+
+    if (error || !stream) {
+      showInAppBanner({
+        title: "Cannot answer call",
+        body: error || "Microphone or camera unavailable.",
+      });
       get().rejectCall();
       return;
     }
 
-    let stream = null;
-    let effectiveCallType = callType;
-    get().checkMultipleCameras();
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: getAudioConstraints(),
-        video: callType === "video" ? getVideoConstraints(get().currentFacingMode) : false,
-      });
-    } catch (err) {
-      console.warn("[PulseCall] Could not obtain optimal camera on answer, falling back:", err);
-      const name = err?.name || "";
-      if (name === "NotFoundError" || name === "OverconstrainedError" || name === "NotReadableError") {
-        // No camera — continue audio-only but reflect it in state.
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: getAudioConstraints(), video: false });
-          effectiveCallType = "audio";
-        } catch {
-          alert("Microphone unavailable — cannot answer call.");
-          get().rejectCall();
-          return;
-        }
-      } else {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: callType === "video" ? { facingMode: "user" } : false,
-          });
-        } catch {
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-            effectiveCallType = "audio";
-          } catch {
-            if (name === "NotAllowedError") alert("Camera/Microphone permission denied.");
-            else alert("Camera or Microphone unavailable.");
-            get().rejectCall();
-            return;
-          }
-        }
-      }
-    }
-
     if (get().callState !== "incoming" || !get().activeSocket) {
-      stream?.getTracks().forEach((t) => t.stop());
+      stream.getTracks().forEach((t) => t.stop());
       return;
     }
 
     const pc = new RTCPeerConnection(ICE_SERVERS);
     set({ _iceRestarts: 0 });
-
-    // Add local tracks
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
-    // Handle remote tracks with React state reactivity.
-    // NOTE: wraps in a NEW MediaStream so zustand subscribers re-render
-    // (setting the same object ref, as done previously, froze callee video).
     const remoteStream = new MediaStream();
     const refreshRemote = () => set({ remoteStream: new MediaStream(remoteStream.getTracks()) });
-    pc.ontrack = (event) => {
-      if (event.streams && event.streams[0]) {
-        event.streams[0].getTracks().forEach((track) => {
-          if (!remoteStream.getTracks().some((t) => t.id === track.id)) {
-            remoteStream.addTrack(track);
-          }
-          track.onmute = refreshRemote;
-          track.onunmute = refreshRemote;
-          track.onended = () => {
-            try {
-              remoteStream.removeTrack(track);
-            } catch {}
-            refreshRemote();
-          };
-        });
-      } else if (event.track) {
-        if (!remoteStream.getTracks().some((t) => t.id === event.track.id)) {
-          remoteStream.addTrack(event.track);
-        }
-      }
-
-      refreshRemote();
-    };
+    pc.ontrack = (event) => bindRemoteTracks(event, remoteStream, refreshRemote);
 
     pc.onicecandidate = (event) => {
       const activeSock = get().activeSocket || activeSocket;
-      if (event.candidate && activeSock) {
+      if (event.candidate && activeSock?.connected) {
         activeSock.emit("iceCandidate", {
           to: peerUser._id,
           candidate: event.candidate,
@@ -665,12 +874,11 @@ export const useCallStore = create((set, get) => ({
       }
     };
 
-    setupIceMonitoring(pc, get, set);
+    setupIceMonitoring(pc, peerUser._id, get, set);
 
     try {
       await pc.setRemoteDescription(new RTCSessionDescription(incomingSignal));
 
-      // Process any early buffered ICE candidates
       while (pendingIceCandidates.length > 0) {
         const candidate = pendingIceCandidates.shift();
         try {
@@ -686,66 +894,121 @@ export const useCallStore = create((set, get) => ({
       const latestSocket = get().activeSocket;
       if (get().callState !== "incoming" || !latestSocket) {
         stream.getTracks().forEach((t) => t.stop());
-        try { pc.close(); } catch {}
+        try {
+          pc.close();
+        } catch {}
         return;
       }
+
+      // If caller placed a video call, preserve video call mode so callee still watches caller's video
+      // while reporting local camera off when answered audio-only or without a camera.
+      const resolvedCallType = callType === "video" ? "video" : "audio";
+      const localVideoOff = resolvedCallType !== "video" || !hasVideo;
 
       latestSocket.emit("answerCall", {
         to: peerUser._id,
         signal: answer,
         deviceInfo: getDeviceLayout(),
+        isVideoOff: localVideoOff,
       });
+
+      if (Capacitor.isNativePlatform()) {
+        setNativeCallAudioRoute(true, get().isSpeakerOn);
+      }
 
       try {
         if (timerInterval) clearInterval(timerInterval);
         const prev = get()._timerInterval;
         if (prev) clearInterval(prev);
       } catch {}
+
       timerInterval = setInterval(() => {
         set((state) => ({ callDuration: state.callDuration + 1 }));
       }, 1000);
-      set({ _timerInterval: timerInterval });
 
       set({
         callState: "connected",
-        callType: effectiveCallType,
+        callType: resolvedCallType,
         localStream: stream,
         remoteStream,
         peerConnection: pc,
         callDuration: 0,
         isMuted: false,
-        isVideoOff: effectiveCallType !== "video",
+        isVideoOff: localVideoOff,
         isPeerMuted: false,
         isPeerVideoOff: false,
+        isMinimized: false,
+        isReconnecting: false,
+        connectionQuality: "good",
+        _timerInterval: timerInterval,
       });
+
+      if (notice) get().showCallNotice(notice);
+      startStatsMonitor(pc, get, set);
     } catch (err) {
       console.error("[PulseCall] Error answering WebRTC call:", err);
       get().cleanupCall();
     }
   },
 
-  // Reject incoming call
-  rejectCall: () => {
+  rejectCall: (reason = "declined") => {
     soundManager.stopRinging();
     const { activeSocket, peerUser } = get();
     if (activeSocket && peerUser) {
-      activeSocket.emit("rejectCall", { to: peerUser._id });
+      activeSocket.emit("rejectCall", { to: peerUser._id, reason });
     }
     get().cleanupCall();
   },
 
-  // End active or calling call
+  rejectCallWithMessage: async (text) => {
+    const { peerUser } = get();
+    const targetId = peerUser?._id;
+    get().rejectCall("declined");
+    if (!targetId || !text?.trim()) return;
+    try {
+      const [{ useChatStore }, { axiosInstance }, { encryptMessage, getConversationKey, isEncryptedMessage }] =
+        await Promise.all([
+          import("./useChatStore"),
+          import("../lib/axios"),
+          import("../lib/crypto"),
+        ]);
+      const authUser = useAuthStore.getState().authUser;
+      const chatObj = { id: targetId, _id: targetId, type: "user" };
+      let encryptedText = text.trim();
+      let isEncrypted = false;
+      if (authUser?._id) {
+        const key = getConversationKey(chatObj, authUser._id);
+        encryptedText = await encryptMessage(encryptedText, key);
+        isEncrypted = isEncryptedMessage(encryptedText);
+      }
+      await axiosInstance.post(`/chat/send/${targetId}`, {
+        text: encryptedText,
+        isEncrypted,
+      });
+      useChatStore.getState().openChatById?.(targetId, "user", peerUser);
+    } catch (err) {
+      console.warn("[PulseCall] Quick-reply message failed:", err);
+    }
+  },
+
   endCall: () => {
     soundManager.stopRinging();
     soundManager.playCallEndSound();
-    const { activeSocket, peerUser } = get();
+    const { activeSocket, peerUser, callState, callDuration } = get();
     if (activeSocket && peerUser) {
       activeSocket.emit("endCall", { to: peerUser._id });
     }
-    get().cleanupCall();
+    if (callState === "connected" && callDuration > 0) {
+      get().finishCallWithBanner({
+        title: "Call ended",
+        subtitle: `Duration ${formatCallTimer(callDuration)}`,
+        tone: "neutral",
+      });
+    } else {
+      get().cleanupCall();
+    }
   },
 
-  // Toggle microphone
   toggleMute: () => {
     const { localStream, isMuted, activeSocket, peerUser } = get();
     const nextMuted = !isMuted;
@@ -760,35 +1023,93 @@ export const useCallStore = create((set, get) => ({
     }
   },
 
-  // Toggle video camera
-  toggleVideo: () => {
-    const { localStream, isVideoOff, activeSocket, peerUser, callType } = get();
-    if (callType !== "video") return;
-    const nextVideoOff = !isVideoOff;
-    if (localStream) {
-      localStream.getVideoTracks().forEach((track) => {
-        track.enabled = !nextVideoOff;
+  toggleVideo: async () => {
+    const { localStream, isVideoOff, activeSocket, peerUser, callType, peerConnection, currentFacingMode } = get();
+    const existingVideoTracks = localStream?.getVideoTracks?.() || [];
+
+    // Turning camera ON when we only had audio (voice call or audio-only answer fallback)
+    if (isVideoOff && existingVideoTracks.length === 0) {
+      const { stream, hasVideo, error } = await acquireCallMediaStream({
+        wantVideo: true,
+        facingMode: currentFacingMode,
       });
+      if (!hasVideo || !stream) {
+        stream?.getTracks?.().forEach((t) => t.stop());
+        get().showCallNotice(error || "Camera unavailable on this device");
+        return;
+      }
+      const newVideoTrack = stream.getVideoTracks()[0];
+      stream.getTracks().forEach((t) => {
+        if (t !== newVideoTrack) t.stop();
+      });
+
+      const updatedLocal = localStream || new MediaStream();
+      updatedLocal.addTrack(newVideoTrack);
+
+      if (peerConnection && peerConnection.signalingState !== "closed") {
+        const videoSender = peerConnection
+          .getSenders()
+          .find((s) => s.track?.kind === "video");
+        if (videoSender) {
+          await videoSender.replaceTrack(newVideoTrack);
+        } else {
+          peerConnection.addTrack(newVideoTrack, updatedLocal);
+          if (activeSocket?.connected && peerUser?._id) {
+            try {
+              makingOffer = true;
+              const offer = await peerConnection.createOffer();
+              await peerConnection.setLocalDescription(offer);
+              activeSocket.emit("renegotiateOffer", {
+                to: peerUser._id,
+                signal: peerConnection.localDescription,
+              });
+            } catch (err) {
+              console.warn("[PulseCall] Renegotiate for camera upgrade failed:", err);
+            } finally {
+              makingOffer = false;
+            }
+          }
+        }
+      }
+
+      set({
+        callType: "video",
+        isVideoOff: false,
+        localStream: new MediaStream(updatedLocal.getTracks()),
+      });
+      if (activeSocket && peerUser?._id) {
+        activeSocket.emit("peerToggleVideo", { to: peerUser._id, isVideoOff: false });
+      }
+      return;
     }
+
+    if (callType !== "video" && existingVideoTracks.length === 0) return;
+
+    const nextVideoOff = !isVideoOff;
+    existingVideoTracks.forEach((track) => {
+      track.enabled = !nextVideoOff;
+    });
     set({ isVideoOff: nextVideoOff });
     if (activeSocket && peerUser?._id) {
       activeSocket.emit("peerToggleVideo", { to: peerUser._id, isVideoOff: nextVideoOff });
     }
   },
 
-  // Toggle speaker
   toggleSpeaker: () => {
-    set((state) => ({ isSpeakerOn: !state.isSpeakerOn }));
+    const nextSpeaker = !get().isSpeakerOn;
+    set({ isSpeakerOn: nextSpeaker });
+    if (Capacitor.isNativePlatform()) {
+      setNativeCallAudioRoute(true, nextSpeaker);
+    }
   },
 
-  // Toggle screen sharing
   toggleScreenShare: async () => {
     const { isScreenSharing, peerConnection } = get();
 
     if (!isScreenSharing) {
       try {
         if (!navigator.mediaDevices?.getDisplayMedia) {
-          alert("Screen sharing is not supported on this device or browser.");
+          get().showCallNotice("Screen sharing isn't supported on this browser");
           return;
         }
 
@@ -796,7 +1117,7 @@ export const useCallStore = create((set, get) => ({
           video: true,
           audio: true,
         });
-        if (get().callState === "idle" || !get().peerConnection) {
+        if (get().callState === "idle" || get().callState === "ended" || !get().peerConnection) {
           displayStream.getTracks().forEach((t) => t.stop());
           return;
         }
@@ -807,15 +1128,30 @@ export const useCallStore = create((set, get) => ({
           const videoSender = senders.find((s) => s.track && s.track.kind === "video");
           if (videoSender) {
             await videoSender.replaceTrack(screenTrack);
+          } else {
+            peerConnection.addTrack(screenTrack, displayStream);
+            if (get().activeSocket?.connected && get().peerUser?._id) {
+              try {
+                makingOffer = true;
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+                get().activeSocket.emit("renegotiateOffer", {
+                  to: get().peerUser._id,
+                  signal: peerConnection.localDescription,
+                });
+              } catch {} finally {
+                makingOffer = false;
+              }
+            }
           }
         }
 
-        // When user stops screen sharing via browser's native banner
         screenTrack.onended = () => {
           get().stopScreenShare();
         };
 
         set({
+          callType: "video",
           isScreenSharing: true,
           screenStream: displayStream,
         });
@@ -829,7 +1165,6 @@ export const useCallStore = create((set, get) => ({
     }
   },
 
-  // Stop screen sharing and restore camera
   stopScreenShare: async () => {
     const { screenStream, localStream, peerConnection } = get();
     if (screenStream) {
@@ -851,28 +1186,29 @@ export const useCallStore = create((set, get) => ({
     });
   },
 
-  // Clean up all resources
-  cleanupCall: () => {
-    try {
-      const t = get()._timerInterval;
-      if (t) clearInterval(t);
-    } catch {}
-    if (typeof timerInterval !== "undefined" && timerInterval) {
-      try {
-        clearInterval(timerInterval);
-      } catch {}
-      timerInterval = null;
+  cleanupCall: ({ keepEndedBanner = false } = {}) => {
+    clearTimers(get);
+    if (noticeTimeout) {
+      clearTimeout(noticeTimeout);
+      noticeTimeout = null;
     }
-    if (iceDisconnectTimeout) {
-      try { clearTimeout(iceDisconnectTimeout); } catch {}
-      iceDisconnectTimeout = null;
+    if (!keepEndedBanner && endBannerTimeout) {
+      clearTimeout(endBannerTimeout);
+      endBannerTimeout = null;
     }
+
     pendingIceCandidates = [];
+    makingOffer = false;
+
     try {
       soundManager.stopRinging?.();
       const pId = get().peerUser?._id;
       if (pId) notificationManager.clearNotification(`call_${pId}`);
     } catch {}
+
+    if (Capacitor.isNativePlatform()) {
+      setNativeCallAudioRoute(false, false);
+    }
 
     const { localStream, screenStream, remoteStream, peerConnection } = get();
     if (localStream) {
@@ -899,11 +1235,10 @@ export const useCallStore = create((set, get) => ({
         peerConnection.close();
       } catch {}
     }
-    // Keep persistent socket call listeners attached for subsequent calls
 
     set({
-      callState: "idle",
-      peerUser: null,
+      callState: keepEndedBanner ? "ended" : "idle",
+      ...(keepEndedBanner ? {} : { peerUser: null, callEndBanner: null }),
       localStream: null,
       remoteStream: null,
       screenStream: null,
@@ -917,19 +1252,23 @@ export const useCallStore = create((set, get) => ({
       isScreenSharing: false,
       currentFacingMode: "user",
       isSwapped: false,
+      isMinimized: false,
+      isReconnecting: false,
+      connectionQuality: "good",
+      callNotice: null,
+      liveReactions: [],
       isSpeakerOn: true,
       peerIsPortrait: null,
       peerIsMobile: false,
       _timerInterval: null,
       _iceRestarts: 0,
     });
-    // Refresh history in the background so the log stays current
+
     try {
       get().getCallHistory?.().catch(() => {});
     } catch {}
   },
 
-  // ---- Call history ----
   callHistory: [],
   isCallHistoryLoading: false,
 

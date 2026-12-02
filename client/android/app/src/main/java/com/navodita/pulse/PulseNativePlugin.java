@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -170,6 +172,55 @@ public class PulseNativePlugin extends Plugin {
         ret.put("camera", camera);
         ret.put("audio", audio);
         ret.put("granted", camera && audio);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setCallAudioRoute(PluginCall call) {
+        boolean active = call.getBoolean("active", false);
+        boolean speakerOn = call.getBoolean("speakerOn", true);
+        try {
+            AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                if (active) {
+                    am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        try {
+                            int targetType = speakerOn
+                                ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                                : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+                            boolean switched = false;
+                            for (AudioDeviceInfo dev : am.getAvailableCommunicationDevices()) {
+                                if (dev.getType() == targetType) {
+                                    switched = am.setCommunicationDevice(dev);
+                                    break;
+                                }
+                            }
+                            if (!switched) {
+                                am.setSpeakerphoneOn(speakerOn);
+                            }
+                        } catch (Exception ignored) {
+                            am.setSpeakerphoneOn(speakerOn);
+                        }
+                    } else {
+                        am.setSpeakerphoneOn(speakerOn);
+                    }
+                } else {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        try {
+                            am.clearCommunicationDevice();
+                        } catch (Exception ignored) {}
+                    }
+                    am.setSpeakerphoneOn(false);
+                    am.setMode(AudioManager.MODE_NORMAL);
+                }
+            }
+        } catch (Exception e) {
+            android.util.Log.w("PulseNativePlugin", "setCallAudioRoute failed: " + e.getMessage());
+        }
+        JSObject ret = new JSObject();
+        ret.put("active", active);
+        ret.put("speakerOn", speakerOn);
         call.resolve(ret);
     }
 

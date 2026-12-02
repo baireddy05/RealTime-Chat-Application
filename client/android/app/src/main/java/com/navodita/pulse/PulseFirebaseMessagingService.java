@@ -183,6 +183,20 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
             return;
         }
 
+        if ("call_cancel".equals(type)) {
+            try {
+                String callerId = data != null ? data.get("callerId") : "";
+                int notifId = safeNotifId("call_" + (callerId != null ? callerId.trim() : ""));
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    nm.cancel(notifId);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Error cancelling call notification: " + e.getMessage());
+            }
+            return;
+        }
+
         // Suppress tray notification only when MainActivity is actively resumed in foreground
         // and the user is currently viewing this exact chat. Rely on MainActivity.isAppInForeground
         // rather than disk prefs so killed processes never suppress background notifications.

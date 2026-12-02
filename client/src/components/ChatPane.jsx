@@ -175,6 +175,9 @@ const ChatPane = ({ onBack }) => {
   const authUser = useAuthStore((s) => s.authUser);
   const onlineUsers = useAuthStore((s) => s.onlineUsers);
   const startCall = useCallStore((s) => s.startCall);
+  const activeGroupCalls = useGroupCallStore((s) => s.activeGroupCalls);
+  const groupCallState = useGroupCallStore((s) => s.groupCallState);
+  const groupCallRoomId = useGroupCallStore((s) => s.roomId);
   const [activeImage, setActiveImage] = useState(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -743,12 +746,15 @@ const ChatPane = ({ onBack }) => {
   const handleStartCall = (type) => {
     if (!selectedChat) return;
     if (selectedChat.type === "room") {
-      useGroupCallStore.getState().joinGroupCall(selectedChat.id || selectedChat._id);
+      useGroupCallStore.getState().joinGroupCall(selectedChat.id || selectedChat._id, {
+        roomName: selectedChat.name,
+        callType: type,
+      });
       return;
     }
     const peerId = selectedChat.id || selectedChat._id;
-    if (!peerId) {
-      alert("Unable to find recipient user details.");
+    const myId = (authUser?._id || authUser?.id)?.toString();
+    if (!peerId || (myId && peerId.toString() === myId)) {
       return;
     }
     soundManager.initContext();
@@ -1361,22 +1367,29 @@ const ChatPane = ({ onBack }) => {
 
             {/* Consolidated Floating Pill Action Dock */}
             <div className="flex items-center gap-0.5 p-1 rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-[var(--glass-border)] shrink-0">
-              <button
-                onClick={() => handleStartCall("audio")}
-                className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
-                title="Voice Call"
-                type="button"
-              >
-                <span className="material-symbols-outlined text-[18px]">call</span>
-              </button>
-              <button
-                onClick={() => handleStartCall("video")}
-                className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
-                title="Video Call"
-                type="button"
-              >
-                <span className="material-symbols-outlined text-[18px]">videocam</span>
-              </button>
+              {!(
+                selectedChat.type === "user" &&
+                (selectedChat.id || selectedChat._id)?.toString() === (authUser?._id || authUser?.id)?.toString()
+              ) && (
+                <>
+                  <button
+                    onClick={() => handleStartCall("audio")}
+                    className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
+                    title="Voice Call"
+                    type="button"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">call</span>
+                  </button>
+                  <button
+                    onClick={() => handleStartCall("video")}
+                    className="w-8 h-8 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
+                    title="Video Call"
+                    type="button"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">videocam</span>
+                  </button>
+                </>
+              )}
               <button
                 onClick={() => setIsSearchOpen(true)}
                 className="hidden sm:flex w-8 h-8 rounded-full items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
@@ -1618,6 +1631,37 @@ const ChatPane = ({ onBack }) => {
         </>
       )}
       </header>
+
+      {/* Active Group Call Banner */}
+      {selectedChat.type === "room" &&
+        activeGroupCalls?.[(selectedChat.id || selectedChat._id)?.toString()] &&
+        (groupCallState === "idle" ||
+          groupCallRoomId !== (selectedChat.id || selectedChat._id)?.toString()) && (
+          <div className="mx-3 sm:mx-4 mt-2 px-3.5 py-2 rounded-2xl bg-emerald-500/12 border border-emerald-500/30 backdrop-blur-xl flex items-center justify-between gap-2 animate-slideDown z-20">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <span className="text-xs font-semibold text-emerald-500 dark:text-emerald-300 truncate">
+                Group call in progress ·{" "}
+                {activeGroupCalls[(selectedChat.id || selectedChat._id)?.toString()].count}{" "}
+                {activeGroupCalls[(selectedChat.id || selectedChat._id)?.toString()].count === 1
+                  ? "person"
+                  : "people"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                handleStartCall(
+                  activeGroupCalls[(selectedChat.id || selectedChat._id)?.toString()].callType ||
+                    "video"
+                )
+              }
+              className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-semibold bouncy-pill cursor-pointer shrink-0"
+            >
+              Join Call
+            </button>
+          </div>
+        )}
 
       {/* Bulk Action Header for Selection Mode */}
       {isSelectionMode && (

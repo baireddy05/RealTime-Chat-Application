@@ -167,3 +167,20 @@ export const notifyIncomingCall = async ({ callerId, callerName, receiverId, cal
     console.error("[Notify] notifyIncomingCall failed:", err.message);
   }
 };
+
+export const cancelIncomingCallNotification = async ({ callerId, receiverId }) => {
+  try {
+    const rid = receiverId?.toString?.() || receiverId;
+    if (!rid) return;
+    await sendFcm(rid, {
+      title: "Call ended",
+      body: "",
+      data: {
+        type: "call_cancel",
+        callerId: callerId?.toString?.() || callerId || "",
+      },
+    }).catch(() => null);
+  } catch (err) {
+    console.error("[Notify] cancelIncomingCallNotification failed:", err.message);
+  }
+};

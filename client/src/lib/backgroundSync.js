@@ -50,6 +50,15 @@ export async function requestNativeCallPermissions() {
   }
 }
 
+export async function setNativeCallAudioRoute(active, speakerOn = true) {
+  if (!Capacitor.isNativePlatform() || !PulseBackground) return;
+  try {
+    await PulseBackground.setCallAudioRoute?.({ active: !!active, speakerOn: !!speakerOn });
+  } catch (e) {
+    console.warn("[Pulse Background Sync] setCallAudioRoute error:", e);
+  }
+}
+
 export async function setActiveNativeChat(chatId) {
   if (!Capacitor.isNativePlatform() || !PulseBackground) return;
   try {

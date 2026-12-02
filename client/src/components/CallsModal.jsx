@@ -1,33 +1,44 @@
-import { useEffect } from "react";
-import { X, Phone, Video, PhoneMissed, PhoneIncoming, PhoneOutgoing, Trash2, Loader, History } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  X,
+  Phone,
+  Video,
+  PhoneMissed,
+  PhoneIncoming,
+  PhoneOutgoing,
+  Trash2,
+  Loader,
+  History,
+  Search,
+} from "lucide-react";
 import { useCallStore } from "../store/useCallStore";
 import { useAuthStore } from "../store/useAuthStore";
+import { useChatStore } from "../store/useChatStore";
 import { useBackHandler } from "../lib/backNavigation";
 import { soundManager } from "../lib/sound";
+import {
+  describeCallLog,
+  formatCallDuration,
+  formatCallTimestamp,
+  matchesCallFilter,
+} from "../lib/callHistoryUtils";
+import CallAvatar from "./call/CallAvatar";
 
-const formatDuration = (secs) => {
-  if (!secs || secs <= 0) return "";
-  const m = Math.floor(secs / 60);
-  const s = secs % 60;
-  return m > 0 ? `${m}m ${s}s` : `${s}s`;
-};
-
-const formatTime = (d) => {
-  try {
-    const date = new Date(d);
-    const now = new Date();
-    if (date.toDateString() === now.toDateString()) {
-      return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    }
-    return date.toLocaleDateString([], { month: "short", day: "numeric" });
-  } catch {
-    return "";
-  }
-};
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "missed", label: "Missed" },
+  { id: "video", label: "Video" },
+  { id: "audio", label: "Voice" },
+];
 
 const CallsModal = ({ onClose }) => {
-  const { callHistory, isCallHistoryLoading, getCallHistory, clearCallHistory, startCall } = useCallStore();
+  const { callHistory, isCallHistoryLoading, getCallHistory, clearCallHistory, startCall } =
+    useCallStore();
   const { authUser } = useAuthStore();
+  const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
 
   useBackHandler(true, onClose, "calls-history");
 
@@ -36,151 +47,231 @@ const CallsModal = ({ onClose }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const myId = authUser?._id?.toString();
+
+  const filteredLogs = useMemo(
+    () => (callHistory || []).filter((log) => matchesCallFilter(log, myId, filter, query)),
+    [callHistory, myId, filter, query]
+  );
+
   const handleClear = async () => {
-    if (!window.confirm("Clear your entire call history? The other side keeps theirs.")) return;
     await clearCallHistory();
+    setConfirmClear(false);
   };
 
-  const handleRedial = (log) => {
-    const myId = authUser?._id?.toString();
-    const other = (log.callerId?._id || log.callerId)?.toString() === myId ? log.receiverId : log.callerId;
-    if (!other?._id && !other) return;
-    const otherId = other._id || other;
+  const handleRedial = (other, otherId, type) => {
+    if (!otherId) return;
     soundManager.initContext();
     startCall({
       targetUser: {
         _id: otherId,
         id: otherId,
-        name: other.username || "User",
-        username: other.username || "User",
-        profilePic: other.profilePic || "",
+        name: other?.username || other?.name || "User",
+        username: other?.username || other?.name || "User",
+        profilePic: other?.profilePic || "",
         authName: authUser?.username,
       },
-      callType: log.callType || "video",
+      callType: type,
     });
     onClose();
   };
 
-  const describe = (log) => {
-    const myId = authUser?._id?.toString();
-    const outgoing = (log.callerId?._id || log.callerId)?.toString() === myId;
-    switch (log.status) {
-      case "missed":
-        return { label: "Missed", Icon: PhoneMissed, tone: "text-red-400" };
-      case "rejected":
-        return { label: outgoing ? "Declined" : "You declined", Icon: PhoneMissed, tone: "text-red-400" };
-      case "cancelled":
-        return { label: "Cancelled", Icon: PhoneOutgoing, tone: "text-theme-muted" };
-      default:
-        return {
-          label: outgoing ? "Outgoing" : "Incoming",
-          Icon: outgoing ? PhoneOutgoing : PhoneIncoming,
-          tone: "text-emerald-500",
-        };
-    }
+  const handleOpenChat = (other, otherId) => {
+    if (!otherId) return;
+    useChatStore.getState().openChatById?.(otherId, "user", other);
+    onClose();
   };
 
-  return (
+  const iconForKind = (kind) => {
+    if (kind === "missed" || kind === "rejected") return PhoneMissed;
+    if (kind === "incoming") return PhoneIncoming;
+    return PhoneOutgoing;
+  };
+
+  const modalContent = (
     <div
+      data-testid="calls-modal"
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn select-none"
+      className="fixed inset-0 z-[999] bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-full max-md:max-h-full max-md:rounded-none max-md:border-0"
+        className="bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-modalIn smooth-gpu text-theme-main flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none max-md:border-0"
       >
-        <div className="flex items-center justify-between px-5 py-4 max-md:pt-[max(1rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] bg-[var(--glass-hover)] shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-accent-primary/15 text-accent-primary flex items-center justify-center">
-              <History size={16} />
+        {/* Header */}
+        <div className="px-5 py-4 max-md:pt-[max(1rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] bg-[var(--glass-hover)]/60 shrink-0 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-2xl bg-accent-primary/15 text-accent-primary flex items-center justify-center">
+                <History size={17} />
+              </div>
+              <div>
+                <h3 className="font-semibold text-sm text-theme-main">Call History</h3>
+                <p className="text-[11px] text-theme-muted">Voice & HD video activity</p>
+              </div>
             </div>
-            <div>
-              <h3 className="font-semibold text-sm text-theme-main">Call History</h3>
-              <p className="text-[11px] text-theme-muted">Recent audio & video calls</p>
+            <div className="flex items-center gap-1">
+              {(callHistory || []).length > 0 && !confirmClear && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="p-2 rounded-full text-theme-muted hover:text-rose-400 hover:bg-rose-500/10 bouncy-icon cursor-pointer"
+                  title="Clear history"
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
+              >
+                <X size={16} />
+              </button>
             </div>
           </div>
-          <div className="flex items-center gap-1">
-            {(callHistory || []).length > 0 && (
-              <button
-                onClick={handleClear}
-                className="p-1.5 rounded-full text-theme-muted/60 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                title="Clear history"
-              >
-                <Trash2 size={15} />
-              </button>
-            )}
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
-            >
-              <X size={16} />
-            </button>
+
+          {confirmClear && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs animate-scaleIn">
+              <span className="text-rose-400 font-medium">Clear your copy of call logs?</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="px-2.5 py-1 rounded-full bg-[var(--glass-surface)] text-theme-muted hover:text-theme-main cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="px-2.5 py-1 rounded-full bg-rose-500 text-white font-semibold cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Search + Filter Pills */}
+          <div className="space-y-2">
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-theme-muted" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search contacts..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-full bg-[var(--glass-surface)] border border-[var(--glass-border)] text-xs text-theme-main placeholder:text-theme-muted focus:outline-none focus:border-accent-primary/50"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {FILTERS.map((f) => {
+                const active = filter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFilter(f.id)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold bouncy-pill cursor-pointer transition-colors ${
+                      active
+                        ? "bg-accent-primary text-white shadow-sm"
+                        : "bg-[var(--glass-surface)] text-theme-muted hover:text-theme-main border border-[var(--glass-border)]"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-1.5 min-h-0">
+        {/* List */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0 custom-scrollbar">
           {isCallHistoryLoading && (callHistory || []).length === 0 ? (
             <div className="flex items-center justify-center py-14 gap-2 text-theme-muted">
               <Loader size={18} className="animate-spin text-accent-primary" />
               <span className="text-xs">Loading calls…</span>
             </div>
-          ) : (callHistory || []).length === 0 ? (
+          ) : filteredLogs.length === 0 ? (
             <div className="text-center py-14 text-theme-muted px-6">
               <Phone size={26} className="mx-auto mb-2 opacity-40" />
-              <p className="text-sm font-medium text-theme-main">No calls yet</p>
-              <p className="text-xs mt-1">Your recent calls will appear here.</p>
+              <p className="text-sm font-medium text-theme-main">
+                {(callHistory || []).length === 0 ? "No calls yet" : "No matching calls"}
+              </p>
+              <p className="text-xs mt-1">
+                {(callHistory || []).length === 0
+                  ? "Start a voice or HD video call from any chat."
+                  : "Try clearing the search or filter."}
+              </p>
             </div>
           ) : (
-            (callHistory || []).map((log) => {
-              const myId = authUser?._id?.toString();
-              const outgoing = (log.callerId?._id || log.callerId)?.toString() === myId;
-              const other = outgoing ? log.receiverId : log.callerId;
-              const { label, Icon, tone } = describe(log);
+            filteredLogs.map((log) => {
+              const { other, otherId, label, kind, tone } = describeCallLog(log, myId);
+              const Icon = iconForKind(kind);
+              const name = other?.username || other?.name || "User";
+              const isSelf = myId && otherId && String(otherId) === myId;
+              const duration = formatCallDuration(log.durationSec);
+
               return (
                 <div
                   key={log._id}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)]"
+                  onClick={() => !isSelf && handleOpenChat(other, otherId)}
+                  className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-[var(--glass-surface)] hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] bouncy-card cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="relative shrink-0">
-                      <img
-                        src={
-                          other?.profilePic ||
-                          `https://ui-avatars.com/api/?name=${encodeURIComponent(other?.username || "User")}&background=27272a&color=ffffff`
-                        }
-                        alt={other?.username}
-                        className="w-9 h-9 rounded-full object-cover border border-[var(--glass-border)]"
-                      />
-                      <span className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-[var(--glass-surface)] ${tone} bg-[var(--glass-surface)]`}>
+                      <CallAvatar src={other?.profilePic} name={name} className="w-10 h-10" textSize="text-xs" />
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-[var(--glass-heavy-opaque)] ${tone} bg-[var(--glass-surface)]`}
+                      >
                         <Icon size={10} strokeWidth={3} />
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-theme-main truncate">{other?.username || "User"}</p>
-                      <p className={`text-[10px] truncate flex items-center gap-1 ${tone}`}>
+                      <p className="text-xs font-semibold text-theme-main truncate">{name}</p>
+                      <p className={`text-[11px] truncate flex items-center gap-1 ${tone}`}>
                         <span>{label}</span>
                         <span className="text-theme-muted">•</span>
                         <span className="text-theme-muted">{log.callType === "audio" ? "Voice" : "Video"}</span>
-                        {log.durationSec > 0 && (
+                        {duration && (
                           <>
                             <span className="text-theme-muted">•</span>
-                            <span className="text-theme-muted font-mono">{formatDuration(log.durationSec)}</span>
+                            <span className="text-theme-muted font-mono">{duration}</span>
                           </>
                         )}
                       </p>
+                      <span className="text-[10px] text-theme-muted font-mono">
+                        {formatCallTimestamp(log.startedAt)}
+                      </span>
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <span className="text-[10px] text-theme-muted font-mono">{formatTime(log.startedAt)}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRedial(log)}
-                      className="p-2 rounded-full bg-accent-primary/15 text-accent-primary hover:bg-accent-primary/25 transition-colors"
-                      title={`Call back (${log.callType})`}
+
+                  {!isSelf && (
+                    <div
+                      className="flex items-center gap-1.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      {log.callType === "audio" ? <Phone size={14} /> : <Video size={14} />}
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRedial(other, otherId, "audio")}
+                        className="w-8 h-8 rounded-full bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 flex items-center justify-center bouncy-icon cursor-pointer"
+                        title="Voice Call"
+                      >
+                        <Phone size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRedial(other, otherId, "video")}
+                        className="w-8 h-8 rounded-full bg-accent-primary/15 text-accent-primary hover:bg-accent-primary/25 flex items-center justify-center bouncy-icon cursor-pointer"
+                        title="Video Call"
+                      >
+                        <Video size={14} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -189,6 +280,8 @@ const CallsModal = ({ onClose }) => {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default CallsModal;

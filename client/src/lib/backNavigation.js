@@ -53,8 +53,13 @@ class BackNavigationManager {
     }
   }
 
+  shouldUseHistoryApi() {
+    if (typeof window === "undefined") return false;
+    return this.isMobileDevice() && !Capacitor.isNativePlatform();
+  }
+
   ensureRootGuard() {
-    if (!this.isMobileDevice() || this.hasRootGuard) return;
+    if (!this.shouldUseHistoryApi() || this.hasRootGuard) return;
     try {
       this.hasRootGuard = true;
       window.history.pushState({ pulseRoot: true }, "");
@@ -89,45 +94,41 @@ class BackNavigationManager {
       } catch (err) {
         console.error("[PulseBack] Error executing back handler:", err);
       }
-    } else {
-      // Stack is empty - user is at the root screen (chat list)
-      if (this.isMobileDevice()) {
-        const now = Date.now();
-        if (now - this.lastExitPromptTime < 2000) {
-          // Double back press within 2 seconds: allow user to exit
-          this.hasRootGuard = false;
-          window.history.back();
-          return;
-        }
-
-        // First back press at root: re-push root state and show toast
-        this.lastExitPromptTime = now;
-        try {
-          window.history.pushState({ pulseRoot: true }, "");
-        } catch {
-          // ignore
-        }
-        this.showExitToast();
+    } else if (this.shouldUseHistoryApi()) {
+      // Stack is empty - user is at the root screen (chat list) on mobile web
+      const now = Date.now();
+      if (now - this.lastExitPromptTime < 2000) {
+        this.hasRootGuard = false;
+        window.history.back();
+        return;
       }
+
+      // First back press at root: re-push root state and show toast
+      this.lastExitPromptTime = now;
+      try {
+        window.history.pushState({ pulseRoot: true }, "");
+      } catch {
+        // ignore
+      }
+      this.showExitToast();
     }
   };
 
   push(id, onBack) {
     if (typeof window === "undefined") return;
 
-    // Check if item already exists in stack
     const existingIndex = this.stack.findIndex((item) => item.id === id);
     if (existingIndex !== -1) {
-      // Update callback for existing item
       this.stack[existingIndex].onBack = onBack;
       return;
     }
 
-    // Push new history state and register handler
-    try {
-      window.history.pushState({ pulseBackId: id, depth: this.stack.length }, "");
-    } catch (err) {
-      console.error("[PulseBack] pushState error:", err);
+    if (this.shouldUseHistoryApi()) {
+      try {
+        window.history.pushState({ pulseBackId: id, depth: this.stack.length }, "");
+      } catch (err) {
+        console.error("[PulseBack] pushState error:", err);
+      }
     }
     this.stack.push({ id, onBack });
   }
@@ -138,29 +139,22 @@ class BackNavigationManager {
     const index = this.stack.findIndex((item) => item.id === id);
     if (index === -1) return;
 
-    // If it's at the top of the stack, revert the history state we pushed
-    if (index === this.stack.length - 1) {
-      this.stack.pop();
-      this.programmaticBackCount++;
-      try {
-        window.history.back();
-      } catch (err) {
-        this.programmaticBackCount = Math.max(0, this.programmaticBackCount - 1);
-        console.error("[PulseBack] history.back error:", err);
-      }
-    } else {
-      // Closed out-of-order: the history entry pushed for this modal is
-      // still in the stack below the top, so pop exactly one entry to keep
-      // history depth and the logical stack in sync. Without this, the next
-      // hardware-back fires the wrong modal's handler.
-      this.stack.splice(index, 1);
-      this.programmaticBackCount++;
-      try {
-        window.history.back();
-      } catch (err) {
-        this.programmaticBackCount = Math.max(0, this.programmaticBackCount - 1);
-        console.error("[PulseBack] history.back error:", err);
-      }
+    this.stack.splice(index, 1);
+
+    // Defer browser history pop so synchronous modal handoffs (e.g. Incoming -> Active call)
+    // do not trigger a race between remove() and push().
+    if (this.shouldUseHistoryApi() && this.stack.length === 0 && window.history.state?.pulseBackId) {
+      queueMicrotask(() => {
+        if (this.stack.length === 0 && window.history.state?.pulseBackId) {
+          this.programmaticBackCount++;
+          try {
+            window.history.back();
+          } catch (err) {
+            this.programmaticBackCount = Math.max(0, this.programmaticBackCount - 1);
+            console.error("[PulseBack] history.back error:", err);
+          }
+        }
+      });
     }
   }
 

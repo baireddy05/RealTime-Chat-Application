@@ -23,6 +23,7 @@ import PulseLogo from "../components/PulseLogo";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useCallStore } from "../store/useCallStore";
+import { useGroupCallStore } from "../store/useGroupCallStore";
 import { useFriendStore } from "../store/useFriendStore";
 import { usePWAInstall } from "../hooks/usePWAInstall";
 import TypingPulseBackground from "../components/TypingPulseBackground";
@@ -73,6 +74,7 @@ const HomePage = () => {
   const authUser = useAuthStore((s) => s.authUser);
   const logout = useAuthStore((s) => s.logout);
   const initSocketListeners = useCallStore((s) => s.initSocketListeners);
+  const initGroupCallListeners = useGroupCallStore((s) => s.initSocketListeners);
   const friends = useFriendStore((s) => s.friends);
 
   const getFriends = useFriendStore((s) => s.getFriends);
@@ -267,9 +269,10 @@ const HomePage = () => {
   useEffect(() => {
     if (socket && authUser) {
       initSocketListeners(socket, authUser);
+      initGroupCallListeners(socket);
       subscribeToMessages();
     }
-  }, [socket, authUser, initSocketListeners, subscribeToMessages]);
+  }, [socket, authUser, initSocketListeners, initGroupCallListeners, subscribeToMessages]);
 
   useEffect(() => {
     getRooms();

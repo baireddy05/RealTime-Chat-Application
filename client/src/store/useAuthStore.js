@@ -189,6 +189,10 @@ export const useAuthStore = create((set, get) => ({
         const { useCallStore } = await import("./useCallStore");
         if (get().authUser === null) useCallStore.getState().cleanupCall?.();
       } catch {}
+      try {
+        const { useGroupCallStore } = await import("./useGroupCallStore");
+        if (get().authUser === null) useGroupCallStore.getState().leaveGroupCall?.();
+      } catch {}
       void logoutId;
       void currentUserAtLogout;
     }
