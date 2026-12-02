@@ -3,7 +3,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuthStore } from "./store/useAuthStore";
 import { useChatStore } from "./store/useChatStore";
 import { Loader } from "lucide-react";
-import { lazyWithRetry } from "./lib/lazyWithRetry";
+import { lazyWithRetry, preloadLazyComponents } from "./lib/lazyWithRetry";
 import { Capacitor } from "@capacitor/core";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { SplashScreen } from "@capacitor/splash-screen";
@@ -141,6 +141,12 @@ function App() {
     const cleanup = initAppUpdater();
     return cleanup;
   }, []);
+
+  useEffect(() => {
+    if (authUser || isCheckingAuth) return;
+    // Warm up auth route chunks immediately when unauthenticated so Sign In / Create Account open instantaneously
+    preloadLazyComponents([LoginPage, SignUpPage, ForgotPasswordPage]);
+  }, [authUser, isCheckingAuth]);
 
   if (isCheckingAuth && !authUser)
     return (

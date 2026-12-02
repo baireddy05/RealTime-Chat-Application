@@ -14,15 +14,13 @@ import {
 const WelcomePage = () => {
   const { theme, toggleTheme } = useThemeStore();
 
-  // Interactive mouse physics - only on desktop pointer devices
-  const [mouseState, setMouseState] = useState({
-    x: 0,
-    y: 0,
-    nx: 0,
-    ny: 0,
-    isHovering: false,
-  });
+  // Interactive mouse physics via direct GPU compositor transforms (zero React re-renders)
   const containerRef = useRef(null);
+  const spotlightRef = useRef(null);
+  const badgeRef = useRef(null);
+  const rectRef = useRef(null);
+  const rafRef = useRef(0);
+  const pointerRef = useRef({ x: 0, y: 0, nx: 0, ny: 0, hovering: false });
   const [isPointerDevice, setIsPointerDevice] = useState(() => {
     return typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   });
@@ -35,55 +33,101 @@ const WelcomePage = () => {
     return () => mq.removeEventListener?.("change", handler);
   }, []);
 
+  useEffect(() => {
+    if (!isPointerDevice) return undefined;
+    const updateRect = () => {
+      if (containerRef.current) {
+        rectRef.current = containerRef.current.getBoundingClientRect();
+      }
+    };
+    updateRect();
+    window.addEventListener("resize", updateRect, { passive: true });
+    return () => {
+      window.removeEventListener("resize", updateRect);
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+    };
+  }, [isPointerDevice]);
+
+  const scheduleVisualUpdate = () => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const { x, y, nx, ny, hovering } = pointerRef.current;
+      if (spotlightRef.current) {
+        spotlightRef.current.style.opacity = hovering ? "1" : "0.55";
+        if (hovering && rectRef.current) {
+          const dx = x - rectRef.current.width / 2;
+          const dy = y - rectRef.current.height / 2;
+          spotlightRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+        } else {
+          spotlightRef.current.style.transform = "translate3d(0px, 0px, 0)";
+        }
+      }
+      if (badgeRef.current) {
+        badgeRef.current.style.transform = hovering
+          ? `perspective(900px) rotateY(${nx * 8}deg) rotateX(${-ny * 8}deg)`
+          : "perspective(900px) rotateY(0deg) rotateX(0deg)";
+      }
+    });
+  };
+
+  const handleMouseEnter = () => {
+    if (!isPointerDevice || !containerRef.current) return;
+    rectRef.current = containerRef.current.getBoundingClientRect();
+  };
+
   const handleMouseMove = (e) => {
     if (!isPointerDevice || !containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
+    const rect = rectRef.current || containerRef.current.getBoundingClientRect();
+    rectRef.current = rect;
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    const nx = (x / rect.width) * 2 - 1;
-    const ny = (y / rect.height) * 2 - 1;
-    setMouseState({ x, y, nx, ny, isHovering: true });
+    pointerRef.current = {
+      x,
+      y,
+      nx: rect.width ? (x / rect.width) * 2 - 1 : 0,
+      ny: rect.height ? (y / rect.height) * 2 - 1 : 0,
+      hovering: true,
+    };
+    scheduleVisualUpdate();
   };
 
   const handleMouseLeave = () => {
     if (!isPointerDevice) return;
-    setMouseState((prev) => ({ ...prev, nx: 0, ny: 0, isHovering: false }));
+    pointerRef.current = { ...pointerRef.current, nx: 0, ny: 0, hovering: false };
+    scheduleVisualUpdate();
   };
 
   return (
     <div
       ref={containerRef}
+      onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       className="flex flex-col min-h-[100dvh] w-full bg-[rgb(var(--bg-app-rgb))] overflow-x-hidden overflow-y-auto select-none font-sans relative apple-ambient-bg justify-between p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-8 md:p-10"
-      style={{ perspective: isPointerDevice ? "1200px" : "none" }}
     >
-      {/* Dynamic Interactive Spotlight following Mouse Pointer on Desktop */}
-      {isPointerDevice && (
-        <div
-          className="absolute inset-0 pointer-events-none transition-opacity duration-500 z-0 hidden md:block"
-          style={{
-            opacity: mouseState.isHovering ? 1 : 0.6,
-            background: mouseState.isHovering
-              ? `radial-gradient(750px circle at ${mouseState.x}px ${mouseState.y}px, rgba(0, 240, 255, 0.20), rgba(0, 255, 157, 0.12), rgba(0, 240, 255, 0.05), transparent 70%)`
-              : "radial-gradient(700px circle at 50% 50%, rgba(0, 240, 255, 0.14), rgba(0, 255, 157, 0.08), transparent 70%)",
-          }}
-        />
-      )}
+      {/* Clipped Ambient Backdrop Layer (prevents spotlight/orbs from affecting layout or repainting) */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
+        {isPointerDevice && (
+          <div
+            ref={spotlightRef}
+            className="absolute top-1/2 left-1/2 -ml-[360px] -mt-[360px] w-[720px] h-[720px] rounded-full transition-opacity duration-300 hidden md:block will-change-transform"
+            style={{
+              opacity: 0.55,
+              transform: "translate3d(0px, 0px, 0)",
+              background:
+                "radial-gradient(circle, rgba(0, 240, 255, 0.16), rgba(0, 255, 157, 0.08) 45%, transparent 70%)",
+            }}
+          />
+        )}
 
-      {/* Ambient Glow Spheres */}
-      <div
-        className="absolute top-[-10%] left-[-10%] w-[380px] sm:w-[550px] h-[380px] sm:h-[550px] rounded-full blur-spot-1 pointer-events-none z-0 transition-transform duration-700 ease-out opacity-70"
-        style={{
-          transform: isPointerDevice ? `translate3d(${mouseState.nx * -30}px, ${mouseState.ny * -30}px, 0)` : "none",
-        }}
-      />
-      <div
-        className="absolute bottom-[-10%] right-[-10%] w-[380px] sm:w-[550px] h-[380px] sm:h-[550px] rounded-full blur-spot-2 pointer-events-none z-0 transition-transform duration-700 ease-out opacity-70"
-        style={{
-          transform: isPointerDevice ? `translate3d(${mouseState.nx * 40}px, ${mouseState.ny * 40}px, 0)` : "none",
-        }}
-      />
+        {/* Ambient Glow Spheres */}
+        <div className="absolute top-[-10%] left-[-10%] w-[380px] sm:w-[550px] h-[380px] sm:h-[550px] rounded-full blur-spot-1 opacity-70" />
+        <div className="absolute bottom-[-10%] right-[-10%] w-[380px] sm:w-[550px] h-[380px] sm:h-[550px] rounded-full blur-spot-2 opacity-70" />
+      </div>
 
       {/* ── Top Header Navigation Bar (Theme Toggle) ── */}
       <div className="w-full flex items-center justify-between z-20 max-w-6xl mx-auto">
@@ -105,22 +149,23 @@ const WelcomePage = () => {
       </div>
 
       {/* ── Central Hero Section ── */}
-      <div
-        className="flex-1 flex flex-col items-center justify-center text-center my-auto py-8 sm:py-12 relative z-10 max-w-2xl mx-auto transition-transform duration-200 ease-out"
-        style={{
-          transform: isPointerDevice
-            ? `rotateY(${mouseState.nx * 8}deg) rotateX(${-mouseState.ny * 8}deg) translateZ(20px)`
-            : "none",
-          transformStyle: isPointerDevice ? "preserve-3d" : "flat",
-        }}
-      >
+      <div className="flex-1 flex flex-col items-center justify-center text-center my-auto py-8 sm:py-12 relative z-10 max-w-2xl mx-auto">
         {/* Glowing Liquid Glass Logo Badge */}
-        <div className="relative group mb-6 sm:mb-8">
-          <div className="absolute -inset-4 bg-gradient-to-r from-cyan-400/40 via-emerald-400/30 to-cyan-500/40 rounded-[2.5rem] sm:rounded-[3rem] blur-2xl group-hover:blur-3xl transition-all duration-500 opacity-90 animate-pulse" />
-          <div className="relative w-28 h-28 sm:w-36 sm:h-36 flex items-center justify-center transition-all duration-500 group-hover:scale-105">
+        <div
+          ref={badgeRef}
+          className="relative group mb-6 sm:mb-8 transition-transform duration-200 ease-out will-change-transform"
+        >
+          <div
+            className="absolute -inset-6 rounded-full pointer-events-none opacity-85"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(34, 211, 238, 0.28), rgba(16, 185, 129, 0.14) 55%, transparent 72%)",
+            }}
+          />
+          <div className="relative w-28 h-28 sm:w-36 sm:h-36 flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
             <PulseLogo
               alt="Pulse Logo"
-              className="w-full h-full object-contain drop-shadow-[0_8px_20px_rgba(0,240,255,0.3)] transition-transform duration-500 group-hover:scale-110"
+              className="w-full h-full object-contain drop-shadow-[0_8px_20px_rgba(0,240,255,0.3)] transition-transform duration-300 group-hover:scale-105"
             />
           </div>
         </div>
@@ -139,13 +184,13 @@ const WelcomePage = () => {
 
         {/* Feature Pills */}
         <div className="flex flex-wrap items-center justify-center gap-2.5 mb-8 sm:mb-10">
-          <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 dark:bg-white/[0.05] border border-black/5 dark:border-white/10 backdrop-blur-md">
-            <Activity className="w-3.5 h-3.5 text-cyan-500 animate-pulse" />
+          <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/5 dark:border-white/10">
+            <Activity className="w-3.5 h-3.5 text-cyan-500" />
             <span className="text-[11.5px] sm:text-xs text-theme-muted font-medium tracking-wide">
               Ultra-Fast Synchronous Engine
             </span>
           </div>
-          <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/10 dark:bg-white/[0.05] border border-white/15 dark:border-white/10 backdrop-blur-md">
+          <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/10 dark:border-white/10">
             <Shield className="w-3.5 h-3.5 text-cyan-400" />
             <span className="text-[11.5px] sm:text-xs text-theme-muted font-medium tracking-wide">
               E2EE Protected
@@ -157,7 +202,7 @@ const WelcomePage = () => {
         <div className="w-full flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-md relative z-30 touch-manipulation">
           <Link
             to="/login"
-            className="w-full sm:w-1/2 py-3.5 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-all flex items-center justify-center gap-2 cursor-pointer no-underline text-center"
+            className="w-full sm:w-1/2 py-3.5 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-[opacity,transform] duration-150 flex items-center justify-center gap-2 cursor-pointer no-underline text-center"
           >
             <span>Sign In</span>
             <ArrowRight size={16} />
@@ -165,7 +210,7 @@ const WelcomePage = () => {
 
           <Link
             to="/signup"
-            className="w-full sm:w-1/2 py-3.5 px-6 rounded-2xl bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/15 text-zinc-900 dark:text-white font-bold text-sm backdrop-blur-md active:scale-[0.98] hover:bg-black/10 dark:hover:bg-white/15 transition-all flex items-center justify-center gap-2 cursor-pointer no-underline text-center"
+            className="w-full sm:w-1/2 py-3.5 px-6 rounded-2xl bg-black/[0.05] dark:bg-white/[0.08] border border-black/10 dark:border-white/15 text-zinc-900 dark:text-white font-bold text-sm active:scale-[0.98] hover:bg-black/10 dark:hover:bg-white/15 transition-[background-color,transform] duration-150 flex items-center justify-center gap-2 cursor-pointer no-underline text-center"
           >
             <Sparkles size={15} className="text-amber-400" />
             <span>Create Account</span>

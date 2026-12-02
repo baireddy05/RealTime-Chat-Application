@@ -456,15 +456,13 @@ img.emoji {
   scale: 0.91;
 }
 
-/* ── Pro Blur Spots ── */
+/* ── Pro Ambient Glow Spots (soft radial-gradient without costly 80px GPU Gaussian pass) ── */
 .blur-spot-1 {
   background: var(--spot-1);
-  filter: blur(80px);
 }
 
 .blur-spot-2 {
   background: var(--spot-2);
-  filter: blur(80px);
 }
 
 /* ── Smooth GPU ── */
