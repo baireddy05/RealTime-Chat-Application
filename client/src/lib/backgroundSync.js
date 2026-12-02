@@ -59,6 +59,16 @@ export async function setNativeCallAudioRoute(active, speakerOn = true) {
   }
 }
 
+export async function triggerNativeHaptic(style = "tick") {
+  if (!Capacitor.isNativePlatform() || !PulseBackground) return false;
+  try {
+    await PulseBackground.performHaptic?.({ style });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function setActiveNativeChat(chatId) {
   if (!Capacitor.isNativePlatform() || !PulseBackground) return;
   try {

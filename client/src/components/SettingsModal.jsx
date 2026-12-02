@@ -33,6 +33,7 @@ import { useThemeStore } from "../store/useThemeStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { UI_THEMES } from "../lib/uiThemes";
 import { KEYSTROKE_ANIMATIONS } from "../lib/keystrokeAnimations";
+import { TYPING_HAPTIC_MODES, triggerHaptic } from "../lib/haptics";
 import {
   CUSTOM_COLOR_GROUPS,
   fieldCurrentHex,
@@ -283,6 +284,8 @@ const SettingsModal = ({ isOpen, onClose }) => {
     setTypingShockwavesEnabled,
     typingAnimationStyle,
     setTypingAnimationStyle,
+    typingHapticsMode,
+    setTypingHapticsMode,
     soundMuted,
     toggleSound,
   } = useChatStore();
@@ -786,6 +789,56 @@ const SettingsModal = ({ isOpen, onClose }) => {
                         />
                       </div>
                     )}
+
+                    {/* Typing Haptics Mode Selector */}
+                    <div className="pt-3 mt-2 border-t border-black/5 dark:border-white/5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                          Typing Haptics (Mobile)
+                        </span>
+                        <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                          {typingHapticsMode === "off" ? "Keyboard handles keystrokes" : "Hardware tick"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {TYPING_HAPTIC_MODES.map((mode) => {
+                          const active = typingHapticsMode === mode.id;
+                          return (
+                            <button
+                              key={mode.id}
+                              type="button"
+                              onClick={() => {
+                                setTypingHapticsMode(mode.id);
+                                if (mode.id !== "off") triggerHaptic("tick", { webDuration: 0 });
+                              }}
+                              className={`flex items-start justify-between gap-2 p-2.5 rounded-xl border text-left transition-all bouncy-card cursor-pointer ${
+                                active
+                                  ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/35"
+                                  : "border-black/5 dark:border-white/5 hover:border-black/15 dark:hover:border-white/15 bg-black/[0.015] dark:bg-white/[0.02]"
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className="text-[11.5px] font-bold text-zinc-900 dark:text-white truncate">
+                                  {mode.name}
+                                </p>
+                                <p className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-snug mt-0.5">
+                                  {mode.tagline}
+                                </p>
+                              </div>
+                              <span
+                                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                                  active
+                                    ? "border-accent-primary bg-accent-primary text-white"
+                                    : "border-black/15 dark:border-white/15"
+                                }`}
+                              >
+                                {active && <Check size={10} strokeWidth={3} />}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

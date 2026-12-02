@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Reply } from "lucide-react";
+import { triggerHaptic } from "../lib/haptics";
 
 /**
  * WhatsApp / Telegram-Style Swipe-Right-to-Reply Component
@@ -219,11 +220,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         const met = finalOffset >= THRESHOLD;
         if (met && !hasVibratedRef.current) {
           hasVibratedRef.current = true;
-          if (typeof window !== "undefined" && window.navigator?.vibrate) {
-            try {
-              window.navigator.vibrate(12);
-            } catch {}
-          }
+          triggerHaptic("tick", { webDuration: 12 });
         } else if (!met && hasVibratedRef.current) {
           hasVibratedRef.current = false;
         }

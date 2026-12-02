@@ -13,6 +13,7 @@ import {
 } from "../lib/crypto";
 import { imageSnippet } from "../lib/attachments";
 import { normalizeKeystrokeAnimation } from "../lib/keystrokeAnimations";
+import { normalizeTypingHapticsMode } from "../lib/haptics";
 import { markMessageTickJustSent } from "../lib/tickState";
 import {
   idStr,
@@ -119,6 +120,13 @@ export const useChatStore = create((set, get) => ({
       return normalizeKeystrokeAnimation(localStorage.getItem("pulse_typing_animation_style"));
     } catch {
       return "ripple";
+    }
+  })(),
+  typingHapticsMode: (() => {
+    try {
+      return normalizeTypingHapticsMode(localStorage.getItem("pulse_typing_haptics_mode"));
+    } catch {
+      return "off";
     }
   })(),
   chatThemes: (() => {
@@ -335,6 +343,15 @@ export const useChatStore = create((set, get) => ({
       console.error(e);
     }
     set({ typingAnimationStyle: normalized });
+  },
+  setTypingHapticsMode: (mode) => {
+    const normalized = normalizeTypingHapticsMode(mode);
+    try {
+      localStorage.setItem("pulse_typing_haptics_mode", normalized);
+    } catch (e) {
+      console.error(e);
+    }
+    set({ typingHapticsMode: normalized });
   },
 
   setChatTheme: (chatId, themeConfigOrId) => {

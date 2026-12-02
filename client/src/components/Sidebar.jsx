@@ -22,6 +22,7 @@ import { isChatLocked, isChatLockedAnywhere, setChatLocked, hasChatPin } from ".
 import { isStickerUrl, imageSnippet } from "../lib/attachments";
 import { isEncryptedMessage } from "../lib/crypto";
 import { useBackHandler } from "../lib/backNavigation";
+import { triggerHaptic } from "../lib/haptics";
 import { useAppUpdateStore } from "../lib/appUpdater";
 import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
 import {
@@ -608,9 +609,7 @@ const Sidebar = ({
     if (cardLongPressTimerRef.current) clearTimeout(cardLongPressTimerRef.current);
     cardLongPressTimerRef.current = setTimeout(() => {
       cardLongPressFiredRef.current = true;
-      try {
-        window.navigator?.vibrate?.(30);
-      } catch {}
+      triggerHaptic("context", { webDuration: 20 });
       openChatMenu(chat, { left: x, right: x, top: y, bottom: y });
     }, 500);
   };

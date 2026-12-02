@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.ContextCompat;
 
@@ -222,6 +224,40 @@ public class PulseNativePlugin extends Plugin {
         ret.put("active", active);
         ret.put("speakerOn", speakerOn);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void performHaptic(PluginCall call) {
+        String style = call.getString("style", "tick");
+        Activity act = getActivity();
+        if (act == null || act.isFinishing()) {
+            call.resolve();
+            return;
+        }
+        act.runOnUiThread(() -> {
+            try {
+                View target = (getBridge() != null && getBridge().getWebView() != null)
+                    ? getBridge().getWebView()
+                    : act.getWindow().getDecorView();
+                if (target == null) return;
+                if ("tap".equals(style) || "keyboard".equals(style)) {
+                    target.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, 0);
+                } else if ("context".equals(style) || "longpress".equals(style)) {
+                    int feedback = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                        ? HapticFeedbackConstants.CONTEXT_CLICK
+                        : HapticFeedbackConstants.LONG_PRESS;
+                    target.performHapticFeedback(feedback, 0);
+                } else if ("confirm".equals(style)) {
+                    int feedback = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                        ? HapticFeedbackConstants.CONFIRM
+                        : HapticFeedbackConstants.KEYBOARD_TAP;
+                    target.performHapticFeedback(feedback, 0);
+                } else {
+                    target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, 0);
+                }
+            } catch (Exception ignored) {}
+        });
+        call.resolve();
     }
 
     @PluginMethod

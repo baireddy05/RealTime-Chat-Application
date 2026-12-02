@@ -14,6 +14,7 @@ import { isOnlyEmojis } from "../lib/emoji";
 import EmojiSpan from "./EmojiSpan";
 import { isGifUrl, isStickerUrl, imageSnippet } from "../lib/attachments";
 import { useChatStore } from "../store/useChatStore";
+import { triggerHaptic } from "../lib/haptics";
 
 const SUPPORTED_TRANSLATION_LANGUAGES = [
   { code: "en", name: "English", flag: "🇺🇸" },
@@ -542,11 +543,7 @@ const MessageBubble = memo(({
 
     longPressTimerRef.current = setTimeout(() => {
       isLongPressTriggeredRef.current = true;
-      if (typeof window !== "undefined" && window.navigator?.vibrate) {
-        try {
-          window.navigator.vibrate(30);
-        } catch {}
-      }
+      triggerHaptic("context", { webDuration: 20 });
       
       // Blur any active input so soft keyboard closes cleanly and menu gets full height
       try {

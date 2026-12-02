@@ -43,6 +43,7 @@ const LocationPickerModal = lazyWithRetry(() => import("./LocationPickerModal"))
 import { reverseGeocode } from "../utils/location";
 import { requestNativeCallPermissions } from "../lib/backgroundSync";
 import { emitPulseShockwave } from "../lib/pulseShockwave";
+import { triggerTypingHaptic, triggerHaptic } from "../lib/haptics";
 import { useBackHandler } from "../lib/backNavigation";
 import { imageSnippet } from "../lib/attachments";
 import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
@@ -182,6 +183,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     stopLiveLocation,
     typingShockwavesEnabled,
     typingAnimationStyle,
+    typingHapticsMode,
   } = useChatStore();
   const { authUser, socket } = useAuthStore();
   const socketRef = useRef(socket);
@@ -195,6 +197,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   const draftTextRef = useRef("");
   const isEditingRef = useRef(false);
   const hydratedDraftChatRef = useRef(null);
+  const isComposingRef = useRef(false);
 
   // Live location sharing session (GPS watch pushing fixes to our live message)
   const [showLiveMenu, setShowLiveMenu] = useState(false);
@@ -441,7 +444,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
 
   const handleTextChange = (e) => {
     const val = e.target.value;
-    const isAddingChar = val.length > text.length;
+    const prevText = text;
+    const isAddingChar = val.length > prevText.length;
     setText(val);
     autoResizeInput(e.target);
 
@@ -463,12 +467,12 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       }
     }
 
-    // Subtle micro-haptic tick on supported mobile devices
-    if (isAddingChar && typeof window !== "undefined" && window.navigator?.vibrate) {
-      try {
-        window.navigator.vibrate(6);
-      } catch {}
-    }
+    triggerTypingHaptic({
+      mode: typingHapticsMode,
+      prevText,
+      nextText: val,
+      isComposing: isComposingRef.current,
+    });
 
     try {
       if (!socket || !selectedChat) return;
@@ -1059,6 +1063,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
         emitPulseShockwave(inputRef.current, undefined, "send");
       }
     }
+    triggerHaptic("confirm");
     
     draftTextRef.current = "";
     setText("");
@@ -2014,6 +2019,12 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 }
                 value={text}
                 onChange={handleTextChange}
+                onCompositionStart={() => {
+                  isComposingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  isComposingRef.current = false;
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
