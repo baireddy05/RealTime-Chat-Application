@@ -154,7 +154,7 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
   const categoriesList = activeTab === 'stickers' ? STICKER_CATEGORIES : GIF_CATEGORIES;
 
   return (
-    <div className="flex flex-col h-[380px] sm:h-[410px] w-full max-w-full select-none text-theme-main overflow-hidden">
+    <div className="flex flex-col flex-1 min-h-0 h-full w-full max-w-full select-none text-theme-main overflow-hidden">
       {/* Optional Top Header Tabs: GIFs / Stickers */}
       {!hideTopTabs && (
         <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--glass-border)] bg-[var(--glass-header)]">
