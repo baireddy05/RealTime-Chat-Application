@@ -45,6 +45,7 @@ import { requestNativeCallPermissions } from "../lib/backgroundSync";
 import { emitPulseShockwave } from "../lib/pulseShockwave";
 import { useBackHandler } from "../lib/backNavigation";
 import { imageSnippet } from "../lib/attachments";
+import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
 
 const COMMON_EMOJIS = [
   "😀", "😂", "😍", "🔥", "👍", "❤️", "🎉", "🚀", 
@@ -147,7 +148,14 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   const attachMenuRef = useRef(null);
   const attachBtnRef = useRef(null);
   const mediaPickerRef = useRef(null);
+  const mediaTabsRef = useRef(null);
   const mediaBtnRef = useRef(null);
+  const mediaTabIndicator = useSlidingIndicator(
+    mediaTabsRef,
+    showMediaPicker ? mediaTab : null,
+    "data-media-tab",
+    showMediaPicker ? "open" : "closed"
+  );
   const timerMenuRef = useRef(null);
   const timerBtnRef = useRef(null);
   const scheduleMenuRef = useRef(null);
@@ -1313,13 +1321,30 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
         >
           {/* Unified Header with 3 Segmented Tabs & Controls */}
           <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--glass-border)] bg-[var(--glass-header)]">
-            <div className="flex items-center gap-1 p-0.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/10 flex-1">
+            <div
+              ref={mediaTabsRef}
+              className="relative flex items-center gap-1 p-0.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/10 flex-1"
+            >
+              {mediaTabIndicator.visible && (
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute top-0 left-0 rounded-lg bg-zinc-900 dark:bg-white shadow-sm z-0 ${
+                    mediaTabIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
+                  }`}
+                  style={{
+                    width: `${mediaTabIndicator.width}px`,
+                    height: `${mediaTabIndicator.height}px`,
+                    transform: `translate3d(${mediaTabIndicator.left}px, ${mediaTabIndicator.top}px, 0)`,
+                  }}
+                />
+              )}
               <button
+                data-media-tab="emojis"
                 type="button"
                 onClick={() => setMediaTab("emojis")}
-                className={`flex-1 py-1 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                className={`relative z-10 flex-1 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                   mediaTab === "emojis"
-                    ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm"
+                    ? "text-white dark:text-[#0d0c11]"
                     : "text-theme-muted hover:text-theme-main"
                 }`}
               >
@@ -1327,11 +1352,12 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 <span>Emoji</span>
               </button>
               <button
+                data-media-tab="gifs"
                 type="button"
                 onClick={() => setMediaTab("gifs")}
-                className={`flex-1 py-1 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                className={`relative z-10 flex-1 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                   mediaTab === "gifs"
-                    ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm"
+                    ? "text-white dark:text-[#0d0c11]"
                     : "text-theme-muted hover:text-theme-main"
                 }`}
               >
@@ -1339,11 +1365,12 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 <span>GIFs</span>
               </button>
               <button
+                data-media-tab="stickers"
                 type="button"
                 onClick={() => setMediaTab("stickers")}
-                className={`flex-1 py-1 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                className={`relative z-10 flex-1 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                   mediaTab === "stickers"
-                    ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm"
+                    ? "text-white dark:text-[#0d0c11]"
                     : "text-theme-muted hover:text-theme-main"
                 }`}
               >
@@ -1382,7 +1409,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
 
           {/* Tab 1: Emojis */}
           {mediaTab === "emojis" && (
-            <div className="flex flex-col min-h-0 flex-1 overflow-y-auto">
+            <div className="flex flex-col min-h-0 flex-1 overflow-y-auto animate-tab-flow">
               {/* Quick reactions strip */}
               <div className="px-2.5 py-1.5 border-b border-[var(--glass-border)] flex items-center gap-1 overflow-x-auto no-scrollbar bg-[var(--glass-surface)] shrink-0">
                 <span className="text-[10px] uppercase font-medium text-theme-muted px-1">Quick:</span>
@@ -1418,20 +1445,21 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
 
           {/* Tab 2 & 3: GIFs & Stickers */}
           {(mediaTab === "gifs" || mediaTab === "stickers") && (
-            <Suspense fallback={<div className="flex flex-col items-center justify-center h-[300px] sm:h-[380px]"><Loader className="size-6 animate-spin text-theme-muted mb-2" /><span className="text-xs text-theme-muted">Loading {mediaTab}...</span></div>}>
-              <GifPicker
-                key={mediaTab}
-                initialTab={mediaTab}
-                hideTopTabs={true}
-                onGifSelect={async (gifUrl) => {
-                  const isSticker = mediaTab === "stickers" || (gifUrl && (gifUrl.includes("/stickers/") || gifUrl.includes("sticker")));
-                  setShowMediaPicker(false);
-                  window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
-                  await sendMessage({ text: "", image: gifUrl, isSticker });
-                  window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
-                }}
-              />
-            </Suspense>
+            <div key={mediaTab} className="flex flex-col min-h-0 flex-1 animate-tab-flow">
+              <Suspense fallback={<div className="flex flex-col items-center justify-center h-[300px] sm:h-[380px]"><Loader className="size-6 animate-spin text-theme-muted mb-2" /><span className="text-xs text-theme-muted">Loading {mediaTab}...</span></div>}>
+                <GifPicker
+                  initialTab={mediaTab}
+                  hideTopTabs={true}
+                  onGifSelect={async (gifUrl) => {
+                    const isSticker = mediaTab === "stickers" || (gifUrl && (gifUrl.includes("/stickers/") || gifUrl.includes("sticker")));
+                    setShowMediaPicker(false);
+                    window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
+                    await sendMessage({ text: "", image: gifUrl, isSticker });
+                    window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
+                  }}
+                />
+              </Suspense>
+            </div>
           )}
         </div>
       )}

@@ -1306,6 +1306,7 @@ const ChatPane = ({ onBack }) => {
                 title={selectedChat.type === "room" ? "Group info" : "Contact info"}
                 className="flex items-center gap-2.5 sm:gap-3 min-w-0 cursor-pointer group select-none py-0.5 pr-2 rounded-2xl hover:bg-[var(--glass-hover)]/60 bouncy-card"
               >
+                <div key={selectedChat.id} className="flex items-center gap-2.5 sm:gap-3 min-w-0 animate-header-flow">
                 {selectedChat.type === "room" ? (
                   <div className="relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-zinc-800 to-zinc-950 text-white dark:from-white dark:to-zinc-200 dark:text-zinc-900 font-bold shrink-0 shadow-sm ring-1 ring-black/10 dark:ring-white/20">
                     <span className="material-symbols-outlined text-[20px]">groups</span>
@@ -1353,6 +1354,7 @@ const ChatPane = ({ onBack }) => {
                       <span>Offline</span>
                     )}
                   </div>
+                </div>
                 </div>
               </div>
             </div>
@@ -1680,7 +1682,7 @@ const ChatPane = ({ onBack }) => {
 
       {/* Announcements Banner (group admin broadcasts) */}
       {selectedChat?.type === "room" && announcements.length > 0 && (
-        <div className="flex items-center justify-between px-4 xl:px-6 py-2 bg-amber-500/10 backdrop-blur-md border-b border-amber-500/25 z-20">
+        <div className="flex items-center justify-between px-4 xl:px-6 py-2 bg-amber-500/10 backdrop-blur-md border-b border-amber-500/25 z-20 animate-slideDown">
           <button
             type="button"
             onClick={() => setShowAnnouncementsOnly((v) => !v)}
@@ -1700,7 +1702,7 @@ const ChatPane = ({ onBack }) => {
 
       {/* Sticky Pinned Message Banner (Stitch Specification) */}
       {currentPinned && (
-        <div className="flex items-center justify-between px-4 xl:px-6 py-2 bg-surface-container-high/70 backdrop-blur-md border-b border-outline-variant/15 shadow-sm z-20">
+        <div className="flex items-center justify-between px-4 xl:px-6 py-2 bg-surface-container-high/70 backdrop-blur-md border-b border-outline-variant/15 shadow-sm z-20 animate-slideDown">
           <div className="flex items-center gap-space-md min-w-0 flex-1">
             <div className="flex items-center justify-center w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 shrink-0">
               <span className="material-symbols-outlined text-sm">push_pin</span>
@@ -1760,7 +1762,7 @@ const ChatPane = ({ onBack }) => {
             </div>
           </div>
         ) : displayedMessages.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center px-5 py-8 select-none">
+          <div key={selectedChat.id} className="flex-1 flex items-center justify-center px-5 py-8 select-none animate-conversation-flow">
             {searchQuery ? (
               <div className="px-5 py-4 rounded-2xl chat-date-pill backdrop-blur-xl text-center max-w-xs space-y-1.5 animate-fadeIn">
                 <Search size={20} className="mx-auto text-theme-muted opacity-70" />
@@ -1846,97 +1848,99 @@ const ChatPane = ({ onBack }) => {
             style={{ overflowAnchor: "auto" }}
           >
             <div ref={messagesContainerRef} className="mt-auto flex flex-col w-full">
-              <ChatHeader />
-              {hiddenEarlierCount > 0 && (
-                <div className="flex items-center justify-center py-2">
-                  <button
-                    type="button"
-                    onClick={() => setVisibleCount((c) => c + MESSAGE_PAGE_SIZE)}
-                    className="px-3.5 py-1.5 rounded-full chat-date-pill backdrop-blur-md text-[11px] font-semibold hover:text-accent-primary hover:border-accent-primary/40 transition-colors cursor-pointer"
-                  >
-                    Show earlier messages ({hiddenEarlierCount} more)
-                  </button>
-                </div>
-              )}
-              <div className="flex flex-col min-h-0 w-full pb-3.5">
-              {visibleMessages.map((message, index, currentList) => (
-                <MessageBubble
-                  key={message._id || message.tempId || `${message.createdAt || index}-${index}`}
-                  message={message}
-                  index={index}
-                  currentList={currentList}
-                  authUser={authUser}
-                  selectedChat={selectedChat}
-                  searchQuery={searchQuery}
-                  isMenuOpen={openMenuMessageId === message._id}
-                  setOpenMenuMessageId={setOpenMenuMessageId}
-                  setMenuAnchor={setMenuAnchor}
-                  setFullReactionPickerMsgId={setFullReactionPickerMsgId}
-                  reactToMessage={reactToMessage}
-                  setReplyingTo={setReplyingTo}
-                  toggleStarMessage={toggleStarMessage}
-                  setEditingMessage={setEditingMessage}
-                  deleteMessage={handleDelete}
-                  forwardMessage={setForwardingMessage}
-                  setRemindMessage={setRemindMessage}
-                  onCreateTask={(message) => { setTaskPrefill(message); setIsTasksOpen(true); }}
-                  togglePinMessage={togglePinMessage}
-                  openMessageInfo={setInfoModalMessage}
-                  setActiveImage={setActiveImage}
-                  setDownloadingFileId={setDownloadingFileId}
-                  downloadingFileId={downloadingFileId}
-                  downloadFile={downloadFile}
-                  scrollToMessage={scrollToMessage}
-                  getMenuPositionStyle={getMenuPositionStyle}
-                  isSelectionMode={isSelectionMode}
-                  isSelected={selectedMessageIds.includes(message._id)}
-                  toggleSelection={(id) => {
-                    setSelectedMessageIds(prev => 
-                      prev.includes(id) ? prev.filter(mid => mid !== id) : [...prev, id]
-                    );
-                  }}
-                />
-              ))}
-              {/* Real-time Incoming Typing Indicator Speech Bubble */}
-              {activeTypers.length > 0 && (
-                <div className="flex items-end gap-2 px-3 sm:px-5 md:px-7 mt-2 mb-1 animate-messageIn select-none">
-                  {selectedChat.type === "room" ? (
-                    <div className="w-7 h-7 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm border border-black/10 dark:border-white/10 mb-0.5">
-                      {(activeTypers[0] || "U").slice(0, 2).toUpperCase()}
-                    </div>
-                  ) : (
-                    <img
-                      src={
-                        selectedChat.profilePic ||
-                        selectedChat.avatar ||
-                        `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedChat.name)}&background=27272a&color=ffffff`
-                      }
-                      alt={selectedChat.name}
-                      className="w-7 h-7 rounded-full object-cover shadow-sm border border-black/10 dark:border-white/10 shrink-0 mb-0.5"
-                    />
-                  )}
-                  <div className="flex flex-col items-start max-w-[80%]">
-                    {selectedChat.type === "room" && (
-                      <span className="text-[11px] font-semibold text-theme-muted ml-1 mb-0.5 truncate">
-                        {activeTypers.join(", ")}
-                      </span>
-                    )}
-                    <div
-                      className="px-3.5 py-2.5 rounded-[20px] rounded-bl-[5px] shadow-sm flex items-center gap-1.5 backdrop-blur-xl border"
-                      style={{
-                        background: themeStyles.bubbleIncomingSurface,
-                        color: themeStyles.bubbleIncomingText,
-                        borderColor: "var(--bubble-incoming-border)",
-                      }}
+              <div key={selectedChat.id} className="flex flex-col w-full animate-conversation-flow">
+                <ChatHeader />
+                {hiddenEarlierCount > 0 && (
+                  <div className="flex items-center justify-center py-2">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount((c) => c + MESSAGE_PAGE_SIZE)}
+                      className="px-3.5 py-1.5 rounded-full chat-date-pill backdrop-blur-md text-[11px] font-semibold hover:text-accent-primary hover:border-accent-primary/40 transition-colors cursor-pointer"
                     >
-                      <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-1" />
-                      <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-2" />
-                      <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-3" />
+                      Show earlier messages ({hiddenEarlierCount} more)
+                    </button>
+                  </div>
+                )}
+                <div className="flex flex-col min-h-0 w-full pb-3.5">
+                {visibleMessages.map((message, index, currentList) => (
+                  <MessageBubble
+                    key={message._id || message.tempId || `${message.createdAt || index}-${index}`}
+                    message={message}
+                    index={index}
+                    currentList={currentList}
+                    authUser={authUser}
+                    selectedChat={selectedChat}
+                    searchQuery={searchQuery}
+                    isMenuOpen={openMenuMessageId === message._id}
+                    setOpenMenuMessageId={setOpenMenuMessageId}
+                    setMenuAnchor={setMenuAnchor}
+                    setFullReactionPickerMsgId={setFullReactionPickerMsgId}
+                    reactToMessage={reactToMessage}
+                    setReplyingTo={setReplyingTo}
+                    toggleStarMessage={toggleStarMessage}
+                    setEditingMessage={setEditingMessage}
+                    deleteMessage={handleDelete}
+                    forwardMessage={setForwardingMessage}
+                    setRemindMessage={setRemindMessage}
+                    onCreateTask={(message) => { setTaskPrefill(message); setIsTasksOpen(true); }}
+                    togglePinMessage={togglePinMessage}
+                    openMessageInfo={setInfoModalMessage}
+                    setActiveImage={setActiveImage}
+                    setDownloadingFileId={setDownloadingFileId}
+                    downloadingFileId={downloadingFileId}
+                    downloadFile={downloadFile}
+                    scrollToMessage={scrollToMessage}
+                    getMenuPositionStyle={getMenuPositionStyle}
+                    isSelectionMode={isSelectionMode}
+                    isSelected={selectedMessageIds.includes(message._id)}
+                    toggleSelection={(id) => {
+                      setSelectedMessageIds(prev => 
+                        prev.includes(id) ? prev.filter(mid => mid !== id) : [...prev, id]
+                      );
+                    }}
+                  />
+                ))}
+                {/* Real-time Incoming Typing Indicator Speech Bubble */}
+                {activeTypers.length > 0 && (
+                  <div className="flex items-end gap-2 px-3 sm:px-5 md:px-7 mt-2 mb-1 animate-messageIn select-none">
+                    {selectedChat.type === "room" ? (
+                      <div className="w-7 h-7 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm border border-black/10 dark:border-white/10 mb-0.5">
+                        {(activeTypers[0] || "U").slice(0, 2).toUpperCase()}
+                      </div>
+                    ) : (
+                      <img
+                        src={
+                          selectedChat.profilePic ||
+                          selectedChat.avatar ||
+                          `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedChat.name)}&background=27272a&color=ffffff`
+                        }
+                        alt={selectedChat.name}
+                        className="w-7 h-7 rounded-full object-cover shadow-sm border border-black/10 dark:border-white/10 shrink-0 mb-0.5"
+                      />
+                    )}
+                    <div className="flex flex-col items-start max-w-[80%]">
+                      {selectedChat.type === "room" && (
+                        <span className="text-[11px] font-semibold text-theme-muted ml-1 mb-0.5 truncate">
+                          {activeTypers.join(", ")}
+                        </span>
+                      )}
+                      <div
+                        className="px-3.5 py-2.5 rounded-[20px] rounded-bl-[5px] shadow-sm flex items-center gap-1.5 backdrop-blur-xl border"
+                        style={{
+                          background: themeStyles.bubbleIncomingSurface,
+                          color: themeStyles.bubbleIncomingText,
+                          borderColor: "var(--bubble-incoming-border)",
+                        }}
+                      >
+                        <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-1" />
+                        <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-2" />
+                        <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-3" />
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+              </div>
               {/* Scroll bottom sentinel with automatic hardware anchor */}
               <div ref={messagesEndRef} className="h-3 w-full shrink-0" style={{ overflowAnchor: "auto" }} />
             </div>
@@ -1966,7 +1970,7 @@ const ChatPane = ({ onBack }) => {
 
       {/* Pending scheduled messages banner */}
       {scheduledMessages && scheduledMessages.length > 0 && (
-        <div className="px-4 sm:px-5 py-1.5 flex items-center justify-between text-[11.5px] text-accent-primary bg-[var(--glass-surface)] backdrop-blur-xl border-t border-[var(--glass-border)] animate-fadeIn">
+        <div className="px-4 sm:px-5 py-1.5 flex items-center justify-between text-[11.5px] text-accent-primary bg-[var(--glass-surface)] backdrop-blur-xl border-t border-[var(--glass-border)] animate-composer-tray">
           <div className="flex items-center gap-2">
             <Clock size={13} className="text-accent-primary animate-pulse flex-shrink-0" />
             <span className="font-medium">

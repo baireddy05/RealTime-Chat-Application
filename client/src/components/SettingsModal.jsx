@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   X,
   Sparkles,
@@ -28,6 +28,7 @@ import { hasChatPin, setChatPin, clearChatPin, verifyChatPin, getLockedChats } f
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { useBackHandler } from "../lib/backNavigation";
+import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
 import { useThemeStore } from "../store/useThemeStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { UI_THEMES } from "../lib/uiThemes";
@@ -305,6 +306,13 @@ const SettingsModal = ({ isOpen, onClose }) => {
   } = useAppUpdateStore();
 
   const [activeTab, setActiveTab] = useState("appearance");
+  const settingsTabsRef = useRef(null);
+  const settingsTabIndicator = useSlidingIndicator(
+    settingsTabsRef,
+    activeTab,
+    "data-settings-tab",
+    isOpen ? "open" : "closed"
+  );
   const [previewVisible, setPreviewVisible] = useState(true);
   const [previewSide, setPreviewSide] = useState("right"); // "left" | "right"
   const [previewMobileOpen, setPreviewMobileOpen] = useState(false);
@@ -499,46 +507,65 @@ const SettingsModal = ({ isOpen, onClose }) => {
         </div>
 
         {/* Tab Navigation — horizontally scrollable on mobile */}
-        <div className="flex items-center gap-1 sm:gap-2 px-3 sm:px-6 pt-3 border-b border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] overflow-x-auto no-scrollbar shrink-0">
+        <div
+          ref={settingsTabsRef}
+          className="relative flex items-center gap-1 sm:gap-2 px-3 sm:px-6 pt-3 border-b border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] overflow-x-auto no-scrollbar shrink-0"
+        >
+          {settingsTabIndicator.visible && (
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-0 left-0 h-[2px] rounded-full bg-zinc-900 dark:bg-white z-20 ${
+                settingsTabIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
+              }`}
+              style={{
+                width: `${settingsTabIndicator.width}px`,
+                transform: `translate3d(${settingsTabIndicator.left}px, ${settingsTabIndicator.top + settingsTabIndicator.height - 2}px, 0)`,
+              }}
+            />
+          )}
           <button
+            data-settings-tab="appearance"
             onClick={() => setActiveTab("appearance")}
-            className={`flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "appearance"
-                ? "border-zinc-900 text-zinc-900 dark:border-white dark:text-white"
-                : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
+                ? "text-zinc-900 dark:text-white"
+                : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
             }`}
           >
             <Sparkles size={14} className="shrink-0" />
             <span>Appearance</span>
           </button>
           <button
+            data-settings-tab="sound"
             onClick={() => setActiveTab("sound")}
-            className={`flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "sound"
-                ? "border-zinc-900 text-zinc-900 dark:border-white dark:text-white"
-                : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
+                ? "text-zinc-900 dark:text-white"
+                : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
             }`}
           >
             <Volume2 size={14} className="shrink-0" />
             <span>Sound & Alerts</span>
           </button>
           <button
+            data-settings-tab="privacy"
             onClick={() => setActiveTab("privacy")}
-            className={`flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "privacy"
-                ? "border-zinc-900 text-zinc-900 dark:border-white dark:text-white"
-                : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
+                ? "text-zinc-900 dark:text-white"
+                : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
             }`}
           >
             <Lock size={14} className="shrink-0" />
             <span>Privacy</span>
           </button>
           <button
+            data-settings-tab="updates"
             onClick={() => setActiveTab("updates")}
-            className={`relative flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "updates"
-                ? "border-zinc-900 text-zinc-900 dark:border-white dark:text-white"
-                : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
+                ? "text-zinc-900 dark:text-white"
+                : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
             }`}
           >
             <Download size={14} className="shrink-0" />
@@ -550,7 +577,8 @@ const SettingsModal = ({ isOpen, onClose }) => {
         </div>
 
         {/* Body Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6 select-none">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 select-none">
+          <div key={activeTab} className="min-w-0 space-y-5 sm:space-y-6 animate-tab-flow">
           {activeTab === "appearance" && (
             <div className="min-w-0 space-y-5 sm:space-y-6">
               {/* Standalone preview controls — the preview itself docks left / right */}
@@ -1157,6 +1185,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
               )}
             </div>
           )}
+          </div>
         </div>
 
         {/* Footer */}

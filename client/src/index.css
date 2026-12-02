@@ -61,6 +61,7 @@ img.emoji {
 :root[data-theme="dark"] {
   --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-bounce-strong: cubic-bezier(0.34, 1.75, 0.64, 1);
+  --ease-flow: cubic-bezier(0.22, 1, 0.36, 1);
   /* 🌙 Neon Cyber Theme: Midnight Navy & Cyan/Mint */
   --bg-app-rgb: 5 11 20;                   /* #050b14 deep midnight blue */
   --bg-rail-rgb: 4 8 15;                   /* #04080f activity bar */
@@ -344,6 +345,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-top);
   box-shadow: var(--glass-shadow);
+  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow), box-shadow 240ms var(--ease-flow);
 }
 
 .glass-sidebar {
@@ -352,6 +354,7 @@ img.emoji {
   -webkit-backdrop-filter: blur(14px) saturate(125%);
   border-right: 1px solid var(--glass-border);
   box-shadow: inset -1px 0 0 0 var(--glass-divider);
+  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
 }
 
 .glass-chat {
@@ -366,6 +369,7 @@ img.emoji {
   -webkit-backdrop-filter: blur(14px) saturate(125%);
   border-bottom: 1px solid var(--glass-border);
   box-shadow: inset 0 1px 0 0 var(--glass-border-top);
+  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
 }
 
 .glass-surface {
@@ -375,6 +379,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-top);
   box-shadow: var(--glass-shadow);
+  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow), box-shadow 240ms var(--ease-flow);
 }
 
 .glass-heavy {
@@ -384,6 +389,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-specular);
   box-shadow: var(--glass-shadow);
+  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow), box-shadow 240ms var(--ease-flow);
 }
 
 .glass-input {
@@ -467,7 +473,7 @@ img.emoji {
 @layer utilities {
   .animate-backdropIn,
   .animate-fade-in {
-    animation: backdropIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: backdropIn 0.22s var(--ease-flow) backwards;
   }
 
   .animate-fadeIn {
@@ -1020,6 +1026,58 @@ img.emoji {
     }
   }
 
+  @keyframes sidebarReturn {
+    0% {
+      opacity: 0.76;
+      transform: translate3d(-18px, 0, 0) scale(0.992);
+    }
+    68% {
+      opacity: 1;
+      transform: translate3d(2px, 0, 0) scale(1.002);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes conversationFlow {
+    0% {
+      opacity: 0;
+      transform: translate3d(12px, 0, 0) scale(0.994);
+    }
+    68% {
+      opacity: 1;
+      transform: translate3d(-2px, 0, 0) scale(1.002);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes headerFlow {
+    0% {
+      opacity: 0;
+      transform: translate3d(10px, 0, 0) scale(0.986);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes tabFlow {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0) scale(0.992);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
   .animate-slideLeft {
     animation: slideLeftDrawer 0.29s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   }
@@ -1038,6 +1096,33 @@ img.emoji {
 
   .animate-chat-enter {
     animation: chatPaneEnter 0.28s cubic-bezier(0.34, 1.52, 0.64, 1) backwards;
+  }
+
+  .animate-sidebar-return {
+    animation: sidebarReturn 0.26s var(--ease-flow) backwards;
+  }
+
+  .animate-conversation-flow {
+    animation: conversationFlow 0.26s var(--ease-flow) backwards;
+  }
+
+  .animate-header-flow {
+    animation: headerFlow 0.22s var(--ease-flow) backwards;
+  }
+
+  .animate-tab-flow {
+    animation: tabFlow 0.22s var(--ease-flow) backwards;
+  }
+
+  .sliding-indicator {
+    transition-property: transform, width, height, opacity;
+    transition-duration: 340ms, 300ms, 300ms, 180ms;
+    transition-timing-function: var(--ease-bounce), var(--ease-flow), var(--ease-flow), ease;
+    will-change: transform, width, height;
+  }
+
+  .sliding-indicator-static {
+    transition: opacity 150ms ease;
   }
 
   .animate-spin-slow {
@@ -1571,6 +1656,10 @@ img.emoji {
   .animate-slideDown,
   .animate-scale-up,
   .animate-chat-enter,
+  .animate-sidebar-return,
+  .animate-conversation-flow,
+  .animate-header-flow,
+  .animate-tab-flow,
   .animate-spin-slow,
   .animate-backdropIn,
   .animate-fade-in,
@@ -1590,6 +1679,7 @@ img.emoji {
   .interactive-btn,
   .liquid-pill-active,
   .liquid-pill-inactive,
+  .sliding-indicator,
   button,
   [role="button"] {
     scale: 1 !important;

@@ -23,6 +23,7 @@ import { isStickerUrl, imageSnippet } from "../lib/attachments";
 import { isEncryptedMessage } from "../lib/crypto";
 import { useBackHandler } from "../lib/backNavigation";
 import { useAppUpdateStore } from "../lib/appUpdater";
+import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
 
 const SidebarVersionLabel = () => {
   const nativeVersion = useAppUpdateStore((s) => s.nativeVersion);
@@ -255,7 +256,21 @@ const Sidebar = ({
   const [isPagerDragging, setIsPagerDragging] = useState(false);
   const pagerViewportRef = useRef(null);
   const pagerTrackRef = useRef(null);
+  const mobileNavRef = useRef(null);
   const gestureRef = useRef(null); // { startX, startY, dx, locked, startT, lastX, lastT, vel }
+
+  const filterIndicator = useSlidingIndicator(
+    tabsRef,
+    mobileTab === "chats" ? activeFilter : null,
+    "data-filter-tab",
+    `${allCount}-${totalUnreadCount}-${pendingCount}-${roomsCount}-${channelsCount}-${directCount}`
+  );
+  const mobileNavIndicator = useSlidingIndicator(
+    mobileNavRef,
+    mobileTab,
+    "data-mobile-nav",
+    `${viewportW}`
+  );
 
   useEffect(() => {
     const el = pagerViewportRef.current;
@@ -1799,12 +1814,26 @@ const Sidebar = ({
 
         {/* Category Filter Tabs: All, Unread, Requests, Groups, Direct — Chats tab only on mobile */}
         <div className={`relative select-none px-3 sm:px-4 ${mobileTab === "chats" ? "" : "hidden"}`}>
-          <div ref={tabsRef} className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-1.5 pb-1">
+          <div ref={tabsRef} className="relative flex items-center gap-1 overflow-x-auto no-scrollbar pt-1.5 pb-1">
+            {filterIndicator.visible && (
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute top-0 left-0 rounded-full bg-zinc-900 dark:bg-white shadow-md z-0 ${
+                  filterIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
+                }`}
+                style={{
+                  width: `${filterIndicator.width}px`,
+                  height: `${filterIndicator.height}px`,
+                  transform: `translate3d(${filterIndicator.left}px, ${filterIndicator.top}px, 0)`,
+                }}
+              />
+            )}
             <button
+              data-filter-tab="all"
               onClick={() => setActiveFilter("all")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
+            className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "all"
-                ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
+                ? "text-white dark:text-[#0d0c11] font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
             }`}
             type="button"
@@ -1814,10 +1843,11 @@ const Sidebar = ({
           </button>
 
           <button
+            data-filter-tab="unread"
             onClick={() => setActiveFilter("unread")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
+            className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "unread"
-                ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
+                ? "text-white dark:text-[#0d0c11] font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
             }`}
             type="button"
@@ -1836,10 +1866,11 @@ const Sidebar = ({
 
           {pendingCount > 0 && (
             <button
+              data-filter-tab="requests"
               onClick={() => setActiveFilter("requests")}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
+              className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
                 activeFilter === "requests"
-                  ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
+                  ? "text-white dark:text-[#0d0c11] font-bold"
                   : "text-zinc-900 bg-black/5 border border-black/10 hover:bg-black/10 dark:text-white dark:bg-white/10 dark:border-white/20 dark:hover:bg-white/20 font-semibold"
               }`}
               type="button"
@@ -1857,10 +1888,11 @@ const Sidebar = ({
           )}
 
           <button
+            data-filter-tab="groups"
             onClick={() => setActiveFilter("groups")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
+            className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "groups"
-                ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
+                ? "text-white dark:text-[#0d0c11] font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
             }`}
             type="button"
@@ -1870,10 +1902,11 @@ const Sidebar = ({
           </button>
 
           <button
+            data-filter-tab="channels"
             onClick={() => setActiveFilter("channels")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
+            className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "channels"
-                ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
+                ? "text-white dark:text-[#0d0c11] font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
             }`}
             type="button"
@@ -1883,10 +1916,11 @@ const Sidebar = ({
           </button>
 
           <button
+            data-filter-tab="direct"
             onClick={() => setActiveFilter("direct")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
+            className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "direct"
-                ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
+                ? "text-white dark:text-[#0d0c11] font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
             }`}
             type="button"
@@ -1896,10 +1930,11 @@ const Sidebar = ({
           </button>
 
           <button
+            data-filter-tab="archived"
             onClick={() => setActiveFilter("archived")}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
+            className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "archived"
-                ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-md font-bold"
+                ? "text-white dark:text-[#0d0c11] font-bold"
                 : "text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
             }`}
             type="button"
@@ -2291,12 +2326,13 @@ const Sidebar = ({
           className="flex h-full"
           style={{
             transform: `translate3d(${-mobileTabIndex * viewportW + (isPagerDragging ? gestureRef.current?.dx || 0 : 0)}px, 0, 0)`,
-            transition: isPagerDragging ? "none" : "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)",
+            transition: isPagerDragging ? "none" : "transform 340ms cubic-bezier(0.22, 1.12, 0.36, 1)",
             willChange: isPagerDragging ? "transform" : "auto",
           }}
         >
           {/* Page: Chats */}
-          <div className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar space-y-1">
+          <div className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar">
+            <div key={activeFilter} className="space-y-1 animate-tab-flow">
         {/* Empty States */}
         {activeFilter === "unread" && totalUnreadCount === 0 && (
           <div className="p-8 text-center text-zinc-500 text-xs">No unread chats.</div>
@@ -2450,6 +2486,7 @@ const Sidebar = ({
             )}
           </>
         )}
+            </div>
           </div>
           {/* Page: Updates */}
           <div className="w-full shrink-0 h-full min-h-0 overflow-y-auto pr-0.5 custom-scrollbar">
@@ -2806,10 +2843,24 @@ const Sidebar = ({
           hidden on desktop where the activity rail serves this role.
           Tapping switches the inline page — swiping the list above does the same. */}
       <nav
+        ref={mobileNavRef}
         aria-label="Primary"
-        className="md:hidden shrink-0 w-full border-t border-[var(--glass-border)] bg-[var(--glass-header)] backdrop-blur-2xl px-2 pt-1.5 grid grid-cols-4 z-30"
+        className="relative md:hidden shrink-0 w-full border-t border-[var(--glass-border)] bg-[var(--glass-header)] backdrop-blur-2xl px-2 pt-1.5 grid grid-cols-4 z-30"
         style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 18px)" }}
       >
+        {mobileNavIndicator.visible && (
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-0 left-0 rounded-full bg-zinc-900/[0.08] dark:bg-white/[0.12] z-0 ${
+              mobileNavIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
+            }`}
+            style={{
+              width: `${mobileNavIndicator.width}px`,
+              height: `${mobileNavIndicator.height}px`,
+              transform: `translate3d(${mobileNavIndicator.left}px, ${mobileNavIndicator.top}px, 0)`,
+            }}
+          />
+        )}
         <button
           type="button"
           onClick={() => {
@@ -2818,13 +2869,14 @@ const Sidebar = ({
             setSearchQuery("");
             setMobileTab("chats");
           }}
-          className={`flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
+          className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "chats" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
-          <span className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-            mobileTab === "chats" ? "bg-zinc-900/[0.07] dark:bg-white/10 animate-scaleIn" : ""
-          }`}>
+          <span
+            data-mobile-nav="chats"
+            className="relative flex items-center justify-center w-12 h-7 rounded-full"
+          >
             <span className="material-symbols-outlined text-[20px]">chat</span>
             {totalUnreadCount > 0 && (
               <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] font-bold flex items-center justify-center shadow animate-badge-pop">
@@ -2838,13 +2890,14 @@ const Sidebar = ({
         <button
           type="button"
           onClick={() => { setSearchQuery(""); setMobileTab("updates"); }}
-          className={`flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
+          className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "updates" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
-          <span className={`relative flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-            mobileTab === "updates" ? "bg-zinc-900/[0.07] dark:bg-white/10 animate-scaleIn" : ""
-          }`}>
+          <span
+            data-mobile-nav="updates"
+            className="relative flex items-center justify-center w-12 h-7 rounded-full"
+          >
             <span className="material-symbols-outlined text-[20px]">motion_photos_on</span>
             {unviewedStoryUsers.size > 0 && (
               <span className="absolute top-0.5 right-2.5 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-white dark:ring-black animate-badge-pop" />
@@ -2856,13 +2909,14 @@ const Sidebar = ({
         <button
           type="button"
           onClick={() => { setSearchQuery(""); setMobileTab("groups"); }}
-          className={`flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
+          className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "groups" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
-          <span className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-            mobileTab === "groups" ? "bg-zinc-900/[0.07] dark:bg-white/10 animate-scaleIn" : ""
-          }`}>
+          <span
+            data-mobile-nav="groups"
+            className="flex items-center justify-center w-12 h-7 rounded-full"
+          >
             <span className="material-symbols-outlined text-[20px]">groups</span>
           </span>
           <span className={`text-[10px] ${mobileTab === "groups" ? "font-semibold" : "font-medium"}`}>Groups</span>
@@ -2871,13 +2925,14 @@ const Sidebar = ({
         <button
           type="button"
           onClick={() => { setSearchQuery(""); setMobileTab("calls"); }}
-          className={`flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
+          className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "calls" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
         >
-          <span className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-            mobileTab === "calls" ? "bg-zinc-900/[0.07] dark:bg-white/10 animate-scaleIn" : ""
-          }`}>
+          <span
+            data-mobile-nav="calls"
+            className="flex items-center justify-center w-12 h-7 rounded-full"
+          >
             <span className="material-symbols-outlined text-[20px]">call_log</span>
           </span>
           <span className={`text-[10px] ${mobileTab === "calls" ? "font-semibold" : "font-medium"}`}>Calls</span>

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "rea
 import Sidebar from "../components/Sidebar";
 import ChatPane from "../components/ChatPane";
 import ErrorBoundary from "../components/ErrorBoundary";
+import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
 import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
 // Secondary modals/drawers are code-split: they load on first open or idle preload
 // instead of inflating the initial HomePage bundle. Sidebar + ChatPane stay eager.
@@ -90,6 +91,17 @@ const HomePage = () => {
   const [isCallsOpen, setIsCallsOpen] = useState(false);
   const mobileTab = useChatStore((s) => s.mobileTab);
   const setMobileTab = useChatStore((s) => s.setMobileTab);
+  const railNavRef = useRef(null);
+  const railIndicator = useSlidingIndicator(railNavRef, mobileTab, "data-rail-tab");
+  const [hasOpenedChat, setHasOpenedChat] = useState(false);
+
+  useEffect(() => {
+    if (selectedChat && !hasOpenedChat) {
+      const id = requestAnimationFrame(() => setHasOpenedChat(true));
+      return () => cancelAnimationFrame(id);
+    }
+    return undefined;
+  }, [selectedChat, hasOpenedChat]);
 
   // Initialize mobile root back-navigation guard
   useEffect(() => {
@@ -597,23 +609,46 @@ const HomePage = () => {
           <div className="w-8 h-[1px] bg-black/10 dark:bg-white/10" />
 
           {/* Core Navigation Items - same four tabs as the mobile bottom nav */}
-          <div className="flex flex-col items-center gap-2">
+          <div ref={railNavRef} className="relative w-10 flex flex-col items-center gap-2">
+            {railIndicator.visible && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute top-0 left-0 rounded-xl bg-zinc-900 dark:bg-white shadow-sm z-0 ${
+                    railIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
+                  }`}
+                  style={{
+                    width: `${railIndicator.width}px`,
+                    height: `${railIndicator.height}px`,
+                    transform: `translate3d(${railIndicator.left}px, ${railIndicator.top}px, 0)`,
+                  }}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute top-0 -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white z-10 ${
+                    railIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
+                  }`}
+                  style={{
+                    transform: `translate3d(0, ${railIndicator.top + (railIndicator.height - 20) / 2}px, 0)`,
+                  }}
+                />
+              </>
+            )}
+
             {/* Chats */}
             <button
+              data-rail-tab="chats"
               onClick={() => {
                 setSelectedChat(null);
                 setMobileTab("chats");
               }}
-              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
+              className={`group relative z-10 flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
                 mobileTab === "chats"
-                  ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm font-bold"
+                  ? "text-white dark:text-[#0d0c11] font-bold"
                   : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
               }`}
               type="button"
             >
-              {mobileTab === "chats" && (
-                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white animate-scaleIn" />
-              )}
               <span className="material-symbols-outlined text-xl">chat</span>
               {unreadChatsCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-mono text-[9px] flex items-center justify-center font-bold animate-badge-pop">
@@ -627,19 +662,17 @@ const HomePage = () => {
 
             {/* Updates */}
             <button
+              data-rail-tab="updates"
               onClick={() => {
                 setMobileTab("updates");
               }}
-              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
+              className={`group relative z-10 flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
                 mobileTab === "updates"
-                  ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm font-bold"
+                  ? "text-white dark:text-[#0d0c11] font-bold"
                   : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
               }`}
               type="button"
             >
-              {mobileTab === "updates" && (
-                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white animate-scaleIn" />
-              )}
               <span className="material-symbols-outlined text-xl">motion_photos_on</span>
               {hasUnreadStories && (
                 <span className="absolute bottom-1 right-1 w-2 h-2 rounded-full bg-emerald-500 dark:bg-white ring-1 ring-white dark:ring-[#09090b]" />
@@ -651,19 +684,17 @@ const HomePage = () => {
 
             {/* Groups */}
             <button
+              data-rail-tab="groups"
               onClick={() => {
                 setMobileTab("groups");
               }}
-              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
+              className={`group relative z-10 flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
                 mobileTab === "groups"
-                  ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm font-bold"
+                  ? "text-white dark:text-[#0d0c11] font-bold"
                   : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
               }`}
               type="button"
             >
-              {mobileTab === "groups" && (
-                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white animate-scaleIn" />
-              )}
               <span className="material-symbols-outlined text-xl">groups</span>
               <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
                 Groups
@@ -672,19 +703,17 @@ const HomePage = () => {
 
             {/* Calls */}
             <button
+              data-rail-tab="calls"
               onClick={() => {
                 setMobileTab("calls");
               }}
-              className={`group relative flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
+              className={`group relative z-10 flex items-center justify-center w-10 h-10 rounded-xl bouncy-icon ${
                 mobileTab === "calls"
-                  ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm font-bold"
+                  ? "text-white dark:text-[#0d0c11] font-bold"
                   : "text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5"
               }`}
               type="button"
             >
-              {mobileTab === "calls" && (
-                <span className="absolute -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white animate-scaleIn" />
-              )}
               <span className="material-symbols-outlined text-xl">call_log</span>
               <span className="absolute left-full ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
                 Calls
@@ -751,7 +780,7 @@ const HomePage = () => {
         ref={sidebarContainerRef}
         className={`w-full md:w-[var(--sidebar-width)] h-full z-30 shrink-0 flex flex-col glass-panel sm:rounded-2xl md:rounded-3xl border-x-0 sm:border-x border-y-0 sm:border-y border-[var(--glass-border)] sm:border-t-[var(--glass-border-top)] shadow-none sm:shadow-glass overflow-hidden ${
           isResizing ? "transition-none select-none pointer-events-none" : "transition-[width] duration-75 ease-out"
-        } ${selectedChat ? "hidden md:flex" : "flex"}`}
+        } ${selectedChat ? "hidden md:flex" : `flex ${hasOpenedChat ? "animate-sidebar-return md:animate-none" : ""}`}`}
       >
         <Sidebar
           onChatSelect={NOOP_CHAT_SELECT}
