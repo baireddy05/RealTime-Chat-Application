@@ -1335,33 +1335,40 @@ export const useChatStore = create((set, get) => ({
   toggleStarMessage: async (messageId) => {
     try {
       const res = await axiosInstance.post(`/chat/message/${messageId}/star`);
-      const { isStarred } = res.data;
+      const { isStarred, starredBy } = res.data;
       const authUser = useAuthStore.getState().authUser;
-      const myId = authUser?._id;
+      const myIdStr = idStr(authUser?._id);
+      const targetId = idStr(messageId);
 
-      const { messages, starredMessages } = get();
-      const updatedMessages = messages.map((m) => {
-        if (m._id === messageId) {
-          const currentStars = m.starredBy || [];
-          const newStars = isStarred
-            ? [...currentStars, myId]
-            : currentStars.filter((id) => (id?._id || id) !== myId);
-          return { ...m, starredBy: newStars };
+      set((state) => {
+        const resolveStars = (currentStars = []) => {
+          if (Array.isArray(starredBy)) return starredBy;
+          if (!myIdStr) return currentStars;
+          const filtered = currentStars.filter((id) => idStr(id?._id || id) !== myIdStr);
+          return isStarred ? [...filtered, authUser?._id || myIdStr] : filtered;
+        };
+
+        const updatedMessages = (state.messages || []).map((m) =>
+          idStr(m._id) === targetId ? { ...m, starredBy: resolveStars(m.starredBy) } : m
+        );
+
+        let updatedStarred = state.starredMessages || [];
+        if (!isStarred) {
+          updatedStarred = updatedStarred.filter((m) => idStr(m._id) !== targetId);
+        } else {
+          const targetMsg = updatedMessages.find((m) => idStr(m._id) === targetId);
+          if (targetMsg) {
+            const existsInStarred = updatedStarred.some((m) => idStr(m._id) === targetId);
+            updatedStarred = existsInStarred
+              ? updatedStarred.map((m) =>
+                  idStr(m._id) === targetId ? { ...m, starredBy: targetMsg.starredBy } : m
+                )
+              : [targetMsg, ...updatedStarred];
+          }
         }
-        return m;
+
+        return { messages: updatedMessages, starredMessages: updatedStarred };
       });
-
-      let updatedStarred = starredMessages;
-      if (!isStarred) {
-        updatedStarred = starredMessages.filter((m) => m._id !== messageId);
-      } else {
-        const targetMsg = messages.find((m) => m._id === messageId);
-        if (targetMsg && !starredMessages.some((m) => m._id === messageId)) {
-          updatedStarred = [targetMsg, ...starredMessages];
-        }
-      }
-
-      set({ messages: updatedMessages, starredMessages: updatedStarred });
       return { success: true, isStarred };
     } catch (error) {
       console.error("Error toggling star:", error);
@@ -1594,9 +1601,11 @@ export const useChatStore = create((set, get) => ({
 
       if (isRoomMsg || isUserMsg) {
         const msgId = idStr(processedMessage._id);
+        let shouldPlaySendSound = false;
         set((state) => {
           const exists = state.messages.some((m) => idStr(m._id) === msgId);
           if (exists) {
+            shouldPlaySendSound = false;
             return {
               messages: state.messages.map((m) =>
                 idStr(m._id) === msgId
@@ -1617,6 +1626,9 @@ export const useChatStore = create((set, get) => ({
           let currentMessages = state.messages;
           if (isMyMessage) {
             const hadOptimistic = currentMessages.some((m) => m.isOptimistic);
+            // Local sends already played playSendSound() in sendMessage(); only play here
+            // when a message arrives without a prior local placeholder (e.g. from another device).
+            shouldPlaySendSound = !hadOptimistic;
             if (hadOptimistic && processedMessage?._id) {
               markMessageTickJustSent(processedMessage._id);
             }
@@ -1682,7 +1694,9 @@ export const useChatStore = create((set, get) => ({
           }
           window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
         } else {
-          soundManager.playSendSound();
+          if (shouldPlaySendSound) {
+            soundManager.playSendSound();
+          }
           window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
         }
       } else {
@@ -1752,34 +1766,38 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time thread updates
     socket.on("threadUpdated", async ({ parentMessageId, threadCount, threadLastReply, newReply }) => {
-      const { messages, activeThreadMessage, selectedChat } = get();
+      const parentIdStr = idStr(parentMessageId);
+      const { activeThreadMessage, selectedChat } = get();
       const myId = useAuthStore.getState().authUser?._id;
 
       // Update parent message in chat feed
-      set({
-        messages: messages.map((m) =>
-          m._id === parentMessageId ? { ...m, threadCount, threadLastReply } : m
+      set((state) => ({
+        messages: (state.messages || []).map((m) =>
+          idStr(m._id) === parentIdStr ? { ...m, threadCount, threadLastReply } : m
         ),
-      });
+      }));
 
       // If active thread drawer is open for this parent message
-      if (activeThreadMessage && activeThreadMessage._id === parentMessageId) {
+      if (activeThreadMessage && idStr(activeThreadMessage._id) === parentIdStr) {
         let processedReply = newReply;
         if (processedReply && (processedReply.isEncrypted || isEncryptedMessage(processedReply.text))) {
           const key = getConversationKey(selectedChat, myId);
           const dec = await decryptMessage(processedReply.text, key);
           processedReply = { ...processedReply, decryptedText: dec };
         }
-        if (get().activeThreadMessage?._id !== parentMessageId) return;
+        if (idStr(get().activeThreadMessage?._id) !== parentIdStr) return;
 
         set((state) => {
-          const exists = processedReply && state.threadReplies.some((r) => r._id === processedReply._id);
+          const replyIdStr = idStr(processedReply?._id);
+          const exists = processedReply && state.threadReplies.some((r) => idStr(r._id) === replyIdStr);
           return {
-            activeThreadMessage: {
-              ...state.activeThreadMessage,
-              threadCount,
-              threadLastReply,
-            },
+            activeThreadMessage: state.activeThreadMessage
+              ? {
+                  ...state.activeThreadMessage,
+                  threadCount,
+                  threadLastReply,
+                }
+              : state.activeThreadMessage,
             threadReplies: (processedReply && !exists)
               ? [...state.threadReplies, processedReply]
               : state.threadReplies,

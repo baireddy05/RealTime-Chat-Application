@@ -23,6 +23,16 @@ let makingOffer = false;
 
 const MAX_ICE_RESTARTS = 3;
 
+const findVideoSender = (pc) => {
+  if (!pc) return null;
+  const senders = pc.getSenders?.() || [];
+  const active = senders.find((s) => s.track?.kind === "video");
+  if (active) return active;
+  const transceivers = pc.getTransceivers?.() || [];
+  const videoTransceiver = transceivers.find((t) => t.receiver?.track?.kind === "video");
+  return videoTransceiver?.sender || null;
+};
+
 const clearTimers = (get) => {
   try {
     const t = get()._timerInterval;
@@ -210,6 +220,8 @@ export const useCallStore = create((set, get) => ({
       }, 3600);
     }
   },
+
+  clearNotice: () => get().showCallNotice(null),
 
   dismissEndBanner: () => {
     if (endBannerTimeout) {
@@ -1047,9 +1059,7 @@ export const useCallStore = create((set, get) => ({
       updatedLocal.addTrack(newVideoTrack);
 
       if (peerConnection && peerConnection.signalingState !== "closed") {
-        const videoSender = peerConnection
-          .getSenders()
-          .find((s) => s.track?.kind === "video");
+        const videoSender = findVideoSender(peerConnection);
         if (videoSender) {
           await videoSender.replaceTrack(newVideoTrack);
         } else {
@@ -1122,10 +1132,10 @@ export const useCallStore = create((set, get) => ({
           return;
         }
         const screenTrack = displayStream.getVideoTracks()[0];
+        const wasVideoOff = get().isVideoOff;
 
         if (peerConnection) {
-          const senders = peerConnection.getSenders();
-          const videoSender = senders.find((s) => s.track && s.track.kind === "video");
+          const videoSender = findVideoSender(peerConnection);
           if (videoSender) {
             await videoSender.replaceTrack(screenTrack);
           } else {
@@ -1155,6 +1165,9 @@ export const useCallStore = create((set, get) => ({
           isScreenSharing: true,
           screenStream: displayStream,
         });
+        if (wasVideoOff && get().activeSocket?.connected && get().peerUser?._id) {
+          get().activeSocket.emit("peerToggleVideo", { to: get().peerUser._id, isVideoOff: false });
+        }
       } catch (err) {
         if (err.name !== "NotAllowedError") {
           console.error("Error starting screen share:", err);
@@ -1166,24 +1179,32 @@ export const useCallStore = create((set, get) => ({
   },
 
   stopScreenShare: async () => {
-    const { screenStream, localStream, peerConnection } = get();
-    if (screenStream) {
-      screenStream.getTracks().forEach((track) => track.stop());
+    const { screenStream, localStream, peerConnection, activeSocket, peerUser, isVideoOff } = get();
+    const cameraTrack = localStream?.getVideoTracks?.()[0] || null;
+    const hasCamera = Boolean(cameraTrack);
+
+    if (peerConnection && peerConnection.signalingState !== "closed") {
+      const videoSender = findVideoSender(peerConnection);
+      if (videoSender) {
+        try {
+          await videoSender.replaceTrack(hasCamera ? cameraTrack : null);
+        } catch {}
+      }
     }
 
-    if (peerConnection && localStream) {
-      const cameraTrack = localStream.getVideoTracks()[0];
-      const senders = peerConnection.getSenders();
-      const videoSender = senders.find((s) => s.track && s.track.kind === "video");
-      if (videoSender && cameraTrack) {
-        await videoSender.replaceTrack(cameraTrack);
-      }
+    if (screenStream) {
+      screenStream.getTracks().forEach((track) => track.stop());
     }
 
     set({
       isScreenSharing: false,
       screenStream: null,
+      ...(hasCamera ? {} : { isVideoOff: true }),
     });
+
+    if ((!hasCamera || isVideoOff) && activeSocket?.connected && peerUser?._id) {
+      activeSocket.emit("peerToggleVideo", { to: peerUser._id, isVideoOff: true });
+    }
   },
 
   cleanupCall: ({ keepEndedBanner = false } = {}) => {

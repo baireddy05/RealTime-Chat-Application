@@ -32,7 +32,7 @@ export const isOriginAllowed = (origin) => {
     normalized.startsWith("http://10.0.2.2:") ||
     normalized.startsWith("http://192.168.") ||
     normalized.startsWith("http://10.") ||
-    normalized.startsWith("http://172.")
+    /^http:\/\/172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}(?::\d+)?$/.test(normalized)
   ) {
     return true;
   }

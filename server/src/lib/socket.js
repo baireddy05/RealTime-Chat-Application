@@ -67,6 +67,19 @@ const settlePendingCall = async (key, patch) => {
   }
 };
 
+const areUsersBlocked = async (userA, userB) => {
+  if (!userA || !userB) return false;
+  const blocked = await User.findOne({
+    $or: [
+      { _id: userA, blockedUsers: userB },
+      { _id: userB, blockedUsers: userA },
+    ],
+  })
+    .select("_id")
+    .lean();
+  return Boolean(blocked);
+};
+
 // Per-socket last-forwarded timestamps to throttle typing fan-out.
 // Clients can emit `typing` on every keystroke; without throttling a fast
 // typist fans out dozens of broadcasts/sec to every room member.
@@ -224,14 +237,14 @@ io.on("connection", (socket) => {
     if (!isValidId(targetId) || !userId) return;
     const targetStr = String(targetId);
     try {
+      const key = `${userId}:${targetStr}`;
+      const now = Date.now();
+      if (now - (lastTypingForwardedAt.get(key) || 0) < TYPING_THROTTLE_MS) return;
       let username = "User";
       try {
         const me = await User.findById(userId).select("username").lean();
         if (me?.username) username = me.username;
       } catch {}
-      const key = `${userId}:${targetStr}`;
-      const now = Date.now();
-      if (now - (lastTypingForwardedAt.get(key) || 0) < TYPING_THROTTLE_MS) return;
       if (targetType === "room") {
         const room = await Room.findById(targetStr).select("members").lean();
         if (!room) return;
@@ -239,6 +252,7 @@ io.on("connection", (socket) => {
         lastTypingForwardedAt.set(key, now);
         socket.to(targetStr).emit("userTyping", { userId, username, targetId: targetStr, targetType });
       } else {
+        if (await areUsersBlocked(userId, targetStr)) return;
         lastTypingForwardedAt.set(key, now);
         io.to(targetStr).emit("userTyping", { userId, username, targetId: userId, targetType: "user" });
       }
@@ -261,6 +275,7 @@ io.on("connection", (socket) => {
         if (!(room.members || []).some((m) => m.toString() === userId.toString())) return;
         socket.to(targetStr).emit("userStoppedTyping", { userId, username, targetId: targetStr, targetType });
       } else {
+        if (await areUsersBlocked(userId, targetStr)) return;
         io.to(targetStr).emit("userStoppedTyping", { userId, username, targetId: userId, targetType: "user" });
       }
     } catch {}
@@ -290,15 +305,7 @@ io.on("connection", (socket) => {
     }
     // Blocked contacts cannot call each other either
     try {
-      const blocked = await User.findOne({
-        $or: [
-          { _id: userId, blockedUsers: userToCall },
-          { _id: userToCall, blockedUsers: userId },
-        ],
-      })
-        .select("_id")
-        .lean();
-      if (blocked) {
+      if (await areUsersBlocked(userId, userToCall)) {
         socket.emit("callUnavailable", { reason: "blocked", message: "User is currently unavailable." });
         return;
       }
@@ -397,7 +404,7 @@ io.on("connection", (socket) => {
     if (!to || !userId) return;
     const key = pendingCallKey(userId, to);
     const pending = pendingCalls.get(key);
-    if (!pending) return;
+    if (!pending || pending.receiverId !== userId) return;
     pending.answered = true;
     if (pending.timer) {
       clearTimeout(pending.timer);
@@ -421,7 +428,7 @@ io.on("connection", (socket) => {
     if (!to || !userId) return;
     const key = pendingCallKey(userId, to);
     const pending = pendingCalls.get(key);
-    if (!pending) return;
+    if (!pending || pending.receiverId !== userId) return;
     cancelIncomingCallNotification({ callerId: pending.callerId, receiverId: pending.receiverId });
     io.to(to.toString()).emit("callRejected", { reason: reason || "declined", from: userId });
     // Dismiss the ringing UI on my OTHER devices (declined on this phone/laptop).

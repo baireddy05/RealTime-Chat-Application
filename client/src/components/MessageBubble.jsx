@@ -293,11 +293,14 @@ const MessageBubble = memo(({
 
   const [openingViewOnce, setOpeningViewOnce] = useState(false);
   const [openedAudioUrl, setOpenedAudioUrl] = useState(null);
+  const isSpeakingRef = useRef(false);
 
   useEffect(() => {
     return () => {
       try {
-        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        if (isSpeakingRef.current && "speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        }
       } catch {}
     };
   }, []);
@@ -380,6 +383,7 @@ const MessageBubble = memo(({
     }
     if (isSpeaking) {
       window.speechSynthesis.cancel();
+      isSpeakingRef.current = false;
       setIsSpeaking(false);
       return;
     }
@@ -388,8 +392,15 @@ const MessageBubble = memo(({
     if (!textToRead.trim()) return;
 
     const utterance = new SpeechSynthesisUtterance(textToRead);
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
+    utterance.onend = () => {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+    };
+    utterance.onerror = () => {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+    };
+    isSpeakingRef.current = true;
     setIsSpeaking(true);
     window.speechSynthesis.speak(utterance);
   };

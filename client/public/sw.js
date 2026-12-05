@@ -163,7 +163,8 @@ self.addEventListener("notificationclick", (event) => {
     return;
   }
 
-  const targetUrl = pushTargetUrl(event.notification?.data);
+  const notifData = event.notification?.data || null;
+  const targetUrl = pushTargetUrl(notifData);
 
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
@@ -180,7 +181,7 @@ self.addEventListener("notificationclick", (event) => {
             "focus" in client
           ) {
             if (client.postMessage) {
-              client.postMessage({ type: "pulse:push-open", url: targetUrl });
+              client.postMessage({ type: "pulse:push-open", url: targetUrl, data: notifData });
             }
             return client.focus();
           }
@@ -189,7 +190,7 @@ self.addEventListener("notificationclick", (event) => {
       for (const client of windowClients) {
         if ("focus" in client) {
           if (client.postMessage) {
-            client.postMessage({ type: "pulse:push-open", url: targetUrl });
+            client.postMessage({ type: "pulse:push-open", url: targetUrl, data: notifData });
           }
           return client.focus();
         }

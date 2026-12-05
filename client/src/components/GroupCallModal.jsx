@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
 import { useGroupCallStore } from "../store/useGroupCallStore";
 import { useChatStore } from "../store/useChatStore";
+import { useFriendStore } from "../store/useFriendStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useBackHandler } from "../lib/backNavigation";
 import { useAudioLevel } from "../hooks/useAudioLevel";
@@ -50,7 +51,7 @@ export default function GroupCallModal() {
   } = useGroupCallStore();
 
   const users = useChatStore((s) => s.users);
-  const friends = useChatStore((s) => s.friends);
+  const friends = useFriendStore((s) => s.friends);
   const authUser = useAuthStore((s) => s.authUser);
 
   const [spotlightId, setSpotlightId] = useState(null);

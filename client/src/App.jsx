@@ -119,12 +119,40 @@ function App() {
     }
     const onSwMessage = (event) => {
       const msg = event?.data;
-      if (msg?.type === "pulse:push-open" && msg?.data?.chatId) {
+      if (msg?.type !== "pulse:push-open") return;
+      if (msg?.data?.chatId) {
         useChatStore.getState().openChatById(
           msg.data.chatId,
           msg.data.chatType || "user",
           msg.data
         );
+      } else if (msg?.data?.callerId) {
+        useChatStore.getState().openChatById(
+          msg.data.callerId,
+          "user",
+          msg.data
+        );
+      } else if (msg?.url) {
+        try {
+          const parsed = new URL(msg.url, window.location.origin);
+          const chat = parsed.searchParams.get("chat");
+          if (chat && chat.includes(":")) {
+            const idx = chat.indexOf(":");
+            const chatId = chat.slice(idx + 1);
+            if (chatId) {
+              useChatStore.getState().openChatById(
+                chatId,
+                chat.slice(0, idx) || "user",
+                msg?.data || {}
+              );
+            }
+          } else {
+            const callFrom = parsed.searchParams.get("callFrom");
+            if (callFrom) {
+              useChatStore.getState().openChatById(callFrom, "user", msg?.data || {});
+            }
+          }
+        } catch {}
       }
     };
     navigator.serviceWorker.addEventListener("message", onSwMessage);
