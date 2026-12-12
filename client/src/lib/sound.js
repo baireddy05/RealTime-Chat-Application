@@ -197,8 +197,8 @@ class SoundEffects {
         });
       };
 
-      playPattern();
       this.ringingInterval = setInterval(playPattern, 2200);
+      playPattern();
     } catch {}
   }
 
@@ -225,8 +225,8 @@ class SoundEffects {
         osc.stop(now + 1.25);
       };
 
-      playPulse();
       this.ringingInterval = setInterval(playPulse, 3000);
+      playPulse();
     } catch {}
   }
 

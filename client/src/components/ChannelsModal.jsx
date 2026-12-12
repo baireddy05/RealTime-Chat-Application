@@ -70,11 +70,11 @@ const ChannelsModal = ({ onClose, onOpenChannel }) => {
   const modalContent = (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn select-none"
+      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-full max-md:max-h-full max-md:rounded-none max-md:border-0"
+        data-panel="Channels" role="dialog" aria-modal="true" aria-label="Channels" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-full max-md:max-h-full max-md:rounded-none max-md:border-0"
       >
         <div className="flex items-center justify-between px-5 py-4 max-md:pt-[max(1rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] bg-[var(--glass-hover)] shrink-0">
           <div className="flex items-center gap-2.5">
@@ -86,7 +86,7 @@ const ChannelsModal = ({ onClose, onOpenChannel }) => {
               <p className="text-[11px] text-theme-muted">Follow public broadcasts</p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >

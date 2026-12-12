@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useState, useEffect, useRef } from "react";
 import { X, UserPlus, Search, Loader, Check, UserCheck, Inbox, Ban } from "lucide-react";
 import { useFriendStore } from "../store/useFriendStore";
@@ -78,11 +79,11 @@ const AddFriendModal = ({ onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
+      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-scaleIn text-zinc-900 dark:text-white flex flex-col max-h-[85vh]"
+        data-panel="AddFriend" role="dialog" aria-modal="true" aria-label="Add Friend" className="bg-[var(--glass-heavy-opaque)] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-scaleIn text-zinc-900 dark:text-white flex flex-col max-h-[85vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] shrink-0">
@@ -93,9 +94,9 @@ const AddFriendModal = ({ onClose }) => {
             <div>
               <h3 className="font-bold text-sm text-zinc-900 dark:text-white tracking-tight">Add Contact</h3>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5 flex-wrap">
-                <span>Discover users & friend requests</span>
+                <span>Find people and manage requests</span>
                 {authUser?.username && (
-                  <span className="text-zinc-700 dark:text-zinc-300 font-semibold bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/10 px-2 py-0.5 rounded-full text-[10px]">
+                  <span className="hidden md:inline text-zinc-700 dark:text-zinc-300 font-semibold bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/10 px-2 py-0.5 rounded-full text-[10px]">
                     Signed in as @{authUser.username}
                   </span>
                 )}
@@ -103,7 +104,7 @@ const AddFriendModal = ({ onClose }) => {
             </div>
           </div>
 
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-2 rounded-full text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
           >
@@ -117,14 +118,14 @@ const AddFriendModal = ({ onClose }) => {
             <Search size={14} className="absolute left-3.5 text-zinc-400" />
             <input
               type="text"
-              placeholder="Search by username or email..."
+              aria-label="Search by username or email" placeholder="Username or email"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               autoFocus
               className="w-full bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 rounded-2xl pl-10 pr-9 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-all shadow-inner"
             />
             {searchQuery && (
-              <button
+              <button aria-label="Clear search"
                 onClick={() => setSearchQuery("")}
                 className="absolute right-3 text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
               >
@@ -160,14 +161,7 @@ const AddFriendModal = ({ onClose }) => {
                       className="flex items-center justify-between p-2.5 rounded-xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/5 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/[0.08] transition-all"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={
-                            sender.profilePic ||
-                            `https://ui-avatars.com/api/?name=${encodeURIComponent(sender.username || "User")}&background=27272a&color=ffffff&bold=true`
-                          }
-                          alt={sender.username}
-                          className="w-9 h-9 rounded-full object-cover border border-black/10 dark:border-white/10 shadow-sm shrink-0"
-                        />
+                        <span className="person-avatar w-9 h-9 text-sm shrink-0"><ChatAvatar name={sender.username} src={sender.profilePic} /></span>
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{sender.username}</p>
                           <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">{sender.status || "Wants to connect"}</p>
@@ -201,7 +195,7 @@ const AddFriendModal = ({ onClose }) => {
 
           {/* 2. Search Results List */}
           <div>
-            <div className="flex items-center justify-between px-1 mb-2">
+            <div className="hidden md:flex items-center justify-between px-1 mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 {searchQuery.trim().length > 0
                   ? `Search Results (${searchResults.length})`
@@ -249,14 +243,7 @@ const AddFriendModal = ({ onClose }) => {
                       className="flex items-center justify-between p-3 rounded-2xl border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 transition-all bg-black/[0.02] dark:bg-white/[0.03]"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={
-                            user.profilePic ||
-                            `https://ui-avatars.com/api/?name=${encodeURIComponent(user.username || "User")}&background=27272a&color=ffffff&bold=true`
-                          }
-                          alt={user.username}
-                          className="w-10 h-10 rounded-full object-cover border border-black/10 dark:border-white/10 shadow-sm shrink-0"
-                        />
+                        <span className="person-avatar w-10 h-10 text-sm shrink-0"><ChatAvatar name={user.username} src={user.profilePic} /></span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{user.username}</p>
@@ -335,14 +322,7 @@ const AddFriendModal = ({ onClose }) => {
                     className="flex items-center justify-between p-2.5 rounded-xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/5 dark:border-white/10"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src={
-                          user.profilePic ||
-                          `https://ui-avatars.com/api/?name=${encodeURIComponent(user.username || "User")}&background=27272a&color=ffffff&bold=true`
-                        }
-                        alt={user.username}
-                        className="w-9 h-9 rounded-full object-cover border border-black/10 dark:border-white/10 shadow-sm shrink-0 grayscale"
-                      />
+                      <span className="person-avatar w-9 h-9 text-sm shrink-0"><ChatAvatar name={user.username} src={user.profilePic} /></span>
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{user.username}</p>
                         <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">Blocked — no messages either way</p>

@@ -125,7 +125,7 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
 
   if (!hasChatPin()) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 select-none">
+      <div className="lock-screen flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 select-none">
         <div className="w-14 h-14 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] flex items-center justify-center text-theme-muted">
           <Lock size={24} />
         </div>
@@ -138,7 +138,7 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
   }
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-6 text-center select-none gap-5">
+    <div className="lock-screen flex-1 flex flex-col items-center justify-center p-6 text-center select-none gap-5">
       <div className="w-14 h-14 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] flex items-center justify-center text-accent-primary shadow-glass">
         <Lock size={24} />
       </div>

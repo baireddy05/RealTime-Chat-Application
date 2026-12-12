@@ -47,6 +47,11 @@ export const triggerBlobDownload = async (blob, filename) => {
       });
       return;
     } catch (e) {
+      // Android WebView ignores blob download links.
+      if (Capacitor.getPlatform() === "android") {
+        alert(e?.message || "Could not save this file to Downloads.");
+        return;
+      }
       console.warn("[Download] Native saveFile failed, falling back to anchor:", e);
     }
   }

@@ -68,7 +68,7 @@ export async function disableWebPush() {
       // client-side; server prune happens on next send failure.
       await sub.unsubscribe();
       try {
-        await axiosInstance.post("/push/unsubscribe", { endpoint: sub.endpoint });
+        await axiosInstance.post("/push/unsubscribe", { endpoint: sub.endpoint }, { timeout: 3000 });
       } catch {}
     }
   } catch (err) {
@@ -81,17 +81,10 @@ export function handlePushAction(data) {
   const d = data || {};
   try {
     const chatId = d.chatId || d.callerId || d.userId;
-    const chatType = d.chatType || (d.type === "call" ? "user" : "user");
-    if (chatId) {
-      import("../store/useChatStore").then(({ useChatStore }) => {
-        useChatStore.getState().openChatById(chatId, chatType, d);
-      }).catch(() => {});
-    }
-
-    const ev = d.type === "call"
-      ? new CustomEvent("pulse:open-call-from", { detail: d })
-      : new CustomEvent("pulse:open-chat", { detail: d });
-    window.dispatchEvent(ev);
+    if (!chatId) return;
+    window.dispatchEvent(new CustomEvent("pulse:open-chat", {
+      detail: { ...d, chatId, chatType: d.chatType || "user" },
+    }));
   } catch (err) {
     console.warn("[Push] action handling failed:", err?.message || err);
   }
@@ -127,7 +120,6 @@ export async function registerNativePush() {
       nativePushRegistered = true;
 
       PushNotifications.addListener("registration", async (token) => {
-        console.log("[FCM] Registration token received:", token?.value);
         try {
           if (token?.value) {
             await axiosInstance.post("/push/device-token", {
@@ -147,12 +139,7 @@ export async function registerNativePush() {
         console.warn("[FCM] Registration error:", err?.error || err);
       });
 
-      PushNotifications.addListener("pushNotificationReceived", (notification) => {
-        console.log("[FCM] Push received in foreground:", notification);
-      });
-
       PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
-        console.log("[FCM] Push action performed:", action);
         const data = action?.notification?.data;
         if (data) {
           handlePushAction(data);
@@ -173,7 +160,7 @@ export async function disableNativePush() {
   try {
     const token = localStorage.getItem("pulse_fcm_token");
     if (token) {
-      await axiosInstance.delete("/push/device-token", { data: { token } }).catch(() => {});
+      await axiosInstance.delete("/push/device-token", { data: { token }, timeout: 3000 }).catch(() => {});
       localStorage.removeItem("pulse_fcm_token");
     }
   } catch {}

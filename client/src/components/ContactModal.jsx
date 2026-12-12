@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { 
@@ -132,11 +133,11 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
   // hijack `fixed` positioning and clip the modal to the chat pane.
   const modalContent = (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn"
+      className="panel-overlay fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn"
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-lg bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[90vh] animate-scaleIn"
+        data-panel="Contact" role="dialog" aria-modal="true" aria-label="Contact" className="relative w-full max-w-lg bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[90vh] animate-scaleIn"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -150,7 +151,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
               <p className="text-[11px] text-theme-muted">Send contact card with 1-tap chat and vCard save</p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
@@ -226,7 +227,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                   className="w-full pl-9 pr-4 py-2 text-xs rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)] text-theme-main placeholder:text-theme-muted focus:outline-none focus:border-accent-primary/50 transition-colors"
                 />
                 {searchQuery && (
-                  <button
+                  <button aria-label="Clear search"
                     type="button"
                     onClick={() => setSearchQuery("")}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-theme-muted hover:text-theme-main"
@@ -250,7 +251,6 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                   filteredFriends.map((friend) => {
                     const isSelected = selectedContact?.userId === friend._id;
                     const isOnline = onlineSet.has(friend._id?.toString());
-                    const avatar = friend.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(friend.username)}&background=27272a&color=ffffff`;
 
                     return (
                       <div
@@ -264,11 +264,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="relative w-9 h-9 shrink-0">
-                            <img
-                              src={avatar}
-                              alt={friend.username}
-                              className="w-full h-full rounded-full object-cover border border-[var(--glass-border)]"
-                            />
+                            <span className="person-avatar w-full h-full text-sm shrink-0"><ChatAvatar name={friend.username} src={friend.profilePic} /></span>
                             <span
                               className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[var(--glass-heavy)] ${
                                 isOnline ? "bg-emerald-500" : "bg-zinc-500"
@@ -314,7 +310,6 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                   </div>
                   {nonFriendSearchResults.map((user) => {
                     const isSelected = selectedContact?.userId === user._id;
-                    const avatar = user.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.username)}&background=27272a&color=ffffff`;
 
                     return (
                       <div
@@ -327,11 +322,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src={avatar}
-                            alt={user.username}
-                            className="w-9 h-9 rounded-full object-cover border border-[var(--glass-border)]"
-                          />
+                          <span className="person-avatar w-9 h-9 text-sm shrink-0"><ChatAvatar name={user.username} src={user.profilePic} /></span>
                           <div className="min-w-0 flex flex-col">
                             <span className="text-xs font-semibold text-theme-main truncate">{user.username}</span>
                             <span className="text-[11px] text-theme-muted truncate">{normalizeLegacyBio(user.bio) || user.email || "Pulse User"}</span>
@@ -367,11 +358,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
             <div className="space-y-4">
               <div className="p-4 rounded-3xl bg-[var(--glass-surface)] border border-[var(--glass-border)] flex flex-col items-center text-center relative overflow-hidden">
                 <div className="w-20 h-20 rounded-3xl overflow-hidden border-2 border-accent-primary/40 shadow-glass mb-3 relative">
-                  <img
-                    src={authUser?.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(authUser?.username || "Me")}&background=27272a&color=ffffff`}
-                    alt={authUser?.username}
-                    className="w-full h-full object-cover"
-                  />
+                  <span className="person-avatar w-full h-full text-sm shrink-0"><ChatAvatar name={authUser?.username} src={authUser?.profilePic} /></span>
                   <div className="absolute top-1 right-1 bg-accent-primary text-white p-0.5 rounded-full">
                     <ShieldCheck size={12} />
                   </div>

@@ -80,14 +80,15 @@ export const mergeLastMessage = (existing, incoming) => {
       isDeleted,
       isEdited,
       viewOnceOpened: Boolean(existing.viewOnceOpened || incoming.viewOnceOpened),
+      ...(isDeleted || existing.viewOnceOpened || incoming.viewOnceOpened
+        ? { image: null, audio: null, viewOnceType: null }
+        : {}),
+      ...(isDeleted ? { file: null, videoNote: null, location: null, poll: null, contact: null, linkPreview: null } : {}),
       isPinned: incoming.isPinned ?? existing.isPinned,
       deliveries: mergeReceiptEntries(existing.deliveries, incoming.deliveries),
       reads: mergeReceiptEntries(existing.reads, incoming.reads),
       readBy: mergeIdList(existing.readBy, incoming.readBy),
-      reactions:
-        (incoming.reactions?.length || 0) >= (existing.reactions?.length || 0)
-          ? incoming.reactions
-          : existing.reactions,
+      reactions: isDeleted ? [] : incoming.reactions ?? existing.reactions,
     };
   }
 
@@ -104,6 +105,40 @@ export const mergeLastMessage = (existing, incoming) => {
   }
   return incoming;
 };
+
+// Reconcile the HTTP snapshot with changes received while it was in flight.
+// Preserve newly arrived messages and local removals, but let a fresh fetch
+// remove older messages that have expired or been hidden on another device.
+export function reconcileHistory(before, current, fetched) {
+  const original = new Map(before.map(m => [idStr(m._id), m]));
+  const live = new Map(current.map(m => [idStr(m._id), m]));
+  const result = [];
+  for (const message of fetched) {
+    const id = idStr(message._id);
+    const prev = original.get(id);
+    const local = live.get(id);
+    live.delete(id);
+    if (prev && !local) continue;
+    if (!local) {
+      result.push(message);
+      continue;
+    }
+    const merged = { ...message };
+    if (prev && prev !== local) {
+      for (const key of Object.keys(local)) {
+        if (local[key] !== prev[key]) merged[key] = local[key];
+      }
+    }
+    merged.deliveries = mergeReceiptEntries(local.deliveries, message.deliveries);
+    merged.reads = mergeReceiptEntries(local.reads, message.reads);
+    merged.readBy = mergeIdList(local.readBy, message.readBy);
+    result.push(merged);
+  }
+  for (const [id, message] of live) {
+    if (message.isOptimistic || !original.has(id)) result.push(message);
+  }
+  return result.sort((a, b) => getMsgTimestamp(a) - getMsgTimestamp(b));
+}
 
 /**
  * Checks whether a refreshed message list differs materially from current store state
@@ -124,12 +159,12 @@ export const haveConversationMessagesChanged = (prevList = [], nextList = []) =>
     if ((a?.deliveries?.length || 0) !== (b?.deliveries?.length || 0)) return true;
     if ((a?.reads?.length || 0) !== (b?.reads?.length || 0)) return true;
     if ((a?.readBy?.length || 0) !== (b?.readBy?.length || 0)) return true;
-    if ((a?.reactions?.length || 0) !== (b?.reactions?.length || 0)) return true;
+    if (a?.image !== b?.image || a?.audio !== b?.audio || a?.viewOnceType !== b?.viewOnceType) return true;
+    if (JSON.stringify(a?.reactions) !== JSON.stringify(b?.reactions)) return true;
+    if (JSON.stringify(a?.location) !== JSON.stringify(b?.location)) return true;
     if ((a?.threadCount || 0) !== (b?.threadCount || 0)) return true;
     if (String(a?.liveUntil || "") !== String(b?.liveUntil || "")) return true;
-    const aVotes = (a?.poll?.options || []).reduce((s, o) => s + (o?.votes?.length || 0), 0);
-    const bVotes = (b?.poll?.options || []).reduce((s, o) => s + (o?.votes?.length || 0), 0);
-    if (aVotes !== bVotes) return true;
+    if (JSON.stringify(a?.poll) !== JSON.stringify(b?.poll)) return true;
   }
   return false;
 };

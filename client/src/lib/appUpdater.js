@@ -4,6 +4,7 @@ import { App as CapApp } from "@capacitor/app";
 import { CapacitorUpdater } from "@capgo/capacitor-updater";
 import { getSocketBaseUrl } from "./apiConfig";
 import { PulseBackground } from "./backgroundSync";
+import { isNewerBundle } from "./updateVersion";
 import { APP_VERSION, NATIVE_VERSION_CODE } from "./appVersion";
 
 const AUTO_CHECK_COOLDOWN_MS = 3 * 60 * 1000;
@@ -98,7 +99,8 @@ async function processManifest(manifest, { silent = true } = {}) {
 
   // 1. Check Native APK Update
   const apkMeta = manifest.apk;
-  if (apkMeta && Number(apkMeta.versionCode) > nativeBuild && apkMeta.apkUrl?.startsWith("https://")) {
+  if (Number(apkMeta?.versionCode) > nativeBuild && typeof apkMeta.apkUrl === "string" &&
+      apkMeta.apkUrl.startsWith("https://") && /^[a-f0-9]{64}$/i.test(apkMeta.sha256)) {
     const isNewerNotice = state.apkUpdate?.versionCode !== apkMeta.versionCode;
     useAppUpdateStore.setState({
       apkUpdate: apkMeta,
@@ -119,17 +121,26 @@ async function processManifest(manifest, { silent = true } = {}) {
 
   if (
     webVersion &&
-    webUrl &&
+    typeof webUrl === "string" &&
     webUrl.startsWith("https://") &&
-    webChecksum &&
+    /^[a-f0-9]{64}$/i.test(webChecksum) &&
     minNative <= nativeBuild
   ) {
-    const activeWebVersion = otaVersion || nativeVersion;
-    const alreadyStaged = state.otaReadyBundle?.version === webVersion;
-
-    if (webVersion !== activeWebVersion && !alreadyStaged && !state.otaDownloading) {
+    if (!state.otaDownloading && isNewerBundle(webVersion, nativeVersion, otaVersion, state.otaReadyBundle?.version)) {
+      useAppUpdateStore.setState({ otaDownloading: true, otaProgress: 0, error: "" });
       let dlListener = null;
       try {
+        const staged = await CapacitorUpdater.getNextBundle().catch(() => null);
+        if (staged?.id && staged.id !== "builtin" && staged.status !== "error" &&
+            isNewerBundle(staged.version, nativeVersion, otaVersion) &&
+            !isNewerBundle(webVersion, staged.version)) {
+          useAppUpdateStore.setState({
+            otaDownloading: false,
+            otaReadyBundle: { id: staged.id, version: staged.version },
+            statusText: 'UI v' + staged.version + ' ready on restart',
+          });
+          return;
+        }
         // Reuse if already downloaded locally
         const listed = await CapacitorUpdater.list().catch(() => ({ bundles: [] }));
         const existing = (listed?.bundles || []).find(
@@ -139,13 +150,13 @@ async function processManifest(manifest, { silent = true } = {}) {
         if (existing) {
           await CapacitorUpdater.next({ id: existing.id });
           useAppUpdateStore.setState({
+            otaDownloading: false,
             otaReadyBundle: { id: existing.id, version: existing.version },
             statusText: `UI v${existing.version} ready on restart`,
           });
           return;
         }
 
-        useAppUpdateStore.setState({ otaDownloading: true, otaProgress: 0, error: "" });
         dlListener = await CapacitorUpdater.addListener("download", (ev) => {
           if (typeof ev?.percent === "number") {
             useAppUpdateStore.setState({ otaProgress: Math.min(100, Math.max(0, ev.percent)) });

@@ -169,13 +169,13 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-black/75 animate-backdropIn"
+      className="panel-overlay fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-black/75 animate-backdropIn"
       onClick={(e) => {
         if (e.target === e.currentTarget && !sending) onClose();
       }}
     >
       <div
-        className="w-full max-w-lg max-h-[92dvh] rounded-3xl bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-2xl overflow-hidden flex flex-col animate-scale-up"
+        data-panel="LocationPicker" className="w-full max-w-lg max-h-[92dvh] rounded-3xl bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-2xl overflow-hidden flex flex-col animate-scale-up"
         role="dialog"
         aria-modal="true"
         aria-label="Share Location"
@@ -191,7 +191,7 @@ const LocationPickerModal = ({ isOpen, onClose, onSendLocation, onStartLiveShare
               <p className="text-[11px] text-theme-muted">Send your GPS location to this chat</p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             type="button"
             onClick={onClose}
             disabled={sending}

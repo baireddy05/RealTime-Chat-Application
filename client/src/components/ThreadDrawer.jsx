@@ -73,11 +73,11 @@ const ThreadDrawer = ({ onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex justify-end animate-backdropIn"
+      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex justify-end animate-backdropIn"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm sm:max-w-md md:max-w-lg bg-[var(--glass-heavy-opaque)] h-full shadow-glass border-l border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main"
+        data-panel="Thread" role="dialog" aria-modal="true" aria-label="Thread" className="w-full max-w-sm sm:max-w-md md:max-w-lg bg-[var(--glass-heavy-opaque)] h-full shadow-glass border-l border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main"
       >
         {/* Drawer Header */}
         <div className="min-h-16 px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)] flex-shrink-0">
@@ -98,7 +98,7 @@ const ThreadDrawer = ({ onClose }) => {
             </div>
           </div>
 
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >

@@ -67,11 +67,11 @@ const RemindModal = ({ message, onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
+      className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col"
+        data-panel="Remind" role="dialog" aria-modal="true" aria-label="Remind" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-hover)]">
           <div className="flex items-center gap-2.5">
@@ -85,7 +85,7 @@ const RemindModal = ({ message, onClose }) => {
               </p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >

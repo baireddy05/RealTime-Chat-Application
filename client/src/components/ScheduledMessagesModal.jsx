@@ -71,11 +71,11 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-backdrop)] animate-backdropIn"
+      className="panel-overlay panel-sheet fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-backdrop)] animate-backdropIn"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[80vh] animate-scaleIn smooth-gpu"
+        data-panel="ScheduledMessages" role="dialog" aria-modal="true" aria-label="Scheduled Messages" className="w-full max-w-md bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[80vh] animate-scaleIn smooth-gpu"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -91,7 +91,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
               </p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-full hover:bg-[var(--glass-hover)] text-theme-muted hover:text-theme-main transition-colors"
           >
@@ -192,7 +192,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-[11px] text-accent-primary font-medium mb-1">
                     <Clock size={12} />
-                    <span>Sends {formatScheduledTime(msg.scheduledFor)}</span>
+                    <span>{msg.scheduleFailed ? "Could not send. This draft will not retry." : "Sends " + formatScheduledTime(msg.scheduledFor)}</span>
                   </div>
                   <p className="text-[13px] text-theme-main break-words">
                     {(msg.decryptedText || (isEncryptedMessage(msg.text) ? "🔒 Encrypted Message" : msg.text)) || (msg.image ? imageSnippet(msg) : msg.file ? `📎️ ${msg.file.name}` : "Attachment")}

@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Loader, Phone, Video, Mail, Info, Users, Ban, Flag, MessageCircle } from "lucide-react";
@@ -116,15 +117,15 @@ const ContactInfoModal = ({ userId, onClose }) => {
   const modalContent = (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
+      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
+        data-panel="ContactInfo" role="dialog" aria-modal="true" aria-label="Contact Info" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
       >
         {/* Banner */}
         <div className="relative px-5 pt-6 pb-5 bg-[var(--glass-hover)] border-b border-[var(--glass-border)] flex flex-col items-center text-center">
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="absolute top-3.5 right-3.5 p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
@@ -136,14 +137,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
                 <Loader size={22} className="animate-spin text-theme-muted" />
               </div>
             ) : (
-              <img
-                src={
-                  profile.profilePic ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=27272a&color=ffffff&bold=true`
-                }
-                alt={displayName}
-                className="w-20 h-20 rounded-full object-cover border border-[var(--glass-border)] shadow-lg"
-              />
+              <span className="person-avatar w-20 h-20 text-2xl shrink-0"><ChatAvatar name={displayName} src={profile.profilePic} /></span>
             )}
             {!isLoading && profile && (
               <span

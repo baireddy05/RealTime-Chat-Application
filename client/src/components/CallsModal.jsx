@@ -3,10 +3,6 @@ import { createPortal } from "react-dom";
 import {
   X,
   Phone,
-  Video,
-  PhoneMissed,
-  PhoneIncoming,
-  PhoneOutgoing,
   Trash2,
   Loader,
   History,
@@ -14,16 +10,9 @@ import {
 } from "lucide-react";
 import { useCallStore } from "../store/useCallStore";
 import { useAuthStore } from "../store/useAuthStore";
-import { useChatStore } from "../store/useChatStore";
 import { useBackHandler } from "../lib/backNavigation";
-import { soundManager } from "../lib/sound";
-import {
-  describeCallLog,
-  formatCallDuration,
-  formatCallTimestamp,
-  matchesCallFilter,
-} from "../lib/callHistoryUtils";
-import CallAvatar from "./call/CallAvatar";
+import { matchesCallFilter } from "../lib/callHistoryUtils";
+import CallLogRow from "./call/CallLogRow";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -33,7 +22,7 @@ const FILTERS = [
 ];
 
 const CallsModal = ({ onClose }) => {
-  const { callHistory, isCallHistoryLoading, getCallHistory, clearCallHistory, startCall } =
+  const { callHistory, isCallHistoryLoading, getCallHistory, clearCallHistory } =
     useCallStore();
   const { authUser } = useAuthStore();
   const [filter, setFilter] = useState("all");
@@ -59,44 +48,15 @@ const CallsModal = ({ onClose }) => {
     setConfirmClear(false);
   };
 
-  const handleRedial = (other, otherId, type) => {
-    if (!otherId) return;
-    soundManager.initContext();
-    startCall({
-      targetUser: {
-        _id: otherId,
-        id: otherId,
-        name: other?.username || other?.name || "User",
-        username: other?.username || other?.name || "User",
-        profilePic: other?.profilePic || "",
-        authName: authUser?.username,
-      },
-      callType: type,
-    });
-    onClose();
-  };
-
-  const handleOpenChat = (other, otherId) => {
-    if (!otherId) return;
-    useChatStore.getState().openChatById?.(otherId, "user", other);
-    onClose();
-  };
-
-  const iconForKind = (kind) => {
-    if (kind === "missed" || kind === "rejected") return PhoneMissed;
-    if (kind === "incoming") return PhoneIncoming;
-    return PhoneOutgoing;
-  };
-
   const modalContent = (
     <div
       data-testid="calls-modal"
       onClick={onClose}
-      className="fixed inset-0 z-[999] bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn select-none"
+      className="panel-overlay fixed inset-0 z-[999] bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-modalIn smooth-gpu text-theme-main flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none max-md:border-0"
+        data-panel="Calls" role="dialog" aria-modal="true" aria-label="Calls" className="bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-modalIn smooth-gpu text-theme-main flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none max-md:border-0"
       >
         {/* Header */}
         <div className="px-5 py-4 max-md:pt-[max(1rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] bg-[var(--glass-hover)] shrink-0 space-y-3">
@@ -107,7 +67,7 @@ const CallsModal = ({ onClose }) => {
               </div>
               <div>
                 <h3 className="font-semibold text-sm text-theme-main">Call History</h3>
-                <p className="text-[11px] text-theme-muted">Voice & HD video activity</p>
+                <p className="text-[11px] text-theme-muted">Voice and video</p>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -121,7 +81,7 @@ const CallsModal = ({ onClose }) => {
                   <Trash2 size={15} />
                 </button>
               )}
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={onClose}
                 className="p-2 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
@@ -161,17 +121,18 @@ const CallsModal = ({ onClose }) => {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search contacts..."
+                aria-label="Search call history" placeholder="Search contacts..."
                 className="w-full pl-8 pr-3 py-1.5 rounded-full bg-[var(--glass-surface)] border border-[var(--glass-border)] text-xs text-theme-main placeholder:text-theme-muted focus:outline-none focus:border-accent-primary/50"
               />
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="panel-tabs flex items-center gap-1.5">
               {FILTERS.map((f) => {
                 const active = filter === f.id;
                 return (
                   <button
                     key={f.id}
+                  aria-pressed={active}
                     type="button"
                     onClick={() => setFilter(f.id)}
                     className={`px-3 py-1 rounded-full text-[11px] font-semibold bouncy-pill cursor-pointer transition-colors ${
@@ -208,73 +169,9 @@ const CallsModal = ({ onClose }) => {
               </p>
             </div>
           ) : (
-            filteredLogs.map((log) => {
-              const { other, otherId, label, kind, tone } = describeCallLog(log, myId);
-              const Icon = iconForKind(kind);
-              const name = other?.username || other?.name || "User";
-              const isSelf = myId && otherId && String(otherId) === myId;
-              const duration = formatCallDuration(log.durationSec);
-
-              return (
-                <div
-                  key={log._id}
-                  onClick={() => !isSelf && handleOpenChat(other, otherId)}
-                  className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-[var(--glass-surface)] hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] bouncy-card cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="relative shrink-0">
-                      <CallAvatar src={other?.profilePic} name={name} className="w-10 h-10" textSize="text-xs" />
-                      <span
-                        className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-[var(--glass-heavy-opaque)] ${tone} bg-[var(--glass-surface)]`}
-                      >
-                        <Icon size={10} strokeWidth={3} />
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-theme-main truncate">{name}</p>
-                      <p className={`text-[11px] truncate flex items-center gap-1 ${tone}`}>
-                        <span>{label}</span>
-                        <span className="text-theme-muted">•</span>
-                        <span className="text-theme-muted">{log.callType === "audio" ? "Voice" : "Video"}</span>
-                        {duration && (
-                          <>
-                            <span className="text-theme-muted">•</span>
-                            <span className="text-theme-muted font-mono">{duration}</span>
-                          </>
-                        )}
-                      </p>
-                      <span className="text-[10px] text-theme-muted font-mono">
-                        {formatCallTimestamp(log.startedAt)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {!isSelf && (
-                    <div
-                      className="flex items-center gap-1.5 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleRedial(other, otherId, "audio")}
-                        className="w-8 h-8 rounded-full bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 flex items-center justify-center bouncy-icon cursor-pointer"
-                        title="Voice Call"
-                      >
-                        <Phone size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRedial(other, otherId, "video")}
-                        className="w-8 h-8 rounded-full bg-accent-primary/15 text-accent-primary hover:bg-accent-primary/25 flex items-center justify-center bouncy-icon cursor-pointer"
-                        title="Video Call"
-                      >
-                        <Video size={14} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })
+            filteredLogs.map(log => (
+            <CallLogRow key={log._id} log={log} user={authUser} onClose={onClose} />
+          ))
           )}
         </div>
       </div>

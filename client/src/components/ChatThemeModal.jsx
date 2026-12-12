@@ -299,12 +299,12 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
   };
 
   const modalContent = (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn select-none">
+    <div className="panel-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn select-none">
       {/* Click outside backdrop */}
       <div className="fixed inset-0" onClick={onClose} />
 
       {/* Main Container Card */}
-      <div className="relative w-full max-w-4xl bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl z-10 overflow-hidden flex flex-col md:flex-row max-h-[92dvh] animate-scaleIn text-zinc-900 dark:text-white">
+      <div data-panel="ChatTheme" role="dialog" aria-modal="true" aria-label="Chat Theme" className="relative w-full max-w-4xl bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl z-10 overflow-hidden flex flex-col md:flex-row max-h-[92dvh] animate-scaleIn text-zinc-900 dark:text-white">
         
         {/* LEFT COLUMN: Controls & Presets */}
         <div className="w-full md:w-[54%] flex flex-col border-b md:border-b-0 md:border-r border-black/10 dark:border-white/10 min-h-0 flex-1 md:flex-none md:max-h-full overflow-hidden">
@@ -322,7 +322,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
               </div>
             </div>
 
-            <button
+            <button aria-label="Close"
               onClick={onClose}
               className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             >

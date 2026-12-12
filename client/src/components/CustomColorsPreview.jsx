@@ -201,7 +201,7 @@ export default function CustomColorsPreview() {
     <div className="space-y-2.5">
       {/* Mini 3-zone app mock: rail + sidebar + chat */}
       <div
-        className="rounded-2xl overflow-hidden"
+        data-conversation="default" className="rounded-2xl overflow-hidden"
         style={{ background: R("--bg-app-rgb"), border: `1px solid ${T("--glass-border")}` }}
       >
         <div className="flex" style={{ height: 300 }}>

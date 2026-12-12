@@ -1,0 +1,151 @@
+/* Desktop keeps the Android surfaces, with a persistent rail and a resizable inbox. */
+@media (min-width: 768px) {
+  .pulse-workspace {
+    padding: 0;
+    gap: 0;
+    background: var(--mobile-chat);
+    color: var(--mobile-ink);
+    --glass-heavy-opaque: var(--mobile-page);
+    --glass-hover: var(--mobile-tonal);
+    --glass-border: var(--mobile-line);
+  }
+  .pulse-workspace > :is(nav,[data-inbox-pane],main) {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--mobile-page);
+    backdrop-filter: none;
+  }
+  .pulse-workspace > nav {
+    width: clamp(68px,6vw,84px);
+    background: var(--mobile-chat);
+    border-right: 1px solid var(--mobile-line);
+    padding-block: 20px;
+  }
+  .pulse-workspace nav > div:first-child > button { background: var(--mobile-action); border-radius: 17px; }
+  .pulse-workspace nav > div:first-child > button img { filter: brightness(0) invert(1); }
+  .pulse-workspace nav [data-rail-items] { gap: 12px; width: 48px; }
+  .pulse-workspace nav button[data-rail-tab], .pulse-workspace nav button[title="Settings"] {
+    width: 48px; height: 48px; border-radius: 16px; color: var(--mobile-soft);
+  }
+  .pulse-workspace nav .material-symbols-outlined { font-size: 24px; }
+  .pulse-workspace nav button:hover { background: var(--mobile-tonal); color: var(--mobile-ink); }
+  .pulse-workspace nav button[aria-current] { background: var(--mobile-tint); color: var(--mobile-accent); }
+  .pulse-workspace nav [aria-current] .material-symbols-outlined { font-variation-settings: "FILL" 1; }
+  .pulse-workspace > [data-inbox-pane] { border-right: 1px solid var(--mobile-line); }
+  .pulse-workspace > main { background: var(--mobile-chat); container: thread / inline-size; }
+  .inbox { padding: 0; }
+  .inbox-head { padding: 15px 18px 0; border-bottom: 1px solid var(--mobile-line); }
+  .inbox-head h1 { font-size: 25px; }
+  .inbox-head > :first-child button { display: grid; place-items: center; }
+  .inbox-head > :first-child button.md\:hidden { display: none; }
+  .inbox-head .search-pill-bounce input { height: 44px; font-size: 14px; }
+  .inbox-head button:is([title="More filters — scroll right"],[title="Scroll tabs left"]) {
+    z-index: 12; justify-content: center; color: var(--mobile-ink); width: 32px;
+    background: var(--mobile-page);
+  }
+  .inbox-head button[title="More filters — scroll right"] { right: -10px; box-shadow: -10px 0 10px var(--mobile-page); }
+  .inbox-head button[title="Scroll tabs left"] { left: -10px; box-shadow: 10px 0 10px var(--mobile-page); }
+  .pulse-workspace [role=separator]:focus-visible { outline: 2px solid var(--mobile-accent); }
+  .inbox-head .search-pill-bounce kbd { display: block; font-size: 11px; color: var(--mobile-soft); }
+  .inbox-head .search-pill-bounce input { padding-right: 66px; }
+  .inbox-filters { gap: 3px; }
+  .inbox-filters button { padding-inline: 12px; }
+  .inbox-stream { padding: 9px; }
+  .inbox .inbox-row { padding: 12px; gap: 12px; border-radius: 18px; }
+  .inbox .inbox-row:hover, .thread-head button:hover, .inbox-head button:hover,
+  :is([data-inbox-menu],[data-chat-menu],.composer-shell) button:not([data-primary]):hover { background: var(--mobile-tonal); }
+  .inbox .inbox-row[data-current=true] { background: var(--mobile-tint); box-shadow: none; }
+  .inbox-row[data-current=true] .inbox-copy svg { color: var(--mobile-accent); }
+  .inbox-row[data-current=true] .inbox-copy .truncate { color: var(--mobile-ink); }
+  .inbox-avatar { width: 46px; height: 46px; }
+  .inbox-copy .font-semibold.truncate { font-size: 15px; }
+  .inbox-copy > div:first-child > div + div { font-size: 13px; }
+  .thread-head { min-height: 76px; padding: 12px clamp(14px,2vw,32px); }
+  .thread-head .thread-actions { gap: 4px; }
+  .thread-head button { min-width: 42px; min-height: 42px; }
+  .thread-avatar { width: 46px; height: 46px; }
+  .message-bubble-touch[data-bubble] { border-radius: 20px; }
+  .message-bubble-touch[data-bubble=out] { border-bottom-right-radius: 5px; }
+  .message-bubble-touch[data-bubble=in] { border-bottom-left-radius: 5px; }
+  [data-quick-actions] { background: var(--mobile-page); border-color: var(--mobile-line); color: var(--mobile-soft); }
+  [data-quick-actions]:focus-within { opacity: 1; pointer-events: auto; }
+  [data-quick-actions] button { width: 32px; height: 32px; }
+  .composer-dock-wrapper { padding: 10px 20px 18px; width: min(100%,1040px); margin-inline: auto; }
+  .composer-shell > button, .composer-actions > button:not(.w-0) { width: 44px; height: 44px; }
+  .composer-shell textarea { font-size: 15px; }
+  #attach-menu-popover { width: min(368px,calc(100% - 26px)); }
+  #media-picker-popover { max-width: calc(100% - 24px); }
+
+  .web-start { background: radial-gradient(ellipse at 50% 34%, color-mix(in srgb,var(--mobile-accent) 7%,transparent), transparent 57%); height: 100%; overflow: auto; display: flex; padding: 32px; }
+  .web-start-content { width: min(100%,560px); margin: auto; text-align: center; }
+  .web-start .welcome-art { margin: 0 auto 22px; width: min(260px,31vh); }
+  .web-start h2 { color: var(--mobile-ink); font-size: clamp(24px,4.3cqw,34px); letter-spacing: -.045em; }
+  .web-start p { color: var(--mobile-soft); margin: 12px auto 30px; max-width: 360px; font-size: 15px; line-height: 1.65; }
+  .web-start-content > div:last-child, .web-start-content > div:last-child span { font-size: 12px; color: var(--mobile-soft); }
+  .web-launchers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 36px; }
+  .web-launchers button {
+    background: var(--mobile-page); border: 1px solid var(--mobile-line); box-shadow: none;
+    border-radius: 20px; min-width: 0; gap: 14px; padding: 18px 16px;
+  }
+  .web-launchers button:hover { border-color: var(--mobile-accent); background: var(--mobile-tonal); }
+  .web-launchers button > div:first-child { background: var(--mobile-tint); color: var(--mobile-accent); border-radius: 15px; width: 46px; height: 46px; }
+  .web-launchers .material-symbols-outlined { font-size: 23px; }
+  .web-launchers button > div:last-child span { font-size: 13px; color: var(--mobile-soft); }
+  .web-launchers button > div:last-child span:first-child { font-size: 15px; font-weight: 700; color: var(--mobile-ink); margin-bottom: 4px; }
+
+  .account-art { background: radial-gradient(ellipse at 50% 42%,var(--mobile-tint),transparent 62%),var(--mobile-chat); }
+  .account-art h1 { color: var(--mobile-ink); font-size: clamp(30px,3.1vw,46px); font-weight: 800; letter-spacing: -.045em; }
+  .account-art h1 span { color: var(--mobile-accent); }
+  .account-art p { font-size: 17px; max-width: 360px; margin: 16px auto; line-height: 1.65; color: var(--mobile-soft); }
+  .account-art small { color: var(--mobile-soft); margin-top: 22px; }
+  .account-panel { box-shadow: none; border-left: 1px solid var(--mobile-line); }
+  .account-panel .relative > .absolute.pointer-events-none { z-index: 1; }
+  .account-panel .relative > .absolute.pointer-events-none svg { color: var(--mobile-soft); }
+  .account-panel input, .account-panel button[type=submit] { border-radius: 16px; }
+  .account-panel h2 { color: var(--mobile-ink); }
+  .account-nav button { color: var(--mobile-ink); background: var(--mobile-tonal); }
+  [data-welcome] > :first-child { opacity: .13; }
+  [data-welcome] > .flex-1 { padding-block: 32px; }
+  .panel-overlay { background-color: #030b1b99; backdrop-filter: blur(7px); }
+  .panel-overlay [data-panel] {
+    max-height: calc(100dvh - 48px);
+    background: var(--mobile-page); color: var(--mobile-ink);
+    border: 1px solid var(--mobile-line); border-radius: 26px;
+    --glass-input: var(--mobile-tonal);
+    --glass-header: var(--mobile-page);
+    --glass-surface: var(--mobile-tonal);
+    --glass-border: var(--mobile-line);
+    --glass-divider: var(--mobile-line);
+    --pill-active-bg: var(--mobile-action);
+    --pill-active-text: white;
+    --pill-active-border: transparent;
+    box-shadow: 0 20px 64px #030b1b30;
+  }
+  .panel-overlay [data-panel]:is([data-panel=Thread],[data-panel=Starred],[data-panel=QuickNotes],[data-panel=Tasks]) {
+    max-height: 100%; border-radius: 24px 0 0 24px;
+  }
+  .panel-overlay [data-panel=Settings] { max-width: min(900px,94vw); }
+  .settings-layout [data-conversation] { --pill-active-bg: var(--mobile-tint); --pill-active-text: var(--mobile-ink); }
+  .settings-body .theme-options { grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); }
+  .panel-overlay [data-panel] button:hover { filter: brightness(1.08); }
+}
+@container thread (max-width: 620px) {
+  .web-start { padding: 20px; }
+  .web-launchers { grid-template-columns: 1fr; gap: 8px; }
+  .web-launchers button { padding: 10px 16px; }
+  .web-start .welcome-art { width: min(180px,23vh); }
+  .thread-head { padding-inline: 10px; }
+  .thread-head .thread-actions { gap: 0; }
+  .composer-dock-wrapper { padding: 8px; }
+  .composer-actions [title="Schedule Message"],
+  .composer-actions [title="Set Disappearing Message Timer"] { display: none; }
+  .composer-shell > button, .composer-actions > button:not(.w-0) { width: 40px; height: 42px; }
+  [data-quick-actions] { padding: 0; }
+  [data-quick-actions] button:not(:last-child) { display: none; }
+}
+@media (min-width:768px) and (max-height:540px) {
+  .pulse-workspace > nav { padding-block: 6px; gap: 8px; overflow-y: auto; }
+  .pulse-workspace nav > div, .pulse-workspace nav [data-rail-items] { gap: 4px; }
+  .web-start .welcome-art { width: 130px; }
+}

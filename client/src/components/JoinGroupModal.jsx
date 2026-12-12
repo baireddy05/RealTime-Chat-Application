@@ -49,11 +49,11 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
+      className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass animate-scaleIn text-theme-main"
+        data-panel="JoinGroup" role="dialog" aria-modal="true" aria-label="Join Group" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass animate-scaleIn text-theme-main"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-hover)]">
           <div className="flex items-center gap-2.5">
@@ -65,7 +65,7 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
               <p className="text-[11px] text-theme-muted">Enter the invite code shared by an admin</p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
@@ -79,7 +79,7 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
             value={code}
             onChange={(e) => setCode(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleJoin()}
-            placeholder="Paste invite code…"
+            aria-label="Invite code" placeholder="Paste invite code…"
             autoFocus
             spellCheck={false}
             className="w-full glass-input rounded-xl px-3 py-2.5 text-sm font-mono text-center tracking-wider text-theme-main border border-[var(--glass-border)]"

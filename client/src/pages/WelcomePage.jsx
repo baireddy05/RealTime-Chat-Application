@@ -1,14 +1,13 @@
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useThemeStore } from "../store/useThemeStore";
+import PulseIllustration from "../components/PulseIllustration";
 import PulseLogo from "../components/PulseLogo";
 import {
   Sun,
   Moon,
   Shield,
-  Activity,
   ArrowRight,
-  Sparkles,
 } from "lucide-react";
 
 const WelcomePage = () => {
@@ -104,6 +103,7 @@ const WelcomePage = () => {
   return (
     <div
       ref={containerRef}
+      data-welcome
       onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
@@ -150,53 +150,13 @@ const WelcomePage = () => {
 
       {/* ── Central Hero Section ── */}
       <div className="flex-1 flex flex-col items-center justify-center text-center my-auto py-8 sm:py-12 relative z-10 max-w-2xl mx-auto">
-        {/* Glowing Liquid Glass Logo Badge */}
-        <div
-          ref={badgeRef}
-          className="relative group mb-6 sm:mb-8 transition-transform duration-200 ease-out will-change-transform"
-        >
-          <div
-            className="absolute -inset-6 rounded-full pointer-events-none opacity-85"
-            style={{
-              background:
-                "radial-gradient(circle, rgba(34, 211, 238, 0.28), rgba(16, 185, 129, 0.14) 55%, transparent 72%)",
-            }}
-          />
-          <div className="relative w-28 h-28 sm:w-36 sm:h-36 flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
-            <PulseLogo
-              alt="Pulse Logo"
-              className="w-full h-full object-contain drop-shadow-[0_8px_20px_rgba(0,240,255,0.3)] transition-transform duration-300 group-hover:scale-105"
-            />
-          </div>
-        </div>
-
-        <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold text-theme-main tracking-tight mb-4 sm:mb-5 leading-tight">
-          Connect seamlessly <br />
-          with{" "}
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-500 via-cyan-400 to-emerald-400">
-            Pulse
-          </span>
+        <PulseIllustration artworkRef={badgeRef} />
+        <h1 className="text-4xl sm:text-5xl font-extrabold text-theme-main tracking-tight mb-4">
+          Stay in touch <br />with <span className="welcome-name">Pulse</span>
         </h1>
-
-        <p className="text-sm sm:text-base md:text-lg text-theme-muted max-w-md sm:max-w-lg mx-auto leading-relaxed font-normal mb-6 sm:mb-8">
-          Experience the future of real-time communication with our beautifully crafted, ultra-fast messaging workspace.
+        <p className="text-base text-theme-muted max-w-xs leading-relaxed mb-8">
+          Messages, voice notes and group calls, all in one place.
         </p>
-
-        {/* Feature Pills */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5 mb-8 sm:mb-10">
-          <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/5 dark:border-white/10">
-            <Activity className="w-3.5 h-3.5 text-cyan-500" />
-            <span className="text-[11.5px] sm:text-xs text-theme-muted font-medium tracking-wide">
-              Ultra-Fast Synchronous Engine
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06] border border-black/10 dark:border-white/10">
-            <Shield className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="text-[11.5px] sm:text-xs text-theme-muted font-medium tracking-wide">
-              E2EE Protected
-            </span>
-          </div>
-        </div>
 
         {/* Action Buttons - native Links for instant first-tap navigation */}
         <div className="w-full flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-md relative z-30 touch-manipulation">
@@ -212,7 +172,6 @@ const WelcomePage = () => {
             to="/signup"
             className="w-full sm:w-1/2 py-3.5 px-6 rounded-2xl bg-black/[0.05] dark:bg-white/[0.08] border border-black/10 dark:border-white/15 text-zinc-900 dark:text-white font-bold text-sm active:scale-[0.98] hover:bg-black/10 dark:hover:bg-white/15 transition-[background-color,transform] duration-150 flex items-center justify-center gap-2 cursor-pointer no-underline text-center"
           >
-            <Sparkles size={15} className="text-amber-400" />
             <span>Create Account</span>
           </Link>
         </div>
@@ -222,7 +181,7 @@ const WelcomePage = () => {
       <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2 z-20 max-w-6xl mx-auto pt-4 text-[11.5px] text-theme-muted select-none border-t border-black/5 dark:border-white/5">
         <div className="flex items-center gap-1.5">
           <Shield className="w-3.5 h-3.5 text-indigo-400" />
-          <span>End-to-End Encrypted & Secure</span>
+          <span>Chat locks and disappearing messages</span>
         </div>
         <div className="flex items-center gap-1">
           <span>Created by</span>

@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useBackHandler } from "../lib/backNavigation";
@@ -85,11 +86,11 @@ const SetStatusModal = ({ onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none overflow-y-auto"
+      className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none overflow-y-auto"
     >
       <section
         onClick={(e) => e.stopPropagation()}
-        className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 sm:p-7 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-2xl w-full animate-scaleIn my-8"
+        data-panel="SetStatus" role="dialog" aria-modal="true" aria-label="Set Status" className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 sm:p-7 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-2xl w-full animate-scaleIn my-8"
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-4 mb-4 border-b border-black/10 dark:border-white/10">
@@ -98,11 +99,7 @@ const SetStatusModal = ({ onClose }) => {
               <span className="material-symbols-outlined text-xl">sentiment_satisfied</span>
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs">✨</span>
-                <span className="text-[10px] uppercase text-zinc-500 dark:text-zinc-400 font-bold tracking-wider">Presence State</span>
-              </div>
-              <h3 className="font-bold text-lg sm:text-xl text-zinc-900 dark:text-white tracking-tight">Set Status Mood</h3>
+              <h3 className="font-bold text-lg sm:text-xl text-zinc-900 dark:text-white tracking-tight">Set status</h3>
             </div>
           </div>
           <button
@@ -119,14 +116,7 @@ const SetStatusModal = ({ onClose }) => {
         <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.03] mb-4 border border-black/10 dark:border-white/10 shadow-sm">
           <div className="flex items-center gap-3">
             <div className="relative">
-              <img
-                className="w-12 h-12 rounded-2xl object-cover border border-black/10 dark:border-white/10 shadow-md"
-                alt="Avatar"
-                src={
-                  authUser?.profilePic ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(authUser?.username || "User")}&background=27272a&color=ffffff`
-                }
-              />
+              <span className="person-avatar w-12 h-12 text-sm shrink-0"><ChatAvatar name={authUser?.username} src={authUser?.profilePic} /></span>
               <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#121117]" />
             </div>
             <div>
@@ -149,7 +139,7 @@ const SetStatusModal = ({ onClose }) => {
         <div className="mb-5">
           <div className="flex justify-between items-center mb-1.5">
             <label className="text-[10px] uppercase text-zinc-500 dark:text-zinc-400 font-bold tracking-wider" htmlFor="custom-status">
-              Custom Broadcast Status
+              Status message
             </label>
             <span className="font-mono text-xs text-zinc-400">{statusText.length} / 60</span>
           </div>
@@ -182,14 +172,14 @@ const SetStatusModal = ({ onClose }) => {
         {/* 8 Preset Mood Cards Grid */}
         <div className="mb-6">
           <div className="text-[10px] uppercase text-zinc-500 dark:text-zinc-400 mb-2 font-bold tracking-wider">
-            Select Ambient Preset
+            Choose a mood
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="status-choices grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {STATUS_PRESETS.map((preset) => {
               const isSelected = selectedTitle === preset.title;
               return (
                 <button
-                  key={preset.title}
+                  key={preset.title} aria-pressed={isSelected}
                   type="button"
                   onClick={() => handleSelectPreset(preset)}
                   className={`text-left p-3 rounded-2xl transition-all flex flex-col justify-between gap-1.5 border group ${

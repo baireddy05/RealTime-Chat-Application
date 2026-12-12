@@ -1,3 +1,8 @@
+import { ensurePushTransports, disablePushTransports } from "../lib/push";
+import { useFriendStore } from "./useFriendStore";
+import { useCallStore } from "./useCallStore";
+import { useGroupCallStore } from "./useGroupCallStore";
+import { useChatStore } from "./useChatStore";
 import { create } from "zustand";
 import { axiosInstance } from "../lib/axios";
 import { io } from "socket.io-client";
@@ -22,20 +27,14 @@ const triggerForegroundResync = (force = false) => {
   const now = Date.now();
   if (!force && now - lastForegroundResyncAt < 1000) return;
   lastForegroundResyncAt = now;
-  import("./useChatStore").then(({ useChatStore }) => {
-    const cs = useChatStore.getState();
-    cs.resyncCurrentChat?.();
-    cs.getUsers?.();
-    cs.getRooms?.();
-    cs.getChannels?.();
-    // Converge anything whose live event was missed while hidden:
-    // stars/labels/pins/preferences/Saved Messages are self-synced live, this is the backstop.
-    cs.getLabels?.();
-    cs.refreshMySyncState?.();
-  }).catch(() => {});
-  import("./useFriendStore").then(({ useFriendStore }) => {
-    useFriendStore.getState().getFriends?.();
-  }).catch(() => {});
+  const cs = useChatStore.getState();
+  cs.resyncCurrentChat();
+  cs.getUsers();
+  cs.getRooms();
+  cs.getChannels();
+  cs.getLabels();
+  cs.refreshMySyncState();
+  useFriendStore.getState().getFriends?.();
 };
 
 export const useAuthStore = create((set, get) => ({
@@ -55,10 +54,11 @@ export const useAuthStore = create((set, get) => ({
         } catch {}
       }
       set({ authUser: stripToken(res.data) });
+      useChatStore.getState().loadDrafts(res.data._id, true);
       get().connectSocket();
       syncNativeBackgroundService(res.data._id || res.data.id);
       // Best-effort: (re)register push transports if permission was granted
-      import("../lib/push").then(({ ensurePushTransports }) => ensurePushTransports().catch(() => {}));
+      ensurePushTransports().catch(() => {});
     } catch (error) {
       // Only discard saved token when the server explicitly rejects it; keep it across transient offline errors.
       const status = error?.response?.status;
@@ -67,8 +67,10 @@ export const useAuthStore = create((set, get) => ({
           localStorage.removeItem("pulse-token");
         } catch {}
       }
+      const signedIn = !!get().authUser;
       get().disconnectSocket();
       set({ authUser: null });
+      if (signedIn) clearConversationState();
     } finally {
       set({ isCheckingAuth: false });
     }
@@ -84,9 +86,10 @@ export const useAuthStore = create((set, get) => ({
         } catch {}
       }
       set({ authUser: stripToken(res.data) });
+      useChatStore.getState().loadDrafts(res.data._id);
       get().connectSocket();
       syncNativeBackgroundService(res.data._id || res.data.id);
-      import("../lib/push").then(({ ensurePushTransports }) => ensurePushTransports().catch(() => {}));
+      ensurePushTransports().catch(() => {});
       return true;
     } catch (error) {
       console.error(error.response?.data?.message || "Signup failed");
@@ -106,9 +109,10 @@ export const useAuthStore = create((set, get) => ({
         } catch {}
       }
       set({ authUser: stripToken(res.data) });
+      useChatStore.getState().loadDrafts(res.data._id);
       get().connectSocket();
       syncNativeBackgroundService(res.data._id || res.data.id);
-      import("../lib/push").then(({ ensurePushTransports }) => ensurePushTransports().catch(() => {}));
+      ensurePushTransports().catch(() => {});
       return true;
     } catch (error) {
       console.error(error.response?.data?.message || "Login failed");
@@ -149,7 +153,10 @@ export const useAuthStore = create((set, get) => ({
   },
 
   logout: async () => {
-    const logoutId = Date.now();
+    // Unregister while both cookie and bearer credentials are still valid.
+    try {
+      await disablePushTransports();
+    } catch {}
     try {
       await axiosInstance.post("/auth/logout");
     } catch (error) {
@@ -158,64 +165,10 @@ export const useAuthStore = create((set, get) => ({
       try {
         localStorage.removeItem("pulse-token");
       } catch {}
-      // Capture id to avoid a fast re-login being wiped by this stale logout.
-      const currentUserAtLogout = get().authUser;
       set({ authUser: null });
       get().disconnectSocket();
       stopNativeBackgroundService();
-      // Stop push delivery to this device (best effort, never blocks logout)
-      import("../lib/push").then(({ disablePushTransports }) => disablePushTransports().catch(() => {}));
-      // Clear chat + friend + call state so next login starts fresh — only if still logged out.
-      try {
-        const { useChatStore } = await import("./useChatStore");
-        if (get().authUser === null) {
-          useChatStore.setState({
-            selectedChat: null,
-            messages: [],
-            users: [],
-            rooms: [],
-            channels: [],
-            publicChannels: [],
-            networkStatuses: [],
-            myStatuses: [],
-            starredMessages: [],
-            reminders: [],
-            scheduledMessages: [],
-            unreadCounts: {},
-            lastMessages: {},
-            typingUsers: {},
-            joinRequestPing: null,
-            replyingTo: null,
-            editingMessage: null,
-            forwardingMessage: null,
-            activeThreadMessage: null,
-            threadReplies: [],
-            isThreadOpen: false,
-            unlockedChats: [],
-          });
-        }
-      } catch {}
-      try {
-        const { useFriendStore } = await import("./useFriendStore");
-        if (get().authUser === null) {
-          useFriendStore.setState({
-            friends: [],
-            incomingRequests: [],
-            outgoingRequests: [],
-            searchResults: [],
-          });
-        }
-      } catch {}
-      try {
-        const { useCallStore } = await import("./useCallStore");
-        if (get().authUser === null) useCallStore.getState().cleanupCall?.();
-      } catch {}
-      try {
-        const { useGroupCallStore } = await import("./useGroupCallStore");
-        if (get().authUser === null) useGroupCallStore.getState().leaveGroupCall?.();
-      } catch {}
-      void logoutId;
-      void currentUserAtLogout;
+      clearConversationState();
     }
   },
 
@@ -235,7 +188,7 @@ export const useAuthStore = create((set, get) => ({
     if (!authUser) return;
     // Reuse healthy socket; tear down stale/disconnected one before creating a new one.
     if (socket) {
-      if (socket.connected) return;
+      if (socket.connected || socket.active) return;
       try {
         socket.removeAllListeners();
         socket.disconnect();
@@ -248,11 +201,14 @@ export const useAuthStore = create((set, get) => ({
       token = localStorage.getItem("pulse-token");
     } catch {}
     const newSocket = io(getSocketBaseUrl(), {
+      autoConnect: false,
       withCredentials: true,
       auth: { token },
     });
     
-    newSocket.connect();
+    // Incoming calls can be replayed before the lazy HomePage chunk has mounted.
+    useCallStore.getState().initSocketListeners(newSocket);
+    useGroupCallStore.getState().initSocketListeners(newSocket);
     set({ socket: newSocket });
 
     newSocket.on("getOnlineUsers", (userIds) => {
@@ -263,10 +219,23 @@ export const useAuthStore = create((set, get) => ({
       handleServerUpdateAnnouncement(manifest);
     });
 
+    newSocket.on("disconnect", () => {
+      const call = useCallStore.getState();
+      if (call.activeSocket !== newSocket) return;
+      // The server cancels outgoing rings and replays only still-pending incoming calls.
+      // Connected media can survive a brief signaling interruption.
+      if (call.callState === "incoming") call.cleanupCall();
+      if (call.callState === "calling") {
+        call.finishCallWithBanner({ title: "Connection lost", subtitle: "Please try again", tone: "warning" });
+      }
+    });
+
     newSocket.on("connect", () => {
+      useGroupCallStore.getState().rejoin();
       newSocket.emit("userVisibilityChange", { isHidden: document.hidden });
     });
 
+    newSocket.connect();
     if (visibilityHandler) {
       document.removeEventListener("visibilitychange", visibilityHandler);
       window.removeEventListener("focus", visibilityHandler);
@@ -315,6 +284,16 @@ export const useAuthStore = create((set, get) => ({
   },
 }));
 
+function clearConversationState() {
+  useCallStore.getState().cleanupCall();
+  useGroupCallStore.getState().leaveGroupCall();
+  useCallStore.setState(useCallStore.getInitialState(), true);
+  useGroupCallStore.setState(useGroupCallStore.getInitialState(), true);
+  useChatStore.getState().setSelectedChat(null);
+  useChatStore.setState(useChatStore.getInitialState(), true);
+  useFriendStore.setState(useFriendStore.getInitialState(), true);
+}
+
 // Global 401 handler (dispatched from lib/axios.js to avoid a static+dynamic import cycle)
 if (typeof window !== "undefined" && !window.__pulseUnauthorizedWired) {
   window.__pulseUnauthorizedWired = true;
@@ -322,6 +301,8 @@ if (typeof window !== "undefined" && !window.__pulseUnauthorizedWired) {
     try {
       useAuthStore.setState({ authUser: null });
       useAuthStore.getState().disconnectSocket?.();
+      stopNativeBackgroundService();
+      clearConversationState();
     } catch {}
   });
 }

@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useEffect, useState } from "react";
 import { X, Megaphone, Plus, Trash2, Send, Loader, Check, Pencil, Users } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
@@ -92,11 +93,11 @@ const BroadcastModal = ({ onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
+      className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
+        data-panel="Broadcast" role="dialog" aria-modal="true" aria-label="Broadcast" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-hover)] shrink-0">
           <div className="flex items-center gap-2.5">
@@ -108,7 +109,7 @@ const BroadcastModal = ({ onClose }) => {
               <p className="text-[11px] text-theme-muted">One message, delivered as individual DMs</p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
@@ -147,11 +148,7 @@ const BroadcastModal = ({ onClose }) => {
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <img
-                        src={f.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(f.username || "User")}&background=27272a&color=ffffff`}
-                        alt={f.username}
-                        className="w-7 h-7 rounded-full object-cover border border-[var(--glass-border)]"
-                      />
+                      <span className="person-avatar w-7 h-7 text-sm shrink-0"><ChatAvatar name={f.username} src={f.profilePic} /></span>
                       <span className="text-xs font-medium text-theme-main truncate">{f.username}</span>
                     </span>
                     <span

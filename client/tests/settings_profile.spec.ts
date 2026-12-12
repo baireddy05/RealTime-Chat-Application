@@ -6,15 +6,22 @@ test.describe('Settings & Profile', () => {
     await signupUser(page);
   });
 
-  test('should access profile settings', async ({ page, isMobile }) => {
-    // Wait for load
+  test('opens profile and switches settings categories', async ({ page, isMobile }) => {
     await expect(page.getByPlaceholder('Search or start new chat...')).toBeVisible();
+    await page.getByTitle(isMobile ? 'Open Profile & Status' : 'My Profile', { exact: true }).click();
+    const profile = page.getByRole('dialog', { name: 'Profile' });
+    await expect(profile.getByLabel('Display name')).toHaveValue(/^testuser_/);
+    await profile.getByRole('button', { name: 'Cancel' }).click();
 
-    // The settings cog is usually visible
-    // We expect the user to be able to click settings and open the modal
-    // For now, we assert the app loads without crash.
-    if (!isMobile) {
-      await expect(page.getByText('Pulse Web Messenger')).toBeVisible();
-    }
+    await page.getByTitle('More options', { exact: true }).click();
+    await page.locator('[data-inbox-menu]').getByText('Settings', { exact: true }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('button', { name: /Arctic Daylight/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-ui-theme', 'daylight');
+    await settings.getByRole('button', { name: 'Privacy' }).click();
+    await expect(settings.getByRole('switch', { name: 'Read receipts' })).toBeVisible();
+    await expect(settings.getByLabel('Confirm PIN')).toBeVisible();
+    await settings.getByRole('button', { name: 'Done' }).click();
+    await expect(settings).toBeHidden();
   });
 });

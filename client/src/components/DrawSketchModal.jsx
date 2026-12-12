@@ -279,8 +279,8 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
   // Portaled to document.body: ancestor backdrop-blur/filter would otherwise
   // hijack `fixed` positioning and clip the modal to the chat pane.
   const modalContent = (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-[var(--modal-backdrop)] animate-backdropIn">
-      <div className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] text-theme-main rounded-3xl w-full max-w-2xl max-h-[94dvh] shadow-2xl flex flex-col overflow-hidden animate-scaleIn">
+    <div className="panel-overlay fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-[var(--modal-backdrop)] animate-backdropIn">
+      <div data-panel="DrawSketch" role="dialog" aria-modal="true" aria-label="Draw Sketch" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] text-theme-main rounded-3xl w-full max-w-2xl max-h-[94dvh] shadow-2xl flex flex-col overflow-hidden animate-scaleIn">
         {/* Header Bar */}
         <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)] shrink-0">
           <div className="flex items-center gap-2.5">

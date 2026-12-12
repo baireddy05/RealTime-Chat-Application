@@ -1,5 +1,6 @@
 import { Suspense, useEffect } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useBackHandler } from "./lib/backNavigation";
 import { useAuthStore } from "./store/useAuthStore";
 import { useChatStore } from "./store/useChatStore";
 import { Loader } from "lucide-react";
@@ -8,9 +9,6 @@ import { Capacitor } from "@capacitor/core";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { App as CapApp } from "@capacitor/app";
-import { notificationManager } from "./lib/notification";
-import { syncNativeBackgroundService, getPendingNativeChat, clearPendingNativeChat } from "./lib/backgroundSync";
-import { ensurePushTransports } from "./lib/push";
 import { initAppUpdater, notifyNativeAppReadyImmediate } from "./lib/appUpdater";
 import AppUpdateBanner from "./components/AppUpdateBanner";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -37,6 +35,13 @@ const ForgotPasswordPage = lazyWithRetry(() => import("./pages/ForgotPasswordPag
 
 function App() {
   const { authUser, checkAuth, isCheckingAuth } = useAuthStore();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  useBackHandler(
+    Capacitor.isNativePlatform() && !authUser && ["/login", "/signup", "/forgot-password"].includes(pathname),
+    () => navigate(pathname === "/forgot-password" ? "/login" : "/welcome", { replace: true }),
+    pathname
+  );
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
@@ -44,25 +49,15 @@ function App() {
       StatusBar.setBackgroundColor({ color: "#00000000" }).catch(() => {});
       StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
       SplashScreen.hide().catch(() => {});
-      notificationManager.initNative().then(() => {
-        notificationManager.requestPermission().catch(() => {});
-      }).catch(() => {});
-
       const sub = CapApp.addListener("appStateChange", ({ isActive }) => {
         if (isActive && useAuthStore.getState().authUser) {
           useAuthStore.getState().connectSocket();
           useAuthStore.getState().resyncAppState?.();
-          // Check if notification or deep link opened the app while in background
-          getPendingNativeChat().then((pending) => {
-            if (pending && pending.chatId) {
-              useChatStore.getState().openChatById(pending.chatId, pending.chatType || "user", pending);
-              clearPendingNativeChat().catch(() => {});
-            }
-          }).catch(() => {});
         }
       });
 
-      const urlSub = CapApp.addListener("appUrlOpen", (data) => {
+      // Android queues deep links in MainActivity until HomePage is ready.
+      const urlSub = Capacitor.getPlatform() !== "android" && CapApp.addListener("appUrlOpen", (data) => {
         try {
           const urlStr = data?.url || "";
           if (urlStr.startsWith("pulse://chat/")) {
@@ -91,26 +86,10 @@ function App() {
 
       return () => {
         sub.then((h) => h.remove()).catch(() => {});
-        urlSub.then((h) => h.remove()).catch(() => {});
+        if (urlSub) urlSub.then((h) => h.remove()).catch(() => {});
       };
     }
   }, []);
-
-  useEffect(() => {
-    if (authUser && Capacitor.isNativePlatform()) {
-      notificationManager.requestPermission().catch(() => {});
-      ensurePushTransports().catch(() => {});
-      syncNativeBackgroundService(authUser._id || authUser.id).catch(() => {});
-
-      // On cold boot when authentication finishes, open pending notification chat if present
-      getPendingNativeChat().then((pending) => {
-        if (pending && pending.chatId) {
-          useChatStore.getState().openChatById(pending.chatId, pending.chatType || "user", pending);
-          clearPendingNativeChat().catch(() => {});
-        }
-      }).catch(() => {});
-    }
-  }, [authUser]);
 
   // Handle web push notification clicks when app window is already open
   useEffect(() => {

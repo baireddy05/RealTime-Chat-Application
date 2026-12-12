@@ -1,6 +1,7 @@
+import ChatAvatar from "./ChatAvatar";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Users, Hash, Shield, ShieldCheck, UserMinus, UserPlus, Search, Edit2, Check, Loader, CalendarPlus, CalendarClock, MapPin, Plus, Link2, Copy, RefreshCw, LogOut, Trash2 } from "lucide-react";
+import { X, Users, Hash, MessageCircle, Shield, ShieldCheck, UserMinus, UserPlus, Search, Edit2, Check, Loader, CalendarPlus, CalendarClock, MapPin, Plus, Link2, Copy, RefreshCw, LogOut, Trash2 } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { useFriendStore } from "../store/useFriendStore";
@@ -233,23 +234,23 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
   const modalContent = (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
+      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
+        data-panel="GroupInfo" role="dialog" aria-modal="true" aria-label="Group Info" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
       >
         {/* Banner / Header */}
         <div className="relative p-6 bg-[var(--glass-hover)] border-b border-[var(--glass-border)] text-center flex flex-col items-center">
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="absolute top-4 right-4 p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
             <X size={16} />
           </button>
 
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-accent-primary/30 to-accent-secondary/30 flex items-center justify-center text-accent-primary font-semibold text-xl shadow-glass border border-[var(--glass-border)] mb-2.5">
-            {displayName.slice(0, 2).toUpperCase()}
+          <div className="group-avatar w-16 h-16 mb-2.5">
+            <ChatAvatar name={displayName} src={group.avatar || group.profilePic} icon={group.isChannel ? "campaign" : "groups"} />
           </div>
 
           {isEditing ? (
@@ -288,7 +289,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
           ) : (
             <>
               <div className="flex items-center gap-1.5">
-                <h3 className="text-lg font-semibold capitalize text-theme-main flex items-center gap-1.5">
+                <h3 className="text-lg font-semibold text-theme-main flex items-center gap-1.5">
                   <Hash size={16} className="text-accent-primary" />
                   <span>{displayName}</span>
                 </h3>
@@ -316,17 +317,17 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
         </div>
 
         {/* Tabs */}
-        <div className="flex items-center gap-1 px-4 pt-3 shrink-0">
+        <div className="panel-tabs flex items-center gap-1 px-4 pt-3 shrink-0">
           <button
             type="button"
-            onClick={() => setActiveTab("members")}
+            aria-pressed={activeTab === "members"} onClick={() => setActiveTab("members")}
             className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${activeTab === "members" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
           >
             Members ({members.length})
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("events")}
+            aria-pressed={activeTab === "events"} onClick={() => setActiveTab("events")}
             className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${activeTab === "events" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
           >
             Events ({(events || []).filter((e) => (e.roomId?._id || e.roomId)?.toString() === groupId?.toString()).length})
@@ -496,14 +497,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <img
-                            src={
-                              friend.profilePic ||
-                              `https://ui-avatars.com/api/?name=${encodeURIComponent(friend.username || "User")}&background=27272a&color=ffffff`
-                            }
-                            alt={friend.username}
-                            className="w-8 h-8 rounded-full object-cover border border-[var(--glass-border)]"
-                          />
+                          <span className="person-avatar w-8 h-8 text-sm shrink-0"><ChatAvatar name={friend.username} src={friend.profilePic} /></span>
                           <div className="min-w-0">
                             <p className="text-xs font-medium text-theme-main truncate">{friend.username}</p>
                             <p className="text-[10px] text-theme-muted truncate">{friend.status || "Available"}</p>
@@ -614,18 +608,11 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                 return (
                   <div
                     key={memberId}
-                    className="flex items-center justify-between p-2 rounded-xl bg-[var(--glass-surface)] hover:bg-[var(--glass-hover)] transition-colors border border-[var(--glass-border)]"
+                    className="group-member flex items-center justify-between p-2 rounded-xl bg-[var(--glass-surface)] hover:bg-[var(--glass-hover)] transition-colors border border-[var(--glass-border)]"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="relative flex-shrink-0">
-                        <img
-                          src={
-                            member.profilePic ||
-                            `https://ui-avatars.com/api/?name=${encodeURIComponent(username || "User")}&background=2563eb&color=ffffff`
-                          }
-                          alt={username}
-                          className="w-8 h-8 rounded-full object-cover border border-[var(--glass-border)]"
-                        />
+                        <span className="person-avatar w-8 h-8 text-sm shrink-0"><ChatAvatar name={username} src={member.profilePic} /></span>
                         {isOnline && (
                           <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-status-online ring-2 ring-[var(--glass-surface)]" />
                         )}
@@ -633,7 +620,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
 
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-theme-main truncate flex items-center gap-1.5">
-                          <span>{username}</span>
+                          <span className="truncate">{username}</span>
                           {isThisMemberAdmin && (
                             <span className="text-[9px] bg-amber-400/20 text-amber-400 border border-amber-400/30 px-1.5 py-0.5 rounded-full font-medium flex items-center gap-0.5">
                               <Shield size={9} />
@@ -683,9 +670,10 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                             onClose();
                           }}
                           className="px-2.5 py-1 rounded-lg text-accent-primary hover:bg-accent-primary/20 text-xs font-medium transition-colors"
-                          title="Direct Message"
+                          aria-label={"Message " + username} title="Direct Message"
                         >
-                          Message
+                          <MessageCircle className="md:hidden" size={19} />
+                          <span className="hidden md:inline">Message</span>
                         </button>
                       )}
                     </div>

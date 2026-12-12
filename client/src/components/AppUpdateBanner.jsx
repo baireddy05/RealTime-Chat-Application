@@ -28,7 +28,7 @@ export default function AppUpdateBanner() {
 
   if (showApk) {
     return (
-      <div className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-3 right-3 sm:left-auto sm:right-5 sm:w-[360px] z-[95] animate-slideDown select-none">
+      <div className="update-notice fixed top-[max(0.75rem,env(safe-area-inset-top))] left-3 right-3 sm:left-auto sm:right-5 sm:w-[360px] z-[95] animate-slideDown select-none">
         <div className="rounded-2xl bg-[var(--glass-heavy-opaque)] border border-accent-primary/35 shadow-2xl p-3.5 text-zinc-900 dark:text-white space-y-2.5">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-2.5 min-w-0">
@@ -106,16 +106,16 @@ export default function AppUpdateBanner() {
   }
 
   return (
-    <div className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-3 right-3 sm:left-auto sm:right-5 sm:w-[340px] z-[95] animate-slideDown select-none">
+    <div className="update-notice fixed top-[max(0.75rem,env(safe-area-inset-top))] left-3 right-3 sm:left-auto sm:right-5 sm:w-[340px] z-[95] animate-slideDown select-none">
       <div className="rounded-2xl bg-[var(--glass-heavy-opaque)] border border-emerald-500/35 shadow-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-zinc-900 dark:text-white">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-7 h-7 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
             <Sparkles size={14} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-bold truncate">New UI v{otaReadyBundle.version} Ready</p>
+            <p className="text-xs font-bold truncate">Update ready</p>
             <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-              Applies on next restart or tap now
+              v{otaReadyBundle.version} on restart
             </p>
           </div>
         </div>

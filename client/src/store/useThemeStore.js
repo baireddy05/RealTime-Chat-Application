@@ -12,6 +12,7 @@ export const applyUiThemeToDOM = (theme, customVars) => {
   const root = document.documentElement;
   root.setAttribute("data-theme", theme.scheme);
   root.setAttribute("data-ui-theme", theme.id);
+  root.toggleAttribute("data-custom-colors", !!Object.keys(customVars || {}).length);
   root.classList.toggle("dark", theme.scheme === "dark");
   root.classList.toggle("light", theme.scheme === "light");
   root.style.colorScheme = theme.scheme;

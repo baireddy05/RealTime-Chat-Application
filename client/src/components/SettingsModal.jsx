@@ -102,17 +102,20 @@ const ChatLockSettings = () => {
     setDone("PIN removed — locked chats are now open.");
   };
 
-  const pinInput = (value, onChange, placeholder) => (
-    <input
-      type="password"
-      inputMode="numeric"
-      pattern="[0-9]*"
-      maxLength={4}
-      value={value}
-      onChange={(e) => setValue(onChange, e.target.value.replace(/\D/g, "").slice(0, 4))}
-      placeholder={placeholder}
-      className="flex-1 min-w-0 bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-center tracking-[0.5em] font-mono text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none"
-    />
+  const pinInput = (value, onChange, label) => (
+    <label className="flex flex-col gap-1 flex-1 min-w-0 text-xs text-theme-muted">
+      {label}
+      <input
+        type="password"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        maxLength={4}
+        value={value}
+        onChange={(e) => setValue(onChange, e.target.value.replace(/\D/g, "").slice(0, 4))}
+        placeholder="••••"
+        className="w-full min-w-0 bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-center tracking-[0.5em] font-mono text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none"
+      />
+    </label>
   );
 
   const setValue = (fn, v) => {
@@ -135,16 +138,10 @@ const ChatLockSettings = () => {
       <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
         Lock any chat behind a 4-digit PIN on this device. Locked chats hide previews until unlocked, per session.
       </p>
-      {pinSet && (
-        <div className="flex items-center gap-2">
-          {pinInput(current, setCurrent, "••••")}
-          <span className="text-[10px] text-zinc-500 shrink-0">Current PIN</span>
-        </div>
-      )}
+      {pinSet && pinInput(current, setCurrent, "Current PIN")}
       <div className="flex items-center gap-2">
-        {pinInput(next, setNext, "••••")}
-        {pinInput(confirm, setConfirm, "••••")}
-        <span className="text-[10px] text-zinc-500 shrink-0">{pinSet ? "New PIN" : "New 4-digit PIN"}</span>
+        {pinInput(next, setNext, "New PIN")}
+        {pinInput(confirm, setConfirm, "Confirm PIN")}
       </div>
       {error && <p className="text-[11px] text-red-500">{error}</p>}
       {done && <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{done}</p>}
@@ -495,15 +492,15 @@ const SettingsModal = ({ isOpen, onClose }) => {
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn">
+    <div className="panel-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn">
       {/* Backdrop */}
       <div className="fixed inset-0" onClick={handleClose} />
 
       {/* Settings + standalone preview — preview docks left / right on desktop */}
-      <div className={`relative z-10 w-full flex flex-col lg:flex-row items-stretch justify-center gap-4 max-h-[92dvh] sm:max-h-[90vh] animate-slideUp sm:animate-modalIn smooth-gpu ${isAppearance ? "lg:max-w-6xl" : "lg:max-w-xl"}`}>
+      <div className={`settings-layout relative z-10 w-full flex flex-col lg:flex-row items-stretch justify-center gap-4 max-h-[92dvh] sm:max-h-[90vh] animate-slideUp sm:animate-modalIn smooth-gpu ${isAppearance ? "lg:max-w-6xl" : "lg:max-w-xl"}`}>
         {showSidePreview && previewSide === "left" && previewPanel}
         {/* Main Modal Card — bottom sheet on mobile, centered dialog on desktop */}
-        <div className="relative w-full lg:flex-1 lg:min-w-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
+        <div data-panel="Settings" role="dialog" aria-modal="true" aria-label="Settings" className="relative w-full lg:flex-1 lg:min-w-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
@@ -512,7 +509,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
             </div>
             <div className="min-w-0">
               <h2 className="text-base font-bold text-zinc-900 dark:text-white leading-tight">Settings</h2>
-              <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 truncate">Manage animations, theme, and preferences</p>
+              <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 truncate">Make Pulse your own</p>
             </div>
           </div>
           <button
@@ -526,7 +523,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
         {/* Tab Navigation — horizontally scrollable on mobile */}
         <div
-          ref={settingsTabsRef}
+          ref={settingsTabsRef} aria-label="Settings categories" role="group"
           className="relative flex items-center gap-1 sm:gap-2 px-3 sm:px-6 pt-3 border-b border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] overflow-x-auto no-scrollbar shrink-0"
         >
           {settingsTabIndicator.visible && (
@@ -542,7 +539,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
             />
           )}
           <button
-            data-settings-tab="appearance"
+            data-settings-tab="appearance" aria-pressed={activeTab === "appearance"}
             onClick={() => handleSelectTab("appearance")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "appearance"
@@ -554,7 +551,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
             <span>Appearance</span>
           </button>
           <button
-            data-settings-tab="sound"
+            data-settings-tab="sound" aria-pressed={activeTab === "sound"}
             onClick={() => handleSelectTab("sound")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "sound"
@@ -563,10 +560,10 @@ const SettingsModal = ({ isOpen, onClose }) => {
             }`}
           >
             <Volume2 size={14} className="shrink-0" />
-            <span>Sound & Alerts</span>
+            <span>Sound<span className="hidden md:inline"> & Alerts</span></span>
           </button>
           <button
-            data-settings-tab="privacy"
+            data-settings-tab="privacy" aria-pressed={activeTab === "privacy"}
             onClick={() => handleSelectTab("privacy")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "privacy"
@@ -578,7 +575,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
             <span>Privacy</span>
           </button>
           <button
-            data-settings-tab="updates"
+            data-settings-tab="updates" aria-pressed={activeTab === "updates"}
             onClick={() => handleSelectTab("updates")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === "updates"
@@ -595,16 +592,16 @@ const SettingsModal = ({ isOpen, onClose }) => {
         </div>
 
         {/* Body Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 select-none">
-          <div key={activeTab} className={`min-w-0 space-y-5 sm:space-y-6 ${hasSwitchedTab ? "animate-tab-flow" : ""}`}>
+        <div key={activeTab} className="settings-body flex-1 overflow-y-auto p-4 sm:p-6 select-none">
+          <div className={`min-w-0 space-y-5 sm:space-y-6 ${hasSwitchedTab ? "animate-tab-flow" : ""}`}>
           {activeTab === "appearance" && (
             <div className="min-w-0 space-y-5 sm:space-y-6">
               {/* Standalone preview controls — the preview itself docks left / right */}
-              <div className="flex items-center justify-between gap-2 rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] px-3 py-2">
+              <div className="theme-preview flex items-center justify-between gap-2 rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] px-3 py-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Eye size={14} className="text-zinc-500 dark:text-zinc-400 shrink-0" />
                   <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 truncate">
-                    Live preview in a standalone panel
+                    Live preview
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -644,7 +641,66 @@ const SettingsModal = ({ isOpen, onClose }) => {
                   </div>
                 </div>
               </div>
-              {/* Section 1: Background Visual Animations */}
+              {/* App themes */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Palette size={15} className="text-zinc-500 dark:text-zinc-400" />
+                  <h3 className="text-xs font-bold text-zinc-900 dark:text-white uppercase tracking-wider">
+                    App Theme
+                  </h3>
+                </div>
+
+                <div className="theme-options grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5 sm:gap-3">
+                  {UI_THEMES.map((t) => {
+                    const isActive = uiThemeId === t.id;
+                    return (
+                      <button
+                        key={t.id} aria-pressed={isActive}
+                        type="button"
+                        onClick={() => setUiTheme(t.id)}
+                        className={`flex items-center gap-3 p-3 rounded-2xl border transition-all text-left cursor-pointer active:scale-[0.98] ${
+                          isActive
+                            ? "border-accent-primary bg-accent-primary/10 shadow-sm ring-1 ring-accent-primary/40"
+                            : "border-black/5 dark:border-white/5 hover:border-black/10 dark:hover:border-white/10 bg-black/[0.01] dark:bg-white/[0.01]"
+                        }`}
+                      >
+                        <span
+                          className="w-10 h-10 rounded-xl shrink-0 border border-black/10 dark:border-white/10 shadow-inner"
+                          style={{ background: t.preview }}
+                        />
+                        <span aria-hidden="true" className="theme-sample" style={{
+                          background: t.swatches[0],
+                          color: t.id === "midnight" || t.id === "daylight" ? "#2963de" : t.swatches[1],
+                        }}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                            {t.name}
+                            <span className="text-[9px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                              {t.scheme}
+                            </span>
+                          </span>
+                          <span className="text-[11px] text-zinc-500 block truncate">{t.tagline}</span>
+                        </span>
+                        <span
+                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
+                            isActive
+                              ? "border-accent-primary bg-accent-primary text-white"
+                              : "border-black/15 dark:border-white/15"
+                          }`}
+                        >
+                          {isActive && <Check size={12} strokeWidth={3} />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                  Applies instantly across chats, calls, and menus on this device.
+                </p>
+              </div>
+
+              {/* Background animations */}
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <Activity size={15} className="text-zinc-500 dark:text-zinc-400" />
@@ -658,7 +714,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                   <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4">
                     <div className="space-y-0.5 min-w-0 flex-1">
                       <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
-                        <span>Ambient Logo Pulse Shockwaves</span>
+                        <span>Home screen pulse</span>
                         {backgroundAnimationsEnabled && (
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                             Active
@@ -666,7 +722,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                         )}
                       </div>
                       <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                        Radiating concentric liquid-glass shockwave rings emanating from the central logo across the home screen background.
+                        Show expanding rings around the Pulse logo.
                       </p>
                     </div>
 
@@ -674,6 +730,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                     <button
                       type="button"
                       onClick={() => setBackgroundAnimationsEnabled(!backgroundAnimationsEnabled)}
+                      role="switch" aria-label="Home screen pulse" aria-checked={backgroundAnimationsEnabled}
                       className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                         backgroundAnimationsEnabled ? "bg-zinc-900 dark:bg-white" : "bg-zinc-300 dark:bg-zinc-700"
                       }`}
@@ -693,7 +750,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                   <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4">
                     <div className="space-y-0.5 min-w-0 flex-1">
                       <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
-                        <span>Interactive Keystroke Ripple Waves</span>
+                        <span>Typing ripples</span>
                         {typingShockwavesEnabled && (
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                             Active
@@ -701,13 +758,14 @@ const SettingsModal = ({ isOpen, onClose }) => {
                         )}
                       </div>
                       <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                        Emits responsive tactile liquid ripples across the UI when typing messages in chat input fields.
+                        Show a ripple with each keystroke in a chat.
                       </p>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => setTypingShockwavesEnabled(!typingShockwavesEnabled)}
+                      role="switch" aria-label="Typing ripples" aria-checked={typingShockwavesEnabled}
                       className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                         typingShockwavesEnabled ? "bg-zinc-900 dark:bg-white" : "bg-zinc-300 dark:bg-zinc-700"
                       }`}
@@ -725,7 +783,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                   <div className="pt-2 border-t border-black/5 dark:border-white/5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                        Keystroke Animation Style (Mobile & Desktop)
+                        Ripple style
                       </span>
                       {!typingShockwavesEnabled && (
                         <span className="text-[10px] text-amber-500 font-medium">
@@ -794,7 +852,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                     <div className="pt-3 mt-2 border-t border-black/5 dark:border-white/5 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                          Typing Haptics (Mobile)
+                          Typing vibration
                         </span>
                         <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
                           {typingHapticsMode === "off" ? "Keyboard handles keystrokes" : "Hardware tick"}
@@ -841,60 +899,6 @@ const SettingsModal = ({ isOpen, onClose }) => {
                     </div>
                   </div>
                 </div>
-              </div>
-
-              {/* Section 2: Whole-App UI Themes */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <Palette size={15} className="text-zinc-500 dark:text-zinc-400" />
-                  <h3 className="text-xs font-bold text-zinc-900 dark:text-white uppercase tracking-wider">
-                    App Theme
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5 sm:gap-3">
-                  {UI_THEMES.map((t) => {
-                    const isActive = uiThemeId === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setUiTheme(t.id)}
-                        className={`flex items-center gap-3 p-3 rounded-2xl border transition-all text-left cursor-pointer active:scale-[0.98] ${
-                          isActive
-                            ? "border-accent-primary bg-accent-primary/10 shadow-sm ring-1 ring-accent-primary/40"
-                            : "border-black/5 dark:border-white/5 hover:border-black/10 dark:hover:border-white/10 bg-black/[0.01] dark:bg-white/[0.01]"
-                        }`}
-                      >
-                        <span
-                          className="w-10 h-10 rounded-xl shrink-0 border border-black/10 dark:border-white/10 shadow-inner"
-                          style={{ background: t.preview }}
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
-                            {t.name}
-                            <span className="text-[9px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                              {t.scheme}
-                            </span>
-                          </span>
-                          <span className="text-[11px] text-zinc-500 block truncate">{t.tagline}</span>
-                        </span>
-                        <span
-                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
-                            isActive
-                              ? "border-accent-primary bg-accent-primary text-white"
-                              : "border-black/15 dark:border-white/15"
-                          }`}
-                        >
-                          {isActive && <Check size={12} strokeWidth={3} />}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                  Applies instantly across chats, calls, and menus on this device.
-                </p>
               </div>
 
               {/* Section 3: Custom Colors (full UI control) */}
@@ -978,7 +982,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                 <div className="space-y-0.5 min-w-0 flex-1">
                   <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
                     {soundMuted ? <VolumeX size={15} className="text-red-400" /> : <Volume2 size={15} className="text-emerald-400" />}
-                    <span>Sound Effects & Audio Chimes</span>
+                    <span>Sound effects</span>
                   </div>
                   <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
                     Play audio cues for incoming messages, reactions, and call invites.
@@ -988,6 +992,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                 <button
                   type="button"
                   onClick={toggleSound}
+                  role="switch" aria-label="Sound effects" aria-checked={!soundMuted}
                   className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                     !soundMuted ? "bg-zinc-900 dark:bg-white" : "bg-zinc-300 dark:bg-zinc-700"
                   }`}
@@ -1005,7 +1010,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                 <div className="space-y-0.5 min-w-0 flex-1">
                   <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
                     <Bell size={15} />
-                    <span>{Capacitor.isNativePlatform() ? "Device Notifications" : "Browser Desktop Notifications"}</span>
+                    <span>{Capacitor.isNativePlatform() ? "Device Notifications" : "Browser notifications"}</span>
                   </div>
                   <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
                     {Capacitor.isNativePlatform()
@@ -1031,7 +1036,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                 <div className="space-y-0.5 min-w-0 flex-1">
                   <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
                     <Bell size={15} />
-                    <span>{Capacitor.isNativePlatform() ? "Native Push Alerts (FCM)" : "Background Push Notifications"}</span>
+                    <span>{Capacitor.isNativePlatform() ? "Background alerts" : "Background alerts"}</span>
                   </div>
                   <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
                     {Capacitor.isNativePlatform()
@@ -1062,26 +1067,27 @@ const SettingsModal = ({ isOpen, onClose }) => {
                 )}
               </div>
 
-              {/* End-to-End Encryption Banner */}
-              <div className="rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] p-4 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0">
-                  <Shield size={16} />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-zinc-900 dark:text-white">Encrypted Workspace Active</div>
-                  <div className="text-[11px] text-zinc-500">All direct chats, calls, and voice notes are protected with client-side encryption.</div>
-                </div>
-              </div>
             </div>
           )}
 
           {activeTab === "privacy" && (
             <div className="space-y-4">
+              {/* Message privacy */}
+              <div className="rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] p-4 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0">
+                  <Shield size={16} />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-zinc-900 dark:text-white">Message privacy</div>
+                  <div className="text-[11px] text-zinc-500">Chats are not end-to-end encrypted. The server can read message text to generate notification previews.</div>
+                </div>
+              </div>
+
               <div className="rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] p-3.5 sm:p-4 flex items-start sm:items-center justify-between gap-3">
                 <div className="space-y-0.5 min-w-0 flex-1">
                   <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
                     <Lock size={15} />
-                    <span>Read Receipts (Blue Ticks)</span>
+                    <span>Read receipts</span>
                   </div>
                   <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
                     If turned off, you won't send or receive read receipts. Read receipts are always sent for group chats.
@@ -1091,6 +1097,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                 <button
                   type="button"
                   onClick={() => updateProfile({ readReceipts: authUser?.readReceipts === false ? true : false })}
+                  role="switch" aria-label="Read receipts" aria-checked={authUser?.readReceipts !== false}
                   className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                     authUser?.readReceipts !== false ? "bg-zinc-900 dark:bg-white" : "bg-zinc-300 dark:bg-zinc-700"
                   }`}
@@ -1259,7 +1266,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
+        <div className="settings-footer flex items-center justify-between px-4 sm:px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
             Pulse v{otaVersion || nativeVersion} <span className="opacity-60">(Build {nativeBuild})</span>
           </div>
@@ -1282,7 +1289,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
               <div className="min-w-0">
                 <p className="text-sm font-bold text-zinc-900 dark:text-white leading-tight">Live preview</p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Standalone — updates as you pick</p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Current theme and colors</p>
               </div>
               <button
                 onClick={() => setPreviewMobileOpen(false)}

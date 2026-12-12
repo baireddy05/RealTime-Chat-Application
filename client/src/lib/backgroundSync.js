@@ -23,15 +23,6 @@ export async function stopNativeBackgroundService() {
   }
 }
 
-export async function requestIgnoreBatteryOptimization() {
-  if (!Capacitor.isNativePlatform() || !PulseBackground) return;
-  try {
-    await PulseBackground.requestBatteryOptimization();
-  } catch (e) {
-    console.warn("[Pulse Background Sync] requestBatteryOptimization error:", e);
-  }
-}
-
 export async function openAutostartSettings() {
   if (!Capacitor.isNativePlatform() || !PulseBackground) return;
   try {
@@ -41,19 +32,10 @@ export async function openAutostartSettings() {
   }
 }
 
-export async function requestNativeCallPermissions() {
+export async function setNativeCallAudioRoute(active) {
   if (!Capacitor.isNativePlatform() || !PulseBackground) return;
   try {
-    await PulseBackground.requestCallPermissions?.();
-  } catch (e) {
-    console.warn("[Pulse Background Sync] requestCallPermissions error:", e);
-  }
-}
-
-export async function setNativeCallAudioRoute(active, speakerOn = true) {
-  if (!Capacitor.isNativePlatform() || !PulseBackground) return;
-  try {
-    await PulseBackground.setCallAudioRoute?.({ active: !!active, speakerOn: !!speakerOn });
+    await PulseBackground.setCallAudioRoute?.({ active: !!active });
   } catch (e) {
     console.warn("[Pulse Background Sync] setCallAudioRoute error:", e);
   }
@@ -89,11 +71,4 @@ export async function getPendingNativeChat() {
     console.warn("[Pulse Background Sync] getPendingChat error:", e);
   }
   return null;
-}
-
-export async function clearPendingNativeChat() {
-  if (!Capacitor.isNativePlatform() || !PulseBackground) return;
-  try {
-    await PulseBackground.clearPendingChat();
-  } catch {}
 }

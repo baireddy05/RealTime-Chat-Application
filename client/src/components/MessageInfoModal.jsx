@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useState, useEffect } from "react";
 import { axiosInstance } from "../lib/axios";
 import { imageKind } from "../lib/attachments";
@@ -55,11 +56,11 @@ const MessageInfoModal = ({ message, onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none overflow-y-auto"
+      className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none overflow-y-auto"
     >
       <section
         onClick={(e) => e.stopPropagation()}
-        className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-md w-full animate-scaleIn my-8"
+        data-panel="MessageInfo" role="dialog" aria-modal="true" aria-label="Message Info" className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-md w-full animate-scaleIn my-8"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-black/10 dark:border-white/10">
@@ -163,14 +164,7 @@ const MessageInfoModal = ({ message, onClose }) => {
                   {readers.map((user) => (
                     <div key={user._id || user} className="flex items-center justify-between text-xs py-1 border-b border-black/5 dark:border-white/5 last:border-0">
                       <div className="flex items-center gap-2.5">
-                        <img
-                          src={
-                            user.profilePic ||
-                            `https://ui-avatars.com/api/?name=${encodeURIComponent(user.username || "User")}&background=27272a&color=ffffff&bold=true`
-                          }
-                          alt={user.username}
-                          className="w-7 h-7 rounded-full object-cover border border-black/10 dark:border-white/10"
-                        />
+                        <span className="person-avatar w-7 h-7 text-sm shrink-0"><ChatAvatar name={user.username} src={user.profilePic} /></span>
                         <span className="font-semibold text-zinc-900 dark:text-white">{user.username || "Member"}</span>
                       </div>
                       <span className="text-zinc-500 dark:text-zinc-400 text-[11px] flex items-center gap-1 font-mono">

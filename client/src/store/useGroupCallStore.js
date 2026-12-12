@@ -2,10 +2,15 @@ import { create } from "zustand";
 import { Capacitor } from "@capacitor/core";
 import { soundManager } from "../lib/sound";
 import { showInAppBanner } from "../lib/notification";
-import { requestNativeCallPermissions, setNativeCallAudioRoute } from "../lib/backgroundSync";
+import { setNativeCallAudioRoute } from "../lib/backgroundSync";
+import { useCallStore } from "./useCallStore";
 import { useAuthStore } from "./useAuthStore";
 import {
-  ICE_SERVERS,
+  getCallConfig,
+  addCallTracks,
+  createCallAnswer,
+  findVideoSender,
+  acquireCamera,
   acquireCallMediaStream,
   bindRemoteTracks,
   getVideoConstraints,
@@ -14,6 +19,7 @@ import {
 let groupTimer = null;
 
 export const useGroupCallStore = create((set, get) => ({
+  joining: false,
   groupCallState: "idle", // 'idle' | 'connected'
   callType: "video", // 'audio' | 'video'
   roomId: null,
@@ -58,6 +64,14 @@ export const useGroupCallStore = create((set, get) => ({
     activeSocket?.emit("groupCallReaction", { roomId, emoji });
   },
 
+  rejoin: () => {
+    const { localStream, activeSocket, roomId, callType, isMuted, isVideoOff, peers } = get();
+    if (!localStream || !roomId || !activeSocket?.connected) return;
+    for (const peer of Object.values(peers)) peer.close();
+    set({ peers: {}, remoteStreams: {}, participants: {}, _iceQueue: {} });
+    activeSocket.emit("joinGroupCall", { roomId, callType, isMuted, isVideoOff });
+  },
+
   initSocketListeners: (socket) => {
     if (!socket) return;
     const prev = get().activeSocket;
@@ -83,6 +97,12 @@ export const useGroupCallStore = create((set, get) => ({
     socket.off("groupCallEnded");
     socket.off("groupCallParticipantUpdated");
     socket.off("groupCallReaction");
+
+    socket.on("groupCallUnavailable", ({ roomId }) => {
+      if (get().roomId !== roomId) return;
+      get().leaveGroupCall();
+      showInAppBanner({ title: "Group call unavailable", body: "Unable to join this group call." });
+    });
 
     socket.on("groupCallStarted", ({ roomId, count, callType, participants }) => {
       if (!roomId) return;
@@ -125,7 +145,8 @@ export const useGroupCallStore = create((set, get) => ({
       get().pushReaction(emoji, username || "Member", userId || "peer");
     });
 
-    socket.on("allUsersInCall", ({ users, participants }) => {
+    socket.on("allUsersInCall", ({ roomId, users, participants }) => {
+      if (roomId !== get().roomId) return;
       const { localStream } = get();
       if (!localStream) return;
       const metaMap = { ...get().participants };
@@ -144,7 +165,8 @@ export const useGroupCallStore = create((set, get) => ({
       });
     });
 
-    socket.on("userJoinedGroupCall", async ({ signal, callerId, callerMeta }) => {
+    socket.on("userJoinedGroupCall", async ({ signal, callerId, callerMeta, roomId: targetRoom }) => {
+      if (get().roomId !== targetRoom) return;
       const { localStream, activeSocket, roomId } = get();
       if (!localStream || !callerId) return;
       const cid = String(callerId);
@@ -177,7 +199,7 @@ export const useGroupCallStore = create((set, get) => ({
             await peer.addIceCandidate(new RTCIceCandidate(signal.candidate));
           }
         } else if (signal?.sdp || signal?.type) {
-          await peer.setRemoteDescription(new RTCSessionDescription(signal.sdp || signal));
+          await peer.setRemoteDescription(signal.type ? signal : signal.sdp);
           try {
             const q = { ...(get()._iceQueue || {}) };
             const pending = q[cid] || [];
@@ -192,7 +214,7 @@ export const useGroupCallStore = create((set, get) => ({
             }
           } catch {}
           if (signal.type === "offer" || signal.sdp?.type === "offer") {
-            const answer = await peer.createAnswer();
+            const answer = await createCallAnswer(peer);
             await peer.setLocalDescription(answer);
             activeSocket?.emit("returnGroupSignal", {
               signal: answer,
@@ -206,7 +228,8 @@ export const useGroupCallStore = create((set, get) => ({
       }
     });
 
-    socket.on("receivingReturnedGroupSignal", async ({ signal, id, participantMeta }) => {
+    socket.on("receivingReturnedGroupSignal", async ({ signal, id, participantMeta, roomId }) => {
+      if (get().roomId !== roomId) return;
       if (!id) return;
       const uid = String(id);
       if (participantMeta) {
@@ -229,7 +252,7 @@ export const useGroupCallStore = create((set, get) => ({
             await peer.addIceCandidate(new RTCIceCandidate(signal.candidate));
           }
         } else if (signal?.sdp || signal?.type) {
-          await peer.setRemoteDescription(new RTCSessionDescription(signal.sdp || signal));
+          await peer.setRemoteDescription(signal.type ? signal : signal.sdp);
           try {
             const q = { ...(get()._iceQueue || {}) };
             const pending = q[uid] || [];
@@ -273,21 +296,22 @@ export const useGroupCallStore = create((set, get) => ({
       const newParticipants = { ...participants };
       delete newParticipants[uid];
 
-      set({ peers: newPeers, remoteStreams: newStreams, participants: newParticipants });
+      const queue = { ...get()._iceQueue };
+      delete queue[uid];
+      set({ peers: newPeers, remoteStreams: newStreams, participants: newParticipants, _iceQueue: queue });
     });
   },
 
   createPeer: (userToSignal, isInitiator, stream) => {
     if (!stream) throw new Error("No local stream");
     const uid = String(userToSignal);
-    const peer = new RTCPeerConnection(ICE_SERVERS);
+    const peer = new RTCPeerConnection(get().config);
 
-    try {
-      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
-    } catch {}
+    addCallTracks(peer, stream, isInitiator);
 
     const targetStream = new MediaStream();
     const notify = () => {
+      if (get().peers[uid] !== peer) return;
       set((state) => ({
         remoteStreams: {
           ...state.remoteStreams,
@@ -308,7 +332,7 @@ export const useGroupCallStore = create((set, get) => ({
 
     peer.onicecandidate = (event) => {
       const sock = get().activeSocket;
-      if (event.candidate && sock?.connected) {
+      if (get().peers[uid] === peer && event.candidate && sock?.connected) {
         sock.emit("signalGroupUser", {
           userToSignal: uid,
           roomId: get().roomId,
@@ -318,16 +342,9 @@ export const useGroupCallStore = create((set, get) => ({
     };
 
     peer.oniceconnectionstatechange = async () => {
-      if (peer.iceConnectionState === "failed" && peer.restartIce) {
+      if (isInitiator && peer.iceConnectionState === "failed" && peer.restartIce) {
         try {
           peer.restartIce();
-          const offer = await peer.createOffer({ iceRestart: true });
-          await peer.setLocalDescription(offer);
-          get().activeSocket?.emit("signalGroupUser", {
-            userToSignal: uid,
-            roomId: get().roomId,
-            signal: peer.localDescription,
-          });
         } catch {}
       }
     };
@@ -385,18 +402,28 @@ export const useGroupCallStore = create((set, get) => ({
       get().initSocketListeners(socket);
     }
 
-    if (cur.localStream) {
-      try {
-        cur.localStream.getTracks().forEach((t) => t.stop());
-      } catch {}
+    if (cur.joining) return;
+    const direct = useCallStore.getState();
+    if (direct.isStarting || !["idle", "ended"].includes(direct.callState)) {
+      showInAppBanner({ title: "Call active", body: "End your current call first." });
+      return;
     }
+    if (cur.localStream) get().leaveGroupCall();
+    set({ joining: true });
+    const [{ stream, hasVideo, notice, error }, config] = await Promise.all([
+      acquireCallMediaStream({
+        wantVideo: requestedType === "video",
+        facingMode: "user",
+      }),
+      getCallConfig(),
+    ]);
 
-    await requestNativeCallPermissions();
-    const { stream, hasVideo, notice, error } = await acquireCallMediaStream({
-      wantVideo: requestedType === "video",
-      facingMode: "user",
-    });
-
+    const stillJoining = get().joining;
+    set({ joining: false });
+    if (!stillJoining || !socket.connected || get().activeSocket !== socket) {
+      stream?.getTracks().forEach(track => track.stop());
+      return;
+    }
     if (error || !stream) {
       showInAppBanner({
         title: "Permission required",
@@ -410,7 +437,7 @@ export const useGroupCallStore = create((set, get) => ({
 
     soundManager.initContext();
     if (Capacitor.isNativePlatform()) {
-      setNativeCallAudioRoute(true, true);
+      setNativeCallAudioRoute(true);
     }
 
     if (groupTimer) clearInterval(groupTimer);
@@ -420,6 +447,7 @@ export const useGroupCallStore = create((set, get) => ({
 
     set({
       localStream: stream,
+      config,
       roomId: String(roomId),
       roomName,
       groupCallState: "connected",
@@ -437,12 +465,7 @@ export const useGroupCallStore = create((set, get) => ({
       showInAppBanner({ title: "Group Call", body: notice });
     }
 
-    socket.emit("joinGroupCall", {
-      roomId: String(roomId),
-      callType: requestedType,
-      isMuted: false,
-      isVideoOff: initialVideoOff,
-    });
+    get().rejoin();
   },
 
   leaveGroupCall: () => {
@@ -479,14 +502,16 @@ export const useGroupCallStore = create((set, get) => ({
     });
 
     if (Capacitor.isNativePlatform()) {
-      setNativeCallAudioRoute(false, false);
+      setNativeCallAudioRoute(false);
     }
 
     set({
+      joining: false,
       groupCallState: "idle",
       roomId: null,
       roomName: "",
       localStream: null,
+      config: null,
       screenStream: null,
       peers: {},
       participants: {},
@@ -519,25 +544,22 @@ export const useGroupCallStore = create((set, get) => ({
     const videoTracks = localStream?.getVideoTracks?.() || [];
 
     if (isVideoOff && videoTracks.length === 0) {
-      const { stream, hasVideo } = await acquireCallMediaStream({
-        wantVideo: true,
-        facingMode: currentFacingMode,
-      });
-      if (!hasVideo || !stream) {
-        stream?.getTracks()?.forEach((t) => t.stop());
+      if (!localStream) return;
+      const newTrack = await acquireCamera(currentFacingMode);
+      if (!newTrack) {
         showInAppBanner({ title: "Camera unavailable", body: "Cannot enable camera on this device." });
         return;
       }
-      const newTrack = stream.getVideoTracks()[0];
-      stream.getTracks().forEach((t) => {
-        if (t !== newTrack) t.stop();
-      });
+      if (get().localStream !== localStream || localStream.getVideoTracks().length) {
+        newTrack.stop();
+        return;
+      }
       const updatedLocal = localStream || new MediaStream();
       updatedLocal.addTrack(newTrack);
       Object.values(peers || {}).forEach((peer) => {
         try {
-          const sender = peer.getSenders().find((s) => s.track?.kind === "video");
-          if (sender) sender.replaceTrack(newTrack);
+          const sender = findVideoSender(peer);
+          if (sender) sender.replaceTrack(newTrack).catch(() => {});
           else peer.addTrack(newTrack, updatedLocal);
         } catch {}
       });
@@ -559,11 +581,8 @@ export const useGroupCallStore = create((set, get) => ({
   },
 
   toggleSpeaker: () => {
-    const next = !get().isSpeakerOn;
-    set({ isSpeakerOn: next });
-    if (Capacitor.isNativePlatform()) {
-      setNativeCallAudioRoute(true, next);
-    }
+    // Browser playback mute only. Native calls use the Android output picker.
+    set({ isSpeakerOn: !get().isSpeakerOn });
   },
 
   switchCamera: async () => {
@@ -575,7 +594,10 @@ export const useGroupCallStore = create((set, get) => ({
         video: getVideoConstraints(nextFacing),
       });
       const newTrack = newStream.getVideoTracks()[0];
-      if (!newTrack) return;
+      if (!newTrack || !localStream || get().localStream !== localStream) {
+        newStream.getTracks().forEach(t => t.stop());
+        return;
+      }
       newTrack.enabled = !isVideoOff;
       if (localStream) {
         localStream.getVideoTracks().forEach((t) => {
@@ -591,8 +613,8 @@ export const useGroupCallStore = create((set, get) => ({
       });
       Object.values(peers || {}).forEach((peer) => {
         try {
-          const sender = peer.getSenders().find((s) => s.track?.kind === "video");
-          sender?.replaceTrack(newTrack);
+          const sender = findVideoSender(peer);
+          sender?.replaceTrack(newTrack).catch(() => {});
         } catch {}
       });
       set({

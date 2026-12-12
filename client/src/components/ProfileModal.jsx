@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useState, useRef } from "react";
 import { X, Camera, Mail, Loader2, Check, User, Info, Sparkles } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
@@ -51,9 +52,6 @@ const parseStatus = (raw) => {
   return { emoji: "⚡", title: "Status", detail: raw || "Available" };
 };
 
-const cleanInitialAvatar = (name) =>
-  `https://ui-avatars.com/api/?name=${encodeURIComponent(name || "User")}&background=27272a&color=ffffff&bold=true&size=150`;
-
 const ProfileModal = ({ onClose }) => {
   useBackHandler(true, onClose, "profile-modal");
   const { authUser, updateProfile } = useAuthStore();
@@ -65,12 +63,7 @@ const ProfileModal = ({ onClose }) => {
   const [statusTitle, setStatusTitle] = useState(initialStatus.title);
   const [statusDetail, setStatusDetail] = useState(initialStatus.detail);
   
-  // Clean initial photo if it contains the old distressed avatar
-  const initialPic = authUser?.profilePic?.includes("avataaars")
-    ? cleanInitialAvatar(authUser?.username)
-    : authUser?.profilePic || cleanInitialAvatar(authUser?.username);
-
-  const [avatarPreview, setAvatarPreview] = useState(initialPic);
+  const [avatarPreview, setAvatarPreview] = useState(authUser?.profilePic || "");
   const [selectedFile, setSelectedFile] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -172,11 +165,11 @@ const ProfileModal = ({ onClose }) => {
   return (
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--modal-backdrop)] sm:p-4 animate-backdropIn select-none"
+      className="panel-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--modal-backdrop)] sm:p-4 animate-backdropIn select-none"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] border border-[var(--glass-border)] text-theme-main animate-scaleIn"
+        data-panel="Profile" role="dialog" aria-modal="true" aria-label="Profile" className="bg-[var(--glass-heavy-opaque)] rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] border border-[var(--glass-border)] text-theme-main animate-scaleIn"
       >
         {/* Profile Header */}
         <div className="border-b border-[var(--glass-divider)] px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between bg-[var(--glass-header)] shrink-0">
@@ -185,8 +178,8 @@ const ProfileModal = ({ onClose }) => {
               <User size={16} />
             </div>
             <div className="min-w-0">
-              <h3 className="font-bold text-sm text-theme-main tracking-tight leading-tight">Profile & Identity</h3>
-              <p className="text-[11px] text-theme-muted truncate">Your profile presence and details</p>
+              <h3 className="font-bold text-sm text-theme-main tracking-tight leading-tight">My profile</h3>
+              <p className="text-[11px] text-theme-muted truncate">Photo, name and status</p>
             </div>
           </div>
           <button
@@ -208,17 +201,13 @@ const ProfileModal = ({ onClose }) => {
 
           {/* Avatar Upload with Camera Badge */}
           <div className="flex flex-col items-center justify-center pt-1 pb-2">
-            <div
-              className="relative group cursor-pointer"
+            <button type="button" aria-label="Change profile photo"
+              className="profile-photo relative group cursor-pointer"
               onClick={() => fileInputRef.current?.click()}
               title="Click to upload profile photo"
             >
               <div className="w-24 h-24 rounded-full p-1 bg-gradient-to-tr from-accent-primary to-accent-secondary shadow-xl">
-                <img
-                  src={avatarPreview}
-                  alt="Profile Avatar"
-                  className="w-full h-full rounded-full object-cover border-2 border-[rgb(var(--bg-app-rgb))]"
-                />
+                <ChatAvatar name={username} src={avatarPreview} />
               </div>
               
               {/* Camera Hover Overlay */}
@@ -231,7 +220,8 @@ const ProfileModal = ({ onClose }) => {
               <div className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] flex items-center justify-center shadow-lg border-2 border-[rgb(var(--bg-app-rgb))] group-hover:scale-110 transition-transform">
                 <Camera size={13} strokeWidth={2.5} />
               </div>
-            </div>
+            </button>
+            <strong className="profile-name md:hidden truncate max-w-full">{username}</strong>
 
             <input
               type="file"
@@ -242,7 +232,7 @@ const ProfileModal = ({ onClose }) => {
             />
 
             {/* Quick Avatar Presets */}
-            <div className="flex items-center gap-2 mt-3.5">
+            <div className="avatar-choices flex items-center gap-2 mt-3.5">
               <span className="text-[10px] text-theme-muted font-medium">Presets:</span>
               {AVATAR_PRESETS.map((url, idx) => (
                 <button
@@ -254,10 +244,12 @@ const ProfileModal = ({ onClose }) => {
                       ? "ring-2 ring-accent-primary border-transparent scale-110"
                       : "border-[var(--glass-border)] opacity-70 hover:opacity-100 hover:scale-105"
                   }`}
+                  aria-pressed={avatarPreview === url}
                   title={`Preset ${idx + 1}`}
                 >
                   <img
                     src={url}
+                    onError={e => { e.currentTarget.parentElement.hidden = true; }}
                     alt={`Preset ${idx + 1}`}
                     loading="lazy"
                     decoding="async"
@@ -267,19 +259,19 @@ const ProfileModal = ({ onClose }) => {
               ))}
               <button
                 type="button"
-                onClick={() => selectPresetAvatar(cleanInitialAvatar(username))}
+                onClick={() => selectPresetAvatar("")}
                 className="px-2 py-0.5 rounded-full bg-[var(--glass-hover)] hover:bg-[var(--glass-active)] text-[10px] text-theme-muted hover:text-theme-main font-mono transition-colors"
-                title="Use Initials"
+                aria-pressed={!avatarPreview} title="Use Initials"
               >
                 Initials
               </button>
             </div>
           </div>
 
-          {/* Display Name Field */}
+          {/* Display name Field */}
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider block">
-              Display Name
+            <label htmlFor="profile-username" className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider block">
+              Display name
             </label>
             <div className="relative flex items-center bg-[var(--glass-input)] border border-[var(--glass-border)] hover:border-accent-primary/40 focus-within:border-accent-primary rounded-2xl transition-all shadow-inner">
               <span className="pl-3.5 text-theme-muted">
@@ -287,12 +279,12 @@ const ProfileModal = ({ onClose }) => {
               </span>
               <input
                 type="text"
-                value={username}
+                id="profile-username" value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 maxLength={30}
                 className="w-full bg-transparent px-3 py-2.5 text-xs text-theme-main placeholder:text-theme-muted focus:outline-none font-medium"
-                placeholder="Your Name"
+                placeholder="Your name"
               />
             </div>
             <p className="text-[10px] text-theme-muted pl-1">
@@ -300,10 +292,10 @@ const ProfileModal = ({ onClose }) => {
             </p>
           </div>
 
-          {/* About / Bio Field */}
+          {/* About Field */}
           <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider block">
-              About / Bio
+            <label htmlFor="profile-bio" className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider block">
+              About
             </label>
             <div className="relative flex items-center bg-[var(--glass-input)] border border-[var(--glass-border)] hover:border-accent-primary/40 focus-within:border-accent-primary rounded-2xl transition-all shadow-inner">
               <span className="pl-3.5 text-theme-muted">
@@ -311,7 +303,7 @@ const ProfileModal = ({ onClose }) => {
               </span>
               <input
                 type="text"
-                value={bio}
+                id="profile-bio" value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 maxLength={300}
                 className="w-full bg-transparent px-3 py-2.5 text-xs text-theme-main placeholder:text-theme-muted focus:outline-none"
@@ -324,28 +316,27 @@ const ProfileModal = ({ onClose }) => {
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider block">
-                Presence Status & Mood
+                Status
               </label>
               <span className="text-[10px] text-theme-muted">Visible to contacts</span>
             </div>
 
-            {/* Live Presence Status Pill (Matches exact aesthetic from user's request) */}
-            <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-[var(--glass-input)] border border-[var(--glass-border)] shadow-sm transition-all group">
-              <div className="flex items-center gap-2 truncate">
+            <label htmlFor="profile-status" className="status-preview flex items-center justify-between px-3 py-2 rounded-2xl bg-[var(--glass-input)] border border-[var(--glass-border)] cursor-text">
+              <span className="flex items-center gap-2 truncate">
                 <span className="text-base shrink-0">{statusEmoji}</span>
-                <div className="truncate">
+                <span className="truncate">
                   <span className="text-xs font-semibold text-theme-main mr-1.5">{statusTitle}:</span>
                   <span className="text-xs text-theme-muted">{statusDetail}</span>
-                </div>
-              </div>
+                </span>
+              </span>
               <span className="material-symbols-outlined text-xs text-theme-muted shrink-0 ml-2">
                 edit
               </span>
-            </div>
+            </label>
 
             {/* Quick Mood Presets */}
             <div className="space-y-1.5 pt-0.5">
-              <span className="text-[10px] text-theme-muted font-medium">Quick Moods:</span>
+              <span className="text-[10px] text-theme-muted font-medium">Choose a mood</span>
               <div className="flex flex-wrap gap-1.5">
                 {STATUS_PRESETS.map((preset, idx) => {
                   const isActive = statusEmoji === preset.emoji && statusTitle === preset.title;
@@ -358,7 +349,7 @@ const ProfileModal = ({ onClose }) => {
                         setStatusTitle(preset.title);
                         setStatusDetail(preset.desc);
                       }}
-                      title={preset.desc}
+                      aria-pressed={isActive} title={preset.desc}
                       className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs transition-all active:scale-95 ${
                         isActive
                           ? "bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] border border-[var(--pill-active-border)] font-semibold shadow-sm scale-[1.02]"
@@ -374,7 +365,7 @@ const ProfileModal = ({ onClose }) => {
             </div>
 
             {/* Custom Status Inputs */}
-            <div className="flex items-center gap-2 pt-1">
+            <div className="mood-fields flex items-center gap-2 pt-1">
               <div className="w-12 relative flex items-center justify-center bg-[var(--glass-input)] border border-[var(--glass-border)] focus-within:border-accent-primary rounded-2xl py-2 shrink-0 transition-colors" title="Emoji">
                 <input
                   type="text"
@@ -382,7 +373,7 @@ const ProfileModal = ({ onClose }) => {
                   onChange={(e) => setStatusEmoji(e.target.value)}
                   className="w-full text-center bg-transparent text-sm text-theme-main focus:outline-none"
                   maxLength={4}
-                  title="Emoji"
+                  aria-label="Status emoji" title="Emoji"
                 />
               </div>
               <div className="w-28 relative flex items-center bg-[var(--glass-input)] border border-[var(--glass-border)] focus-within:border-accent-primary rounded-2xl shrink-0 transition-colors">
@@ -390,7 +381,7 @@ const ProfileModal = ({ onClose }) => {
                   type="text"
                   value={statusTitle}
                   onChange={(e) => setStatusTitle(e.target.value)}
-                  placeholder="Category"
+                  aria-label="Status title" placeholder="Status title"
                   maxLength={30}
                   className="w-full bg-transparent px-3 py-2 text-xs text-theme-main placeholder:text-theme-muted focus:outline-none font-semibold"
                 />
@@ -400,7 +391,7 @@ const ProfileModal = ({ onClose }) => {
                   type="text"
                   value={statusDetail}
                   onChange={(e) => setStatusDetail(e.target.value)}
-                  placeholder="Status message or detail..."
+                  id="profile-status" aria-label="Status message" placeholder="Status message"
                   maxLength={140}
                   className="w-full bg-transparent px-3 py-2 text-xs text-theme-main placeholder:text-theme-muted focus:outline-none"
                 />
@@ -411,7 +402,7 @@ const ProfileModal = ({ onClose }) => {
           {/* Email (Read only) */}
           <div className="space-y-1">
             <label className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider block">
-              Registered Email
+              Registered email
             </label>
             <div className="flex items-center bg-[var(--glass-panel)] border border-[var(--glass-border)] rounded-2xl px-3.5 py-2.5 text-xs text-theme-muted">
               <Mail size={14} className="mr-2 text-theme-muted shrink-0" />
@@ -421,7 +412,7 @@ const ProfileModal = ({ onClose }) => {
         </form>
 
         {/* Footer Action Buttons (fixed card footer — never overlaps content) */}
-        <div className="px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-divider)] flex justify-end items-center gap-2.5 bg-[var(--glass-header)] shrink-0">
+        <div className="panel-actions px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-divider)] flex justify-end items-center gap-2.5 bg-[var(--glass-header)] shrink-0">
           <button
             type="button"
             onClick={onClose}

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
+import PulseIllustration from "../components/PulseIllustration";
 import PulseLogo from "../components/PulseLogo";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -82,15 +83,6 @@ const ForgotPasswordPage = () => {
     }
   };
 
-  // Desktop interactive mouse spotlight
-  const [mouseState, setMouseState] = useState({
-    x: 0,
-    y: 0,
-    nx: 0,
-    ny: 0,
-    isHovering: false,
-  });
-  const leftPanelRef = useRef(null);
   const otpInputRefs = useRef([]);
 
   // Resend cooldown timer
@@ -103,20 +95,6 @@ const ForgotPasswordPage = () => {
     }
     return () => clearInterval(timer);
   }, [resendCooldown]);
-
-  const handleMouseMove = (e) => {
-    if (!leftPanelRef.current) return;
-    const rect = leftPanelRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const nx = (x / rect.width) * 2 - 1;
-    const ny = (y / rect.height) * 2 - 1;
-    setMouseState({ x, y, nx, ny, isHovering: true });
-  };
-
-  const handleMouseLeave = () => {
-    setMouseState((prev) => ({ ...prev, nx: 0, ny: 0, isHovering: false }));
-  };
 
   // Step 1: Request OTP
   const handleRequestOtp = async (e) => {
@@ -236,7 +214,7 @@ const ForgotPasswordPage = () => {
   return (
     <div className="flex h-[100dvh] w-full bg-[rgb(var(--bg-app-rgb))] overflow-hidden select-none font-sans relative">
       {/* ── Top Header Navigation Bar ── */}
-      <div className="absolute top-[max(1rem,env(safe-area-inset-top))] left-4 right-4 sm:top-[max(1.25rem,env(safe-area-inset-top))] sm:left-6 sm:right-6 flex items-center justify-between z-50 pointer-events-none">
+      <div className="account-nav absolute top-[max(1rem,env(safe-area-inset-top))] left-4 right-4 sm:top-[max(1.25rem,env(safe-area-inset-top))] sm:left-6 sm:right-6 flex items-center justify-between z-50 pointer-events-none">
         <div className="pointer-events-auto">
           <Link
             to="/login"
@@ -261,78 +239,17 @@ const ForgotPasswordPage = () => {
       </div>
 
       {/* ── Desktop Left Panel: Interactive Visual Experience ── */}
-      <div
-        ref={leftPanelRef}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        className="hidden lg:flex w-[55%] relative items-center justify-center overflow-hidden apple-ambient-bg cursor-default"
-        style={{ perspective: "1200px" }}
-      >
-        <div
-          className="absolute inset-0 pointer-events-none transition-opacity duration-500 z-0"
-          style={{
-            opacity: mouseState.isHovering ? 1 : 0.6,
-            background: mouseState.isHovering
-              ? `radial-gradient(650px circle at ${mouseState.x}px ${mouseState.y}px, rgba(0, 240, 255, 0.20), rgba(0, 255, 157, 0.12), rgba(0, 240, 255, 0.05), transparent 70%)`
-              : "radial-gradient(600px circle at 50% 50%, rgba(0, 240, 255, 0.14), rgba(0, 255, 157, 0.08), transparent 70%)",
-          }}
-        />
-
-        <div
-          className="absolute top-[-10%] left-[-10%] w-[550px] h-[550px] rounded-full blur-spot-1 pointer-events-none z-0 transition-transform duration-700 ease-out opacity-75"
-          style={{
-            transform: `translate3d(${mouseState.nx * -40}px, ${mouseState.ny * -40}px, 0)`,
-          }}
-        />
-        <div
-          className="absolute bottom-[-10%] right-[-10%] w-[550px] h-[550px] rounded-full blur-spot-2 pointer-events-none z-0 transition-transform duration-700 ease-out opacity-75"
-          style={{
-            transform: `translate3d(${mouseState.nx * 50}px, ${mouseState.ny * 50}px, 0)`,
-          }}
-        />
-
-        {/* 3D Card */}
-        <div
-          className="relative z-10 flex flex-col items-center justify-center text-center p-10 max-w-xl transition-transform duration-200 ease-out"
-          style={{
-            transform: `rotateY(${mouseState.nx * 14}deg) rotateX(${-mouseState.ny * 14}deg) translateZ(30px)`,
-            transformStyle: "preserve-3d",
-          }}
-        >
-          <div className="relative group mb-8">
-            <div className="absolute -inset-4 bg-gradient-to-r from-cyan-400/40 via-emerald-400/30 to-cyan-500/40 rounded-[3rem] blur-2xl group-hover:blur-3xl transition-all duration-500 opacity-80" />
-            <div className="relative w-36 h-36 flex items-center justify-center transition-all duration-500 group-hover:scale-105">
-              <PulseLogo
-                alt="Pulse Logo"
-                className="w-full h-full object-contain drop-shadow-[0_8px_20px_rgba(0,240,255,0.3)] transition-transform duration-500 group-hover:scale-110"
-              />
-            </div>
-          </div>
-
-          <h1 className="text-4xl font-extrabold text-theme-main tracking-tight mb-4 leading-tight">
-            Account Recovery <br />
-            with{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-500 via-cyan-400 to-emerald-400">
-              Pulse
-            </span>
-          </h1>
-
-          <p className="text-base text-theme-muted max-w-md mx-auto leading-relaxed font-normal">
-            Safely verify your identity with a secure one-time passcode sent directly to your email inbox.
-          </p>
-
-          <div className="mt-8 flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 dark:bg-white/[0.04] border border-white/15 dark:border-white/10 backdrop-blur-md">
-            <ShieldCheck className="w-4 h-4 text-cyan-400" />
-            <span className="text-xs text-theme-muted font-medium tracking-wide">
-              Cryptographically Salted & Encrypted
-            </span>
-          </div>
+      <div className="account-art hidden lg:flex w-[55%] items-center justify-center text-center">
+        <div className="flex flex-col items-center px-8">
+          <PulseIllustration />
+          <h1>Get back into <span>Pulse</span></h1>
+          <p>Check your email for a one-time code to reset your password.</p>
         </div>
       </div>
 
       {/* ── Right Panel: Recovery Steps Form ── */}
-      <div className="w-full lg:w-[45%] h-full flex flex-col z-20 glass-surface shadow-[-20px_0_40px_rgba(0,0,0,0.05)] border-l border-[var(--glass-border)] bg-[rgb(var(--bg-app-rgb))]">
-        <div className="flex-1 overflow-y-auto flex flex-col justify-center px-5 sm:px-10 md:px-14 lg:px-20 pt-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] pb-[max(4rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:py-12">
+      <div className="account-panel w-full lg:w-[45%] h-full flex flex-col z-20 glass-surface shadow-[-20px_0_40px_rgba(0,0,0,0.05)] border-l border-[var(--glass-border)] bg-[rgb(var(--bg-app-rgb))]">
+        <div className="account-scroll flex-1 overflow-y-auto flex flex-col justify-center px-5 sm:px-10 md:px-14 lg:px-20 pt-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] pb-[max(4rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:py-12">
           <div className="w-full max-w-[420px] mx-auto animate-slide-up">
             
             {/* Mobile Header with Logo */}
@@ -343,9 +260,9 @@ const ForgotPasswordPage = () => {
 
             {/* Stepper Header Indicator */}
             {step < 4 && (
-              <div className="flex items-center justify-between mb-8 px-2">
+              <div className="reset-progress flex items-center justify-between mb-8 px-2">
                 {[1, 2, 3].map((s) => (
-                  <div key={s} className="flex items-center flex-1 last:flex-none">
+                  <div key={s} aria-current={step === s ? "step" : undefined} className="flex items-center flex-1 last:flex-none">
                     <div
                       className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs transition-all ${
                         step === s
@@ -391,20 +308,20 @@ const ForgotPasswordPage = () => {
                 <div className="mb-8 text-center lg:text-left">
                   <h2 className="text-3xl font-extrabold text-theme-main tracking-tight mb-2">Forgot Password?</h2>
                   <p className="text-theme-muted text-sm leading-relaxed">
-                    No worries! Enter your email or username and we'll send a 6-digit OTP code to verify your account.
+                    Enter your email or username to get a six-digit verification code.
                   </p>
                 </div>
 
                 <form onSubmit={handleRequestOtp} noValidate className="space-y-5">
                   <div className="space-y-2">
-                    <label className="text-[11px] font-bold text-theme-muted tracking-wider uppercase">
+                    <label htmlFor="reset-account" className="text-[11px] font-bold text-theme-muted tracking-wider uppercase">
                       Email or Username
                     </label>
                     <div className="relative group">
                       <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                         <Mail className="size-5 text-theme-muted group-focus-within:text-accent-primary transition-colors" />
                       </div>
-                      <input
+                      <input id="reset-account"
                         type="text"
                         className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all border border-black/10 dark:border-white/10"
                         placeholder="name@example.com or username"
@@ -495,6 +412,7 @@ const ForgotPasswordPage = () => {
                     {otpDigits.map((digit, idx) => (
                       <input
                         key={idx}
+                        aria-label={`Code digit ${idx + 1}`}
                         ref={(el) => (otpInputRefs.current[idx] = el)}
                         type="text"
                         inputMode="numeric"
@@ -583,7 +501,7 @@ const ForgotPasswordPage = () => {
                 <form onSubmit={handleResetPassword} noValidate className="space-y-5">
                   {/* New Password */}
                   <div className="space-y-2">
-                    <label className="text-[11px] font-bold text-theme-muted tracking-wider uppercase">
+                    <label htmlFor="reset-new-password" className="text-[11px] font-bold text-theme-muted tracking-wider uppercase">
                       New Password
                     </label>
                     <div className="relative group">
@@ -591,7 +509,7 @@ const ForgotPasswordPage = () => {
                         <Lock className="size-5 text-theme-muted group-focus-within:text-accent-primary transition-colors" />
                       </div>
                       <input
-                        type={showPassword ? "text" : "password"}
+                        id="reset-new-password" type={showPassword ? "text" : "password"}
                         className="w-full pl-11 pr-11 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all border border-black/10 dark:border-white/10"
                         placeholder="At least 6 characters"
                         value={newPassword}
@@ -603,6 +521,7 @@ const ForgotPasswordPage = () => {
                       <button
                         type="button"
                         className="absolute inset-y-0 right-0 pr-4 flex items-center text-theme-muted hover:text-theme-main transition-colors cursor-pointer"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
                         onClick={() => setShowPassword(!showPassword)}
                       >
                         {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5 text-theme-muted/50" />}
@@ -612,7 +531,7 @@ const ForgotPasswordPage = () => {
 
                   {/* Confirm Password */}
                   <div className="space-y-2">
-                    <label className="text-[11px] font-bold text-theme-muted tracking-wider uppercase">
+                    <label htmlFor="reset-confirm-password" className="text-[11px] font-bold text-theme-muted tracking-wider uppercase">
                       Confirm New Password
                     </label>
                     <div className="relative group">
@@ -620,7 +539,7 @@ const ForgotPasswordPage = () => {
                         <Lock className="size-5 text-theme-muted group-focus-within:text-accent-primary transition-colors" />
                       </div>
                       <input
-                        type={showConfirmPassword ? "text" : "password"}
+                        id="reset-confirm-password" type={showConfirmPassword ? "text" : "password"}
                         className="w-full pl-11 pr-11 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all border border-black/10 dark:border-white/10"
                         placeholder="Re-enter your password"
                         value={confirmPassword}
@@ -631,6 +550,7 @@ const ForgotPasswordPage = () => {
                       <button
                         type="button"
                         className="absolute inset-y-0 right-0 pr-4 flex items-center text-theme-muted hover:text-theme-main transition-colors cursor-pointer"
+                        aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       >
                         {showConfirmPassword ? <EyeOff className="size-5" /> : <Eye className="size-5 text-theme-muted/50" />}

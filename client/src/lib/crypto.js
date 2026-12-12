@@ -1,4 +1,4 @@
-// Client-side End-to-End Encryption using Web Crypto API (AES-GCM 256-bit)
+// Client-side message encryption with server-derivable keys using Web Crypto API (AES-GCM 256-bit)
 
 const E2EE_PREFIX = "[e2ee]:";
 

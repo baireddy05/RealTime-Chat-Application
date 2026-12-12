@@ -1,30 +1,23 @@
-export const ICE_SERVERS = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-    { urls: "stun:stun2.l.google.com:19302" },
-    { urls: "stun:stun3.l.google.com:19302" },
-    { urls: "stun:stun4.l.google.com:19302" },
-    { urls: "stun:global.stun.twilio.com:3478" },
-    { urls: "stun:openrelay.metered.ca:80" },
-    {
-      urls: "turn:openrelay.metered.ca:80",
-      username: "openrelayproject",
-      credential: "openrelayproject",
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443",
-      username: "openrelayproject",
-      credential: "openrelayproject",
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443?transport=tcp",
-      username: "openrelayproject",
-      credential: "openrelayproject",
-    },
-  ],
-  iceCandidatePoolSize: 10,
-};
+import { axiosInstance } from "./axios";
+
+const directServers = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:global.stun.twilio.com:3478" },
+];
+
+export async function getCallConfig() {
+  const iceServers = [...directServers];
+  try {
+    const { data } = await axiosInstance.get("/calls/ice", { timeout: 3000 });
+    if (data?.username && data?.credential && Array.isArray(data.urls) &&
+        data.urls.length && data.urls.every(url => /^turns?:[a-z0-9.-]+:\d+\?transport=(udp|tcp)$/i.test(url))) {
+      iceServers.push(data);
+    }
+  } catch {
+    // A relay outage should still allow direct calls.
+  }
+  return { iceServers };
+}
 
 export const getAudioConstraints = () => ({
   echoCancellation: true,
@@ -57,6 +50,36 @@ export const getVideoConstraints = (facingMode = "user") => {
     height: { ideal: 720, max: 1080 },
   };
 };
+
+// Reserve a video sender without opening the camera. Either side can upgrade a voice call.
+export function addCallTracks(pc, stream, initiator) {
+  stream.getTracks().forEach(track => pc.addTrack(track, stream));
+  if (initiator && !stream.getVideoTracks().length) {
+    pc.addTransceiver("video", { direction: "sendrecv", streams: [stream] });
+  }
+}
+
+export function createCallAnswer(pc) {
+  for (const transceiver of pc.getTransceivers()) {
+    if (transceiver.receiver.track.kind === "video" && transceiver.direction === "recvonly") {
+      transceiver.direction = "sendrecv";
+    }
+  }
+  return pc.createAnswer();
+}
+
+export function findVideoSender(pc) {
+  return pc?.getTransceivers().find(t => !t.stopped && t.receiver.track.kind === "video")?.sender;
+}
+
+export async function acquireCamera(facingMode) {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: getVideoConstraints(facingMode) });
+    return stream.getVideoTracks()[0];
+  } catch {
+    return null;
+  }
+}
 
 export const formatCallTimer = (seconds = 0) => {
   const safe = Math.max(0, Number(seconds) || 0);
@@ -149,12 +172,7 @@ export const acquireCallMediaStream = async ({ wantVideo = true, facingMode = "u
  * Zustand subscribers cleanly re-render video tiles.
  */
 export const bindRemoteTracks = (event, targetStream, notify) => {
-  const incomingTracks =
-    event.streams && event.streams[0]
-      ? event.streams[0].getTracks()
-      : event.track
-        ? [event.track]
-        : [];
+  const incomingTracks = event.track ? [event.track] : event.streams?.[0]?.getTracks() || [];
 
   incomingTracks.forEach((track) => {
     if (!targetStream.getTracks().some((t) => t.id === track.id)) {

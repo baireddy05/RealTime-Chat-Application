@@ -21,6 +21,7 @@ import {
   mergeReceiptEntries,
   mergeLastMessage,
   haveConversationMessagesChanged,
+  reconcileHistory,
   patchLastMessagesById,
 } from "../lib/messageSync";
 
@@ -74,13 +75,21 @@ export const useChatStore = create((set, get) => ({
   // 8 Enhanced Features state
   unreadCounts: {}, // { [chatId]: number }
   lastMessages: {}, // { [chatId]: messageObj }
-  drafts: (() => {
+  drafts: {},
+  loadDrafts: (userId, migrateLegacy = false) => {
+    let drafts = {};
     try {
-      return JSON.parse(localStorage.getItem("pulse-chat-drafts") || "{}");
-    } catch {
-      return {};
-    }
-  })(), // { [chatId]: string }
+      const key = "pulse-chat-drafts:" + userId;
+      const saved = localStorage.getItem(key);
+      const legacy = migrateLegacy && !saved ? localStorage.getItem("pulse-chat-drafts") : null;
+      drafts = JSON.parse(saved || legacy || "{}") || {};
+      if (legacy) {
+        localStorage.setItem(key, legacy);
+        localStorage.removeItem("pulse-chat-drafts");
+      }
+    } catch {}
+    set({ drafts });
+  },
   archivedChats: (() => {
     try {
       return JSON.parse(localStorage.getItem("pulse-archived-chats") || "[]");
@@ -410,7 +419,7 @@ export const useChatStore = create((set, get) => ({
   isThreadOpen: false,
   isThreadLoading: false,
 
-  // Feature 5: End-to-End Encryption (Default on)
+  // Message text encryption (server-derivable keys)
   isE2eeEnabled: true,
   toggleE2ee: () => {},
   setIsE2eeEnabled: () => {},
@@ -420,7 +429,7 @@ export const useChatStore = create((set, get) => ({
     get().getThreadReplies(message._id);
   },
   closeThread: () => {
-    set({ activeThreadMessage: null, isThreadOpen: false, threadReplies: [] });
+    set({ activeThreadMessage: null, isThreadOpen: false, threadReplies: [], isThreadLoading: false });
   },
 
   setReplyingTo: (msg) => set({ replyingTo: msg }),
@@ -619,7 +628,8 @@ export const useChatStore = create((set, get) => ({
         newDrafts[chatId] = nextVal;
       }
       try {
-        localStorage.setItem("pulse-chat-drafts", JSON.stringify(newDrafts));
+        const userId = useAuthStore.getState().authUser?._id;
+        if (userId) localStorage.setItem("pulse-chat-drafts:" + userId, JSON.stringify(newDrafts));
       } catch (e) {
         console.error("Failed to save draft", e);
       }
@@ -787,6 +797,7 @@ export const useChatStore = create((set, get) => ({
   },
 
   getMessages: async (chatId, type) => {
+    const before = get().messages;
     set({ isMessagesLoading: true });
     try {
       const res = await axiosInstance.get(`/chat/${chatId}?type=${type}`);
@@ -820,14 +831,15 @@ export const useChatStore = create((set, get) => ({
         return;
       }
 
-      const latestMsg = decryptedMessages[decryptedMessages.length - 1] || null;
       set((state) => {
+        const messages = reconcileHistory(before, state.messages, decryptedMessages);
+        const latestMsg = messages.at(-1) || null;
         const nextLast = { ...(state.lastMessages || {}) };
         const mergedLast = mergeLastMessage(nextLast[chatKey], latestMsg);
         if (mergedLast) nextLast[chatKey] = mergedLast;
         else delete nextLast[chatKey];
         return {
-          messages: decryptedMessages,
+          messages,
           lastMessages: nextLast,
         };
       });
@@ -845,7 +857,7 @@ export const useChatStore = create((set, get) => ({
   },
 
   resyncCurrentChat: async () => {
-    const { selectedChat, isSending } = get();
+    const { selectedChat, isSending, messages: before } = get();
     if (!selectedChat || isSending) return;
     const targetId = idStr(selectedChat.id);
     const targetType = selectedChat.type;
@@ -881,31 +893,10 @@ export const useChatStore = create((set, get) => ({
       }
 
       set((state) => {
-        const existingById = new Map();
-        for (const m of state.messages || []) {
-          const mid = idStr(m._id);
-          if (mid && !m.isOptimistic) existingById.set(mid, m);
-        }
-
-        const mergedServerMsgs = decryptedMessages.map((srvMsg) => {
-          const prev = existingById.get(idStr(srvMsg._id));
-          if (!prev) return srvMsg;
-          return {
-            ...srvMsg,
-            deliveries: mergeReceiptEntries(prev.deliveries, srvMsg.deliveries),
-            reads: mergeReceiptEntries(prev.reads, srvMsg.reads),
-            readBy: mergeIdList(prev.readBy, srvMsg.readBy),
-          };
-        });
-
-        const serverIds = new Set(mergedServerMsgs.map((m) => idStr(m._id)));
-        const optimistic = (state.messages || []).filter(
-          (m) => m.isOptimistic && !serverIds.has(idStr(m._id)) && !serverIds.has(m.tempId)
-        );
-        const nextMessages = [...mergedServerMsgs, ...optimistic];
+        const nextMessages = reconcileHistory(before, state.messages, decryptedMessages);
         const msgsChanged = haveConversationMessagesChanged(state.messages || [], nextMessages);
 
-        const latestServer = mergedServerMsgs[mergedServerMsgs.length - 1] || null;
+        const latestServer = nextMessages.at(-1) || null;
         const prevLast = state.lastMessages?.[targetId] || null;
         const mergedLast = mergeLastMessage(prevLast, latestServer);
         const lastChanged = mergedLast !== prevLast;
@@ -955,11 +946,16 @@ export const useChatStore = create((set, get) => ({
         })
       );
 
-      set({ threadReplies: decryptedReplies });
+      if (idStr(get().activeThreadMessage?._id) !== idStr(messageId)) return;
+      set((state) => {
+        const ids = new Set(decryptedReplies.map((reply) => idStr(reply._id)));
+        const live = state.threadReplies.filter((reply) => !ids.has(idStr(reply._id)));
+        return { threadReplies: [...decryptedReplies, ...live] };
+      });
     } catch (error) {
       console.error("Error fetching thread replies:", error);
     } finally {
-      set({ isThreadLoading: false });
+      if (idStr(get().activeThreadMessage?._id) === idStr(messageId)) set({ isThreadLoading: false });
     }
   },
 
@@ -999,23 +995,18 @@ export const useChatStore = create((set, get) => ({
       };
 
       set((state) => {
-        const exists = state.threadReplies.some((r) => r._id === returnedMessage._id);
+        if (idStr(state.activeThreadMessage?._id) !== idStr(activeThreadMessage._id)) return state;
+        // The socket may have delivered this reply and updated the count first.
+        if (state.threadReplies.some((reply) => idStr(reply._id) === idStr(returnedMessage._id))) return state;
+        const updateParent = (parent) => ({
+          ...parent,
+          threadCount: Math.max(parent.threadCount || 0, res.data.parentThreadCount ?? ((parent.threadCount || 0) + 1)),
+          threadLastReply: returnedMessage.createdAt,
+        });
         return {
-          threadReplies: exists ? state.threadReplies : [...state.threadReplies, returnedMessage],
-          activeThreadMessage: {
-            ...state.activeThreadMessage,
-            threadCount: (state.activeThreadMessage.threadCount || 0) + 1,
-            threadLastReply: new Date(),
-          },
-          messages: state.messages.map((m) =>
-            m._id === activeThreadMessage._id
-              ? {
-                  ...m,
-                  threadCount: (m.threadCount || 0) + 1,
-                  threadLastReply: new Date(),
-                }
-              : m
-          ),
+          threadReplies: [...state.threadReplies, returnedMessage],
+          activeThreadMessage: updateParent(state.activeThreadMessage),
+          messages: state.messages.map((m) => idStr(m._id) === idStr(activeThreadMessage._id) ? updateParent(m) : m),
         };
       });
 
@@ -1185,7 +1176,7 @@ export const useChatStore = create((set, get) => ({
           messageId: replyingTo._id,
           senderName: replyingTo.senderId?.username || replyingTo.senderName || "User",
           text: replyingTo.decryptedText || replyingTo.text || (replyingTo.image ? imageSnippet(replyingTo) : replyingTo.file ? `📎️ ${replyingTo.file.name}` : replyingTo.contact ? `👤 Contact: ${replyingTo.contact.fullName || replyingTo.contact.username || "Contact"}` : "Attachment"),
-          image: replyingTo.image || null,
+          image: replyingTo.viewOnce ? null : replyingTo.image || null,
           file: replyingTo.file || null,
           contact: replyingTo.contact || null,
         } : null),
@@ -1207,6 +1198,7 @@ export const useChatStore = create((set, get) => ({
             username: authUser?.username || "You",
             profilePic: authUser?.profilePic,
           },
+          viewOnce: Boolean(messageData.viewOnce),
           image: messageData.image || null,
           file: messageData.file || null,
           audio: messageData.audio || null,
@@ -1288,6 +1280,9 @@ export const useChatStore = create((set, get) => ({
         const sameChat = state.selectedChat?.id?.toString() === selectedChat.id?.toString() && state.selectedChat?.type === selectedChat.type;
         const remaining = sameChat ? state.messages.filter((m) => m._id !== tempId) : state.messages;
         const restoredLast = { ...(state.lastMessages || {}) };
+        if (idStr(restoredLast[selectedChat.id]?._id) !== tempId) {
+          return { messages: remaining, replyingTo: sameChat ? prevReplyingTo : state.replyingTo };
+        }
         if (prevLastMessage) {
           restoredLast[selectedChat.id] = prevLastMessage;
         } else {
@@ -1523,6 +1518,8 @@ export const useChatStore = create((set, get) => ({
     } catch {}
 
     socket.on("newMessage", async (newMessage) => {
+      // Thread replies are delivered separately by threadUpdated and excluded from history.
+      if (newMessage.parentMessageId) return;
       const myId = useAuthStore.getState().authUser?._id;
       const myIdStr = idStr(myId);
       const senderIdStr = idStr(newMessage.senderId);
@@ -2239,11 +2236,12 @@ export const useChatStore = create((set, get) => ({
     socket.on("viewOnceConsumed", ({ messageId }) => {
       const targetId = idStr(messageId);
       if (!targetId) return;
-      const consumePatch = (m) => ({ ...m, image: null, audio: null, viewOnceOpened: true });
+      const consumePatch = (m) => ({ ...m, image: null, audio: null, viewOnceType: null, viewOnceOpened: true });
       set((state) => ({
         messages: state.messages.map((m) =>
           idStr(m._id || m.id) === targetId ? consumePatch(m) : m
         ),
+        threadReplies: state.threadReplies.map((m) => idStr(m._id) === targetId ? consumePatch(m) : m),
         lastMessages: patchLastMessagesById(state.lastMessages, targetId, consumePatch),
       }));
     });

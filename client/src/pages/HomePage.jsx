@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "rea
 import Sidebar from "../components/Sidebar";
 import ChatPane from "../components/ChatPane";
 import ErrorBoundary from "../components/ErrorBoundary";
-import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
 import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
 // Secondary modals/drawers are code-split: they load on first open or idle preload
 // instead of inflating the initial HomePage bundle. Sidebar + ChatPane stay eager.
@@ -20,16 +19,16 @@ const JoinGroupModal = lazyWithRetry(() => import("../components/JoinGroupModal"
 const BroadcastModal = lazyWithRetry(() => import("../components/BroadcastModal"));
 const CallsModal = lazyWithRetry(() => import("../components/CallsModal"));
 const SettingsModal = lazyWithRetry(() => import("../components/SettingsModal"));
+import PulseIllustration from "../components/PulseIllustration";
 import PulseLogo from "../components/PulseLogo";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
-import { useCallStore } from "../store/useCallStore";
-import { useGroupCallStore } from "../store/useGroupCallStore";
+
 import { useFriendStore } from "../store/useFriendStore";
 import { usePWAInstall } from "../hooks/usePWAInstall";
 import TypingPulseBackground from "../components/TypingPulseBackground";
 import { useBackHandler, backManager } from "../lib/backNavigation";
-import { getPendingNativeChat, clearPendingNativeChat } from "../lib/backgroundSync";
+import { getPendingNativeChat } from "../lib/backgroundSync";
 
 const MENU_MODALS = [
   ProfileModal,
@@ -55,8 +54,6 @@ const HomePage = () => {
   const selectedChat = useChatStore((s) => s.selectedChat);
   const setSelectedChat = useChatStore((s) => s.setSelectedChat);
   const rooms = useChatStore((s) => s.rooms);
-  const channels = useChatStore((s) => s.channels);
-  const users = useChatStore((s) => s.users);
   const getRooms = useChatStore((s) => s.getRooms);
   const getChannels = useChatStore((s) => s.getChannels);
   const isChatThemeOpen = useChatStore((s) => s.isChatThemeOpen);
@@ -74,8 +71,7 @@ const HomePage = () => {
   const socket = useAuthStore((s) => s.socket);
   const authUser = useAuthStore((s) => s.authUser);
   const logout = useAuthStore((s) => s.logout);
-  const initSocketListeners = useCallStore((s) => s.initSocketListeners);
-  const initGroupCallListeners = useGroupCallStore((s) => s.initSocketListeners);
+
   const friends = useFriendStore((s) => s.friends);
 
   const getFriends = useFriendStore((s) => s.getFriends);
@@ -94,8 +90,6 @@ const HomePage = () => {
   const [isCallsOpen, setIsCallsOpen] = useState(false);
   const mobileTab = useChatStore((s) => s.mobileTab);
   const setMobileTab = useChatStore((s) => s.setMobileTab);
-  const railNavRef = useRef(null);
-  const railIndicator = useSlidingIndicator(railNavRef, mobileTab, "data-rail-tab");
   const [hasOpenedChat, setHasOpenedChat] = useState(false);
 
   useEffect(() => {
@@ -157,10 +151,12 @@ const HomePage = () => {
     document.body.style.userSelect = "none";
   }, []);
 
-  const resetSidebarWidth = useCallback(() => {
-    setSidebarWidth(360);
+  const resizeInbox = useCallback((width) => {
+    // Reserve space for the rail and a usable conversation, even after a window resize.
+    const next = Math.max(310, Math.min(width, 680, window.innerWidth - 476));
+    setSidebarWidth(next);
     try {
-      localStorage.setItem("pulse_sidebar_width", "360");
+      localStorage.setItem("pulse_sidebar_width", String(next));
     } catch {}
   }, []);
 
@@ -188,17 +184,7 @@ const HomePage = () => {
         railOffset = sidebarContainerRef.current.getBoundingClientRect().left;
       }
 
-      let newWidth = clientX - railOffset;
-      const minWidth = 310;
-      const maxWidth = Math.max(minWidth, Math.min(680, window.innerWidth - 360));
-
-      if (newWidth < minWidth) newWidth = minWidth;
-      if (newWidth > maxWidth) newWidth = maxWidth;
-
-      setSidebarWidth(newWidth);
-      try {
-        localStorage.setItem("pulse_sidebar_width", newWidth.toString());
-      } catch {}
+      resizeInbox(clientX - railOffset);
 
       // Keep background pulse wave anchored strictly to the logo in real time
       if (logoRef.current) {
@@ -231,16 +217,17 @@ const HomePage = () => {
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
     };
-  }, [isResizing]);
+  }, [isResizing, resizeInbox]);
 
   // Keep sidebar within bounds when window resizes
   useEffect(() => {
     const handleWindowResize = () => {
       if (typeof window !== "undefined" && window.innerWidth >= 768) {
-        const maxWidth = Math.max(310, Math.min(680, window.innerWidth - 360));
+        const maxWidth = Math.max(310, Math.min(680, window.innerWidth - 476));
         setSidebarWidth((prev) => (prev > maxWidth ? maxWidth : prev));
       }
     };
+    handleWindowResize();
     window.addEventListener("resize", handleWindowResize);
     return () => window.removeEventListener("resize", handleWindowResize);
   }, []);
@@ -266,14 +253,9 @@ const HomePage = () => {
     return () => ro.disconnect();
   }, [selectedChat, updateLogoCoords]);
 
-  // Global real-time messaging and WebRTC calling listeners
   useEffect(() => {
-    if (socket && authUser) {
-      initSocketListeners(socket, authUser);
-      initGroupCallListeners(socket);
-      subscribeToMessages();
-    }
-  }, [socket, authUser, initSocketListeners, initGroupCallListeners, subscribeToMessages]);
+    if (socket && authUser) subscribeToMessages();
+  }, [socket, authUser, subscribeToMessages]);
 
   useEffect(() => {
     getRooms();
@@ -282,72 +264,16 @@ const HomePage = () => {
     getFriendRequests();
   }, [getRooms, getChannels, getFriends, getFriendRequests]);
 
-  // Push-notification deep links: ?chat=<type>:<id> opens a conversation,
-  // ?callFrom=<userId> opens that user's DM. Runs again as lists load so a
-  // cold start from a tap still resolves once data arrives.
   useEffect(() => {
-    const openDeepChat = (type, id, details = {}) => {
-      if (!id) return false;
-      const targetId = String(id);
-      const st = useChatStore.getState();
-
-      // Clear any global or native pending queue
-      if (typeof window !== "undefined" && window.__PULSE_PENDING_OPEN_CHAT__) {
-        window.__PULSE_PENDING_OPEN_CHAT__ = null;
-      }
-      clearPendingNativeChat().catch(() => {});
-
-      // Ensure any overlay modals or bottom sheets are closed and correct tab is selected
+    const closeOverlays = () => {
       setIsProfileOpen(false);
       setIsSetStatusOpen(false);
-      try { useChatStore.getState().setIsStarredOpen(false); } catch {}
-      setMobileTab(type === "room" ? "groups" : "chats");
-
-      if (type === "room") {
-        const allRooms = [...(st.rooms || []), ...(st.channels || [])];
-        const r = allRooms.find((x) => (x._id || x.id)?.toString() === targetId);
-        setSelectedChat({
-          id: targetId,
-          _id: r?._id || targetId,
-          name: r?.name || details?.senderName || details?.name || details?.title || "Group Chat",
-          type: "room",
-          description: r?.description || "",
-          members: r?.members || [],
-          createdBy: r?.createdBy,
-          admins: r?.admins || [],
-          avatar: r?.avatar,
-          profilePic: r?.profilePic,
-          isChannel: !!(r?.isChannel || details?.isChannel),
-        });
-        return true;
-      }
-
-      // Direct DM chat
-      const allUsers = [...(st.users || []), ...(friends || [])];
-      if (authUser && (authUser._id || authUser.id)?.toString() === targetId) {
-        setSelectedChat({
-          id: targetId,
-          _id: targetId,
-          name: "Saved Messages",
-          type: "user",
-          profilePic: authUser.profilePic,
-        });
-        return true;
-      }
-
-      const u = allUsers.find((x) => (x._id || x.id)?.toString() === targetId);
-      setSelectedChat({
-        id: targetId,
-        _id: u?._id || targetId,
-        name: u?.username || details?.senderName || details?.name || details?.title || "Chat",
-        type: "user",
-        profilePic: u?.profilePic || details?.icon || "",
-      });
-
-      // If user wasn't in cache yet, refresh users list in background so username and avatar resolve
-      if (!u) {
-        st.getUsers?.().catch(() => {});
-      }
+      useChatStore.getState().setIsStarredOpen(false);
+    };
+    const openDeepChat = (type, id, details = {}) => {
+      if (!id) return false;
+      closeOverlays();
+      useChatStore.getState().openChatById(id, type, details);
       return true;
     };
 
@@ -372,42 +298,23 @@ const HomePage = () => {
       } catch {}
     };
 
-    // Check cold-start pending notification chats
-    const checkPendingNotification = async () => {
-      if (typeof window !== "undefined" && window.__PULSE_PENDING_OPEN_CHAT__) {
-        const p = window.__PULSE_PENDING_OPEN_CHAT__;
-        window.__PULSE_PENDING_OPEN_CHAT__ = null;
-        if (p?.chatId) {
-          openDeepChat(p.chatType || "user", String(p.chatId), p);
-          return;
-        }
+    const openPending = async () => {
+      const pending = await getPendingNativeChat();
+      if (pending?.chatId && useAuthStore.getState().authUser) {
+        openDeepChat(pending.chatType, pending.chatId, pending);
       }
-
-      try {
-        const nativePending = await getPendingNativeChat();
-        if (nativePending?.chatId) {
-          openDeepChat(nativePending.chatType || "user", String(nativePending.chatId), nativePending);
-          return;
-        }
-      } catch {}
-
-      consumeParams();
     };
-
-    checkPendingNotification();
-
-    const onOpenChat = (e) => {
-      const d = e?.detail || {};
-      if (d.chatId) openDeepChat(d.chatType || "user", String(d.chatId), d);
-      else if (d.callerId) openDeepChat("user", String(d.callerId), d);
-    };
-    window.addEventListener("pulse:open-chat", onOpenChat);
-    window.addEventListener("pulse:open-call-from", onOpenChat);
+    window.addEventListener("pulse:pending-chat", openPending);
+    window.addEventListener("pulse:open-chat", closeOverlays);
+    window.addEventListener("pulse:open-call-from", closeOverlays);
+    consumeParams();
+    openPending();
     return () => {
-      window.removeEventListener("pulse:open-chat", onOpenChat);
-      window.removeEventListener("pulse:open-call-from", onOpenChat);
+      window.removeEventListener("pulse:pending-chat", openPending);
+      window.removeEventListener("pulse:open-chat", closeOverlays);
+      window.removeEventListener("pulse:open-call-from", closeOverlays);
     };
-  }, [rooms, channels, users, friends, authUser, setSelectedChat, setMobileTab]);
+  }, []);
 
   // Extract status display
   const rawStatus = authUser?.status || "Coding: Available";
@@ -436,7 +343,6 @@ const HomePage = () => {
       statusDetail = rawStatus;
     }
   }
-
 
   
   // Calculate unread chats (ignoring hidden rooms)
@@ -538,7 +444,7 @@ const HomePage = () => {
   return (
     <>
       <div
-        className="h-full w-full overflow-hidden no-focus-scroll flex flex-row p-0 sm:p-2 md:p-3 gap-0 sm:gap-2 md:gap-3 bg-transparent text-on-surface antialiased select-none relative font-sans transition-colors duration-200"
+        className="pulse-workspace h-full w-full overflow-hidden no-focus-scroll flex flex-row p-0 sm:p-2 md:p-3 gap-0 sm:gap-2 md:gap-3 bg-transparent text-on-surface antialiased select-none relative font-sans transition-colors duration-200"
         style={{
           "--sidebar-width": `${sidebarWidth}px`,
         }}
@@ -613,35 +519,10 @@ const HomePage = () => {
           <div className="w-8 h-[1px] bg-black/10 dark:bg-white/10" />
 
           {/* Core Navigation Items - same four tabs as the mobile bottom nav */}
-          <div ref={railNavRef} className="relative w-10 flex flex-col items-center gap-2">
-            {railIndicator.visible && (
-              <>
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute top-0 left-0 rounded-xl bg-zinc-900 dark:bg-white shadow-sm z-0 ${
-                    railIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
-                  }`}
-                  style={{
-                    width: `${railIndicator.width}px`,
-                    height: `${railIndicator.height}px`,
-                    transform: `translate3d(${railIndicator.left}px, ${railIndicator.top}px, 0)`,
-                  }}
-                />
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute top-0 -left-3 w-1 h-5 rounded-r-full bg-zinc-900 dark:bg-white z-10 ${
-                    railIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
-                  }`}
-                  style={{
-                    transform: `translate3d(0, ${railIndicator.top + (railIndicator.height - 20) / 2}px, 0)`,
-                  }}
-                />
-              </>
-            )}
-
+          <div data-rail-items="" className="relative w-10 flex flex-col items-center gap-2">
             {/* Chats */}
             <button
-              data-rail-tab="chats"
+              data-rail-tab="chats" aria-label="Chats" aria-current={mobileTab === "chats" ? "page" : undefined}
               onClick={() => {
                 setSelectedChat(null);
                 setMobileTab("chats");
@@ -666,7 +547,7 @@ const HomePage = () => {
 
             {/* Updates */}
             <button
-              data-rail-tab="updates"
+              data-rail-tab="updates" aria-label="Status updates" aria-current={mobileTab === "updates" ? "page" : undefined}
               onClick={() => {
                 setMobileTab("updates");
               }}
@@ -688,7 +569,7 @@ const HomePage = () => {
 
             {/* Groups */}
             <button
-              data-rail-tab="groups"
+              data-rail-tab="groups" aria-label="Groups" aria-current={mobileTab === "groups" ? "page" : undefined}
               onClick={() => {
                 setMobileTab("groups");
               }}
@@ -707,7 +588,7 @@ const HomePage = () => {
 
             {/* Calls */}
             <button
-              data-rail-tab="calls"
+              data-rail-tab="calls" aria-label="Calls" aria-current={mobileTab === "calls" ? "page" : undefined}
               onClick={() => {
                 setMobileTab("calls");
               }}
@@ -783,7 +664,7 @@ const HomePage = () => {
 
       {/* 2. Zone 2: Conversation Sidebar */}
       <div
-        ref={sidebarContainerRef}
+        ref={sidebarContainerRef} data-inbox-pane=""
         className={`w-full md:w-[var(--sidebar-width)] h-full z-30 shrink-0 flex flex-col glass-panel sm:rounded-2xl md:rounded-3xl border-x-0 sm:border-x border-y-0 sm:border-y border-[var(--glass-border)] sm:border-t-[var(--glass-border-top)] shadow-none sm:shadow-glass overflow-hidden ${
           isResizing ? "transition-none select-none pointer-events-none" : "transition-[width] duration-75 ease-out"
         } ${selectedChat ? "hidden md:flex" : `flex ${hasOpenedChat ? "animate-sidebar-return md:animate-none" : ""}`}`}
@@ -810,7 +691,19 @@ const HomePage = () => {
       <div
         onMouseDown={startResizing}
         onTouchStart={startResizing}
-        onDoubleClick={resetSidebarWidth}
+        role="separator"
+        tabIndex={0}
+        aria-label="Conversation list width"
+        aria-orientation="vertical"
+        aria-valuemin={310}
+        aria-valuemax={Math.max(310, Math.min(680, window.innerWidth - 476))}
+        aria-valuenow={sidebarWidth}
+        onKeyDown={event => {
+          if (!["ArrowLeft", "ArrowRight", "Enter"].includes(event.key)) return;
+          event.preventDefault();
+          resizeInbox(event.key === "Enter" ? 360 : sidebarWidth + (event.key === "ArrowRight" ? 20 : -20));
+        }}
+        onDoubleClick={() => resizeInbox(360)}
         title="Drag to resize sidebar • Double-click to reset"
         className="hidden md:flex relative items-center justify-center w-0 shrink-0 z-40 select-none group cursor-col-resize h-full"
       >
@@ -838,23 +731,9 @@ const HomePage = () => {
             <ChatPane onBack={handleBackToList} />
           </ErrorBoundary>
         ) : (
-          /* Web Style Command Center */
-          <div className="flex-1 h-full flex flex-col items-center justify-center p-6 md:p-12 relative overflow-hidden select-none">
-            {/* Foreground Content: Central Logo, greeting, and quick launch cards */}
-            <div className="relative z-10 max-w-xl w-full flex flex-col items-center text-center animate-fadeIn @container">
-              {/* Central Glowing Hero Logo Emblem */}
-              <div className="relative mb-6 flex items-center justify-center">
-                <div
-                  className="absolute -inset-6 rounded-full pointer-events-none opacity-65 animate-pulse"
-                  style={{
-                    background: "radial-gradient(circle, rgba(34,211,238,0.22) 0%, transparent 70%)",
-                  }}
-                />
-                  <div ref={logoRef} className="relative w-28 h-28 flex items-center justify-center z-10 hover:scale-110 active:scale-95 transition-transform duration-300 ease-bounce-soft">
-                    <PulseLogo alt="Pulse" className="w-full h-full object-contain drop-shadow-[0_4px_16px_rgba(0,240,255,0.3)]" />
-                  </div>
-              </div>
-
+          <div className="web-start">
+            <div className="web-start-content">
+              <div ref={logoRef}><PulseIllustration /></div>
               {/* Personalized Greeting */}
               <h2 className="text-2xl md:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight mb-2">
                 Pulse Web Messenger
@@ -864,8 +743,8 @@ const HomePage = () => {
               </p>
 
               {/* 4 Quick Launch Cards (container-aware: 2 columns only when the pane fits) */}
-              <div className="grid grid-cols-1 @[480px]:grid-cols-2 gap-3 w-full mb-8">
-                {/* 1. New Direct Chat */}
+              <div className="web-launchers">
+                {/* 1. New chat */}
                 <button
                   onPointerEnter={() => AddFriendModal.preload?.()}
                   onClick={() => setIsAddFriendOpen(true)}
@@ -876,12 +755,12 @@ const HomePage = () => {
                     <span className="material-symbols-outlined text-lg">chat</span>
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">New Direct Chat</span>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">Message friends & contacts</span>
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">New chat</span>
+                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">Find a contact</span>
                   </div>
                 </button>
 
-                {/* 2. New Group Chat */}
+                {/* 2. New group */}
                 <button
                   onPointerEnter={() => CreateGroupModal.preload?.()}
                   onClick={() => setIsCreateGroupOpen(true)}
@@ -892,12 +771,12 @@ const HomePage = () => {
                     <span className="material-symbols-outlined text-lg">group_add</span>
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">New Group Chat</span>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">Create group with members</span>
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">New group</span>
+                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">Choose members</span>
                   </div>
                 </button>
 
-                {/* 3. Status Stories */}
+                {/* 3. Status updates */}
                 <button
                   onClick={() => setMobileTab("updates")}
                   className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 text-left cursor-pointer shadow-sm bouncy-card"
@@ -907,12 +786,12 @@ const HomePage = () => {
                     <span className="material-symbols-outlined text-lg">motion_photos_on</span>
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">Status Stories</span>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">24-hour disappearing updates</span>
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">Status updates</span>
+                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">See recent stories</span>
                   </div>
                 </button>
 
-                {/* 4. Starred Messages */}
+                {/* 4. Starred messages */}
                 <button
                   onPointerEnter={() => StarredDrawer.preload?.()}
                   onClick={() => setIsStarredOpen(true)}
@@ -923,8 +802,8 @@ const HomePage = () => {
                     <span className="material-symbols-outlined text-lg">star</span>
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">Starred Messages</span>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">View your saved messages</span>
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">Starred messages</span>
+                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">Revisit favorites</span>
                   </div>
                 </button>
               </div>
@@ -986,5 +865,4 @@ const HomePage = () => {
 };
 
 export default HomePage;
-
 

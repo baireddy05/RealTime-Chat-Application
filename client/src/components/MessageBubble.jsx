@@ -1,6 +1,9 @@
+import { PulseBackground } from "../lib/backgroundSync";
+import ChatAvatar from "./ChatAvatar";
 import { memo, Fragment, useRef, useState, useEffect, useCallback } from "react";
-import { createPortal } from "react-dom";
-import { Loader, Ban, Clock, Star, Reply, Check, CheckCheck, Pin, Forward, Flame, Plus, MessageCircle, Edit3, Trash2, Copy, Languages, Volume2, VolumeX, X, EyeOff, MapPin, Navigation, SmilePlus, MoreHorizontal } from "lucide-react";
+import MessageActions from "./MessageActions";
+import MessageSheet from "./MessageSheet";
+import { Loader, Ban, Clock, Reply, Check, Pin, Forward, Flame, MessageCircle, Copy, Languages, Volume2, VolumeX, X, MapPin, Navigation, SmilePlus, MoreHorizontal } from "lucide-react";
 import FormattedMessageText from "./FormattedMessageText";
 import LinkPreview from "./LinkPreview";
 import AudioMessagePlayer from "./AudioMessagePlayer";
@@ -32,7 +35,6 @@ const SUPPORTED_TRANSLATION_LANGUAGES = [
   { code: "ko", name: "Korean", flag: "🇰🇷" },
 ];
 
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 const SENDER_COLORS = [
   "text-[var(--sender-1)]", "text-[var(--sender-2)]", "text-[var(--sender-3)]",
@@ -254,7 +256,6 @@ const MessageBubble = memo(({
   searchQuery,
   isMenuOpen,
   setOpenMenuMessageId,
-  setMenuAnchor,
   setFullReactionPickerMsgId,
   reactToMessage,
   setReplyingTo,
@@ -271,7 +272,6 @@ const MessageBubble = memo(({
   downloadingFileId,
   downloadFile,
   scrollToMessage,
-  getMenuPositionStyle,
   isSelectionMode,
   isSelected,
   toggleSelection
@@ -293,22 +293,18 @@ const MessageBubble = memo(({
 
   const [openingViewOnce, setOpeningViewOnce] = useState(false);
   const [openedAudioUrl, setOpenedAudioUrl] = useState(null);
-  const isSpeakingRef = useRef(false);
-
-  useEffect(() => {
-    return () => {
-      try {
-        if (isSpeakingRef.current && "speechSynthesis" in window) {
-          window.speechSynthesis.cancel();
-        }
-      } catch {}
-    };
+  const speechRef = useRef(null);
+  const [speechError, setSpeechError] = useState("");
+  useEffect(() => () => {
+    if (!speechRef.current) return;
+    speechRef.current = null;
+    if (PulseBackground) PulseBackground.stopSpeech().catch(() => {});
+    else window.speechSynthesis?.cancel();
   }, []);
 
   const handleTranslate = async (targetLang = "en") => {
     setIsTranslating(true);
     setOpenMenuMessageId(null);
-    setMenuAnchor(null);
     setShowTranslatePicker(false);
     const textToTranslate = message.decryptedText || message.text;
     if (!textToTranslate || typeof textToTranslate !== "string" || !textToTranslate.trim()) {
@@ -374,35 +370,41 @@ const MessageBubble = memo(({
 
   const [isSpeaking, setIsSpeaking] = useState(false);
 
-  const handleToggleSpeech = () => {
+  const handleToggleSpeech = async (text = message.decryptedText || message.text, lang = "") => {
     setOpenMenuMessageId(null);
-    setMenuAnchor(null);
-    if (!('speechSynthesis' in window)) {
-      alert('Text-to-speech is not supported in this browser.');
+    setSpeechError("");
+    if (speechRef.current) {
+      speechRef.current = null;
+      setIsSpeaking(false);
+      if (PulseBackground) await PulseBackground.stopSpeech().catch(() => {});
+      else window.speechSynthesis?.cancel();
       return;
     }
-    if (isSpeaking) {
-      window.speechSynthesis.cancel();
-      isSpeakingRef.current = false;
-      setIsSpeaking(false);
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const textToRead = message.decryptedText || message.text || "";
-    if (!textToRead.trim()) return;
-
-    const utterance = new SpeechSynthesisUtterance(textToRead);
-    utterance.onend = () => {
-      isSpeakingRef.current = false;
-      setIsSpeaking(false);
-    };
-    utterance.onerror = () => {
-      isSpeakingRef.current = false;
-      setIsSpeaking(false);
-    };
-    isSpeakingRef.current = true;
+    if (!text?.trim()) return;
+    const request = {};
+    speechRef.current = request;
     setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    const finish = (error = "") => {
+      if (speechRef.current !== request) return;
+      speechRef.current = null;
+      setIsSpeaking(false);
+      setSpeechError(error);
+    };
+    try {
+      if (PulseBackground) {
+        await PulseBackground.speakMessage({text, lang});
+        finish();
+      } else if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        if (lang) utterance.lang = lang;
+        utterance.onend = () => finish();
+        utterance.onerror = e => finish(["canceled", "interrupted"].includes(e.error) ? "" : "Could not read this message.");
+        window.speechSynthesis.speak(utterance);
+      } else finish("Read aloud is unavailable in this browser.");
+    } catch (error) {
+      finish(error.message || "Could not read this message.");
+    }
   };
 
   // Shadow the message prop so we can view the local copy while holding
@@ -425,11 +427,12 @@ const MessageBubble = memo(({
   // (the server tombstones it and notifies everyone else over sockets).
   const isViewOnce = !!message.viewOnce && !message.isDeleted;
   const viewOnceOpened = !!message.viewOnceOpened;
-  const viewOnceUnopenedImage = isViewOnce && !isMine && !viewOnceOpened && !!message.image;
-  const viewOnceUnopenedAudio =
-    isViewOnce && !isMine && !viewOnceOpened && !!message.audio && !openedAudioUrl;
-  const viewOnceConsumedVisible =
-    isViewOnce && !isMine && viewOnceOpened && !message.image && !message.audio && !openedAudioUrl;
+  // Socket previews carry only the media type. Older servers sent the URL.
+  const needsOpen = isViewOnce && !viewOnceOpened && (!isMine || !(message.image || message.audio));
+  const viewOnceUnopenedImage = needsOpen && (message.viewOnceType === "image" || !!message.image);
+  const viewOnceUnopenedAudio = needsOpen && !openedAudioUrl &&
+    (message.viewOnceType === "audio" || !!message.audio);
+  const viewOnceConsumedVisible = isViewOnce && viewOnceOpened && !openedAudioUrl;
 
   const handleOpenViewOnce = async () => {
     if (openingViewOnce) return;
@@ -437,7 +440,7 @@ const MessageBubble = memo(({
     try {
       const res = await useChatStore.getState().viewOnceMedia(message._id);
       if (res.success && res.url) {
-        useChatStore.setState((state) => ({
+        if (!isMine) useChatStore.setState((state) => ({
           messages: (state.messages || []).map((m) =>
             m._id === message._id ? { ...m, image: null, audio: null, viewOnceOpened: true } : m
           ),
@@ -455,7 +458,7 @@ const MessageBubble = memo(({
 
   // Quoting an unopened view-once item must not leak its payload
   const replySafeMessage =
-    (viewOnceUnopenedImage || viewOnceUnopenedAudio) && !isMine
+    isViewOnce
       ? { ...message, image: null, audio: null }
       : message;
 
@@ -465,13 +468,10 @@ const MessageBubble = memo(({
   const touchStartPosRef = useRef({ x: 0, y: 0 });
   const isLongPressTriggeredRef = useRef(false);
   const menuOpenedTimeRef = useRef(0);
-  const wasInputFocusedRef = useRef(false);
-  const activeInputRef = useRef(null);
 
   const closeMenu = useCallback(() => {
     setOpenMenuMessageId(null);
-    setMenuAnchor(null);
-  }, [setOpenMenuMessageId, setMenuAnchor]);
+  }, [setOpenMenuMessageId]);
 
   // Double-click / double-tap to reply (laptop-friendly; mirrors swipe-to-reply).
   // Ignores deleted/optimistic messages (same as swipe), selection mode, and
@@ -489,8 +489,6 @@ const MessageBubble = memo(({
     const activeEl = typeof document !== "undefined" ? document.activeElement : null;
     const isInput = activeEl && (activeEl.tagName === "TEXTAREA" || activeEl.tagName === "INPUT");
     if (isInput) {
-      wasInputFocusedRef.current = true;
-      activeInputRef.current = activeEl;
       if (!e.target.closest("button, a, input, textarea, select, [role='button'], .quick-reaction-btn")) {
         if (e.pointerType !== "touch") {
           e.preventDefault();
@@ -503,17 +501,12 @@ const MessageBubble = memo(({
     if (message.isDeleted) return;
     const targetEl = element || bubbleRef.current;
     if (!targetEl) return;
-    const rect = targetEl.getBoundingClientRect();
+    // Android may deliver contextmenu before or after the long-press timer.
+    // Only an explicit action such as Reply should bring the keyboard back.
+    const active = document.activeElement;
+    if (active?.matches("textarea, input")) active.blur();
     menuOpenedTimeRef.current = openTime;
-    isLongPressTriggeredRef.current = true;
     setOpenMenuMessageId(message._id);
-    setMenuAnchor({
-      top: rect.top,
-      bottom: rect.bottom,
-      left: rect.left,
-      right: rect.right,
-      isMine,
-    });
   };
 
     const handleDownloadFile = async (e) => {
@@ -539,11 +532,6 @@ const MessageBubble = memo(({
     if (e.target.closest("button, a, input, textarea, select, [role='button'], .quick-reaction-btn")) {
       return;
     }
-    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-    const isInput = activeEl && (activeEl.tagName === "TEXTAREA" || activeEl.tagName === "INPUT");
-    wasInputFocusedRef.current = !!isInput;
-    activeInputRef.current = isInput ? activeEl : null;
-
     const touch = e.touches[0];
     touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
     isLongPressTriggeredRef.current = false;
@@ -555,15 +543,6 @@ const MessageBubble = memo(({
     longPressTimerRef.current = setTimeout(() => {
       isLongPressTriggeredRef.current = true;
       triggerHaptic("context", { webDuration: 20 });
-      
-      // Blur any active input so soft keyboard closes cleanly and menu gets full height
-      try {
-        const active = typeof document !== "undefined" ? document.activeElement : null;
-        if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) {
-          active.blur();
-        }
-      } catch {}
-
       handleOpenOptionsMenu(bubbleRef.current || e.currentTarget, e.timeStamp || 0);
     }, 400);
   };
@@ -606,11 +585,6 @@ const MessageBubble = memo(({
     }
     isLongPressTriggeredRef.current = true;
     handleOpenOptionsMenu(bubbleRef.current || e.currentTarget, e.timeStamp || 0);
-    if (wasInputFocusedRef.current && activeInputRef.current) {
-      try {
-        activeInputRef.current.focus({ preventScroll: true });
-      } catch {}
-    }
     setTimeout(() => {
       isLongPressTriggeredRef.current = false;
     }, 400);
@@ -739,11 +713,7 @@ const MessageBubble = memo(({
           {!isMine && selectedChat?.type === "room" && !isSelectionMode && (
             <div className="w-7 h-7 flex-shrink-0 self-end mb-0.5 mr-2">
               {!isSameSenderAsNext ? (
-                <img
-                  src={sender?.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(sender?.username || "User")}&background=2563eb&color=ffffff&size=64`}
-                  alt={sender?.username}
-                  className="w-7 h-7 rounded-full object-cover border border-[var(--glass-border)] shadow-sm"
-                />
+                <ChatAvatar name={sender?.username} src={sender?.profilePic} />
               ) : (
                 <div className="w-7 h-7" />
               )}
@@ -778,6 +748,8 @@ const MessageBubble = memo(({
                 onDoubleClick={handleDoubleClick}
                 title="Double-click to reply"
                 onClickCapture={(e) => {
+                  // Menu buttons live in a React portal and are separate from the held bubble.
+                  if (!e.currentTarget.contains(e.target)) return;
                   if (isLongPressTriggeredRef.current || (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 500)) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -809,6 +781,7 @@ const MessageBubble = memo(({
                           }
                     : {}
                 }
+                data-bubble={isTransparentBubble || isVisuallyDeleted ? undefined : isMine ? "out" : "in"}
                 className={`message-bubble-touch ${
                   isTransparentBubble
                     ? "py-0 px-0"
@@ -1191,7 +1164,7 @@ const MessageBubble = memo(({
                               <FormattedMessageText text={message.decryptedText || message.text} isMine={isMine} searchQuery={searchQuery} highlightNames={mentionNames} />
                             </div>
                             <div
-                              className="inline-flex items-center gap-1 text-[10px] select-none ml-auto self-end flex-shrink-0 -mb-0.5 pb-0.5"
+                              className="bubble-time inline-flex items-center gap-1 text-[10px] select-none ml-auto self-end flex-shrink-0 -mb-0.5 pb-0.5"
                               style={
                                 !isJustEmoji
                                   ? { color: isMine ? "var(--bubble-outgoing-subtext)" : "var(--bubble-incoming-subtext)" }
@@ -1221,13 +1194,14 @@ const MessageBubble = memo(({
                               )}
                             </div>
                           </div>
+                          {speechError && <p role="status" className="mt-2 text-xs">{speechError}</p>}
                           {isSpeaking && (
                             <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent-primary/20 text-accent-primary border border-accent-primary/30 text-[11px] font-semibold animate-pulse">
                               <Volume2 size={12} className="animate-bounce" />
                               <span>Reading aloud...</span>
                               <button
                                 type="button"
-                                onClick={handleToggleSpeech}
+                                onClick={() => handleToggleSpeech()}
                                 className="ml-1 p-0.5 rounded-full hover:bg-current/15 text-current"
                                 title="Stop Read Aloud"
                               >
@@ -1282,14 +1256,7 @@ const MessageBubble = memo(({
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      if ('speechSynthesis' in window) {
-                                        window.speechSynthesis.cancel();
-                                        const u = new SpeechSynthesisUtterance(translatedData.text);
-                                        u.lang = translatedData.targetLang;
-                                        window.speechSynthesis.speak(u);
-                                      }
-                                    }}
+                                    onClick={() => handleToggleSpeech(translatedData.text, translatedData.targetLang)}
                                     className="p-1 rounded-md hover:bg-current/10 transition-colors cursor-pointer"
                                     title="Listen to translation"
                                   >
@@ -1351,352 +1318,43 @@ const MessageBubble = memo(({
                   )}
                 </div>
 
-                {/* Dropdown popover */}
-                {!message.isDeleted && isMenuOpen && typeof document !== "undefined" && createPortal(
-                  <>
-                        <div
-                          className="fixed inset-0 z-[9998] bg-black/25 dark:bg-black/45 animate-backdropIn"
-                          onTouchStart={(e) => {
-                            if (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 200) {
-                              if (e.cancelable) e.preventDefault();
-                              return;
-                            }
-                            e.preventDefault();
-                            e.stopPropagation();
-                            closeMenu();
-                          }}
-                          onTouchEnd={(e) => {
-                            if (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 200) {
-                              return;
-                            }
-                            e.preventDefault();
-                            e.stopPropagation();
-                            closeMenu();
-                          }}
-                          onPointerDown={(e) => {
-                            if (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 200) {
-                              if (e.cancelable) e.preventDefault();
-                              return;
-                            }
-                            e.preventDefault();
-                            e.stopPropagation();
-                            closeMenu();
-                          }}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            if (e.timeStamp && menuOpenedTimeRef.current && e.timeStamp - menuOpenedTimeRef.current < 200) {
-                              return;
-                            }
-                            closeMenu();
-                          }}
-                        />
-                        <div
-                          onTouchStart={(e) => e.stopPropagation()}
-                          onPointerDown={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                          }}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                          }}
-                          onClick={(e) => e.stopPropagation()}
-                          style={{ ...getMenuPositionStyle(), backgroundColor: "var(--glass-heavy-opaque, #0c1613)" }}
-                          className="w-[230px] p-1.5 rounded-2xl bg-white dark:bg-[#0c1613] border border-black/10 dark:border-white/15 shadow-2xl animate-scaleIn select-none max-w-[calc(100vw-20px)] custom-scrollbar"
-                        >
-                          {/* Quick Reactions row */}
-                          <div className="flex items-center justify-between gap-1 px-1.5 py-1 mb-1 bg-[var(--glass-hover)] rounded-xl border border-[var(--glass-border)]">
-                            {QUICK_REACTIONS.map((emoji) => (
-                              <button
-                                key={emoji}
-                                type="button"
-                                onClick={() => {
-                                  reactToMessage(message._id, emoji);
-                                  closeMenu();
-                                }}
-                                className="hover:scale-125 active:scale-90 transition-transform duration-300 ease-bounce-soft p-1 rounded-lg hover:bg-white/10 quick-reaction-btn flex items-center justify-center text-sm"
-                                title={`React ${emoji}`}
-                              >
-                                <EmojiSpan text={emoji} />
-                              </button>
-                            ))}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFullReactionPickerMsgId(message._id);
-                                setOpenMenuMessageId(null);
-                                setMenuAnchor(null);
-                              }}
-                              className="p-1 rounded-lg text-theme-muted hover:text-theme-main hover:bg-white/10 transition-all flex items-center justify-center"
-                              title="More reactions"
-                            >
-                              <Plus size={13} />
-                            </button>
-                          </div>
-
-                          <div className="h-px bg-[var(--glass-border)] my-1" />
-
-                          {/* Menu Options */}
-                          <div className="flex flex-col gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setReplyingTo(replySafeMessage);
-                                setOpenMenuMessageId(null);
-                                setMenuAnchor(null);
-                              }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                            >
-                              <Reply size={14} className="text-theme-muted" />
-                              <span>Reply</span>
-                            </button>
-
-                            {(message.decryptedText || message.text) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const textToCopy = message.decryptedText || message.text;
-                                  if (navigator.clipboard?.writeText) {
-                                    navigator.clipboard.writeText(textToCopy);
-                                  }
-                                  closeMenu();
-                                }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                              >
-                                <Copy size={14} className="text-theme-muted" />
-                                <span>Copy Text</span>
-                              </button>
-                            )}
-
-                            {(message.decryptedText || message.text) && (
-                              <button
-                                type="button"
-                                onClick={handleToggleSpeech}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                              >
-                                {isSpeaking ? (
-                                  <>
-                                    <VolumeX size={14} className="text-red-400" />
-                                    <span className="text-red-400 font-semibold">Stop Read Aloud</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Volume2 size={14} className="text-accent-primary" />
-                                    <span>Read Aloud (TTS)</span>
-                                  </>
-                                )}
-                              </button>
-                            )}
-
-                            {(message.decryptedText || message.text) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuMessageId(null);
-                                  setMenuAnchor(null);
-                                  setShowTranslatePicker(true);
-                                }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left cursor-pointer"
-                              >
-                                <Languages size={14} className="text-theme-muted" />
-                                <span>Translate Message</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                toggleStarMessage(message._id);
-                                closeMenu();
-                              }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                            >
-                              <Star size={14} className={isStarred ? "text-amber-400 fill-amber-400" : "text-theme-muted"} />
-                              <span>{isStarred ? "Unstar Message" : "Star Message"}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                openMessageInfo(message);
-                                setOpenMenuMessageId(null);
-                                setMenuAnchor(null);
-                              }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                            >
-                              <CheckCheck size={14} className="text-theme-muted" />
-                              <span>Message Info</span>
-                            </button>
-
-                            {typeof setRemindMessage === 'function' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRemindMessage(message);
-                                  setOpenMenuMessageId(null);
-                                  setMenuAnchor(null);
-                                }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                              >
-                                <Clock size={14} className="text-theme-muted" />
-                                <span>Remind Me Later</span>
-                              </button>
-                            )}
-
-                            {isMine && !message.image && !message.audio && !message.file && !message.contact && !message.videoNote && !message.poll && !message.location && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingMessage(message);
-                                  setOpenMenuMessageId(null);
-                                  setMenuAnchor(null);
-                                }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                              >
-                                <Edit3 size={14} className="text-theme-muted" />
-                                <span>Edit Message</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                togglePinMessage(message._id);
-                                closeMenu();
-                              }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                            >
-                              <Pin size={14} className="text-theme-muted" />
-                              <span>{message.isPinned ? "Unpin Message" : "Pin Message"}</span>
-                            </button>
-                            
-                            <button
-                              type="button"
-                              onClick={() => {
-                                forwardMessage(message);
-                                setOpenMenuMessageId(null);
-                                setMenuAnchor(null);
-                              }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                            >
-                              <Forward size={14} className="text-theme-muted" />
-                              <span>Forward</span>
-                            </button>
-
-                            {typeof onCreateTask === 'function' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onCreateTask(message);
-                                  setOpenMenuMessageId(null);
-                                  setMenuAnchor(null);
-                                }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                              >
-                                <span className="material-symbols-outlined text-[15px] text-theme-muted">task_alt</span>
-                                <span>Create Task</span>
-                              </button>
-                            )}
-
-                            {typeof toggleSelection === 'function' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  toggleSelection(msgProp._id);
-                                  setOpenMenuMessageId(null);
-                                  setMenuAnchor(null);
-                                }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-theme-main hover:bg-[var(--glass-hover)] rounded-xl transition-colors text-left"
-                              >
-                                <Check size={14} className="text-theme-muted" />
-                                <span>Select Message</span>
-                              </button>
-                            )}
-
-                            {isMine && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  deleteMessage(message._id);
-                                  setOpenMenuMessageId(null);
-                                  setMenuAnchor(null);
-                                }}
-                                className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-red-500 hover:bg-red-500/10 rounded-xl transition-colors text-left"
-                              >
-                                <Trash2 size={14} />
-                                <span>Delete Message</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                useChatStore.getState().hideMessage(message._id);
-                                setOpenMenuMessageId(null);
-                                setMenuAnchor(null);
-                              }}
-                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium text-red-500 hover:bg-red-500/10 rounded-xl transition-colors text-left"
-                            >
-                              <EyeOff size={14} />
-                              <span>Delete for me</span>
-                            </button>
-                          </div>
-                        </div>
-                      </>,
-                  document.body
+                {!message.isDeleted && isMenuOpen && (
+                  <MessageActions message={message} mine={isMine} groups={reactionGroups} close={closeMenu}
+                    name={(isMine ? authUser?.username : sender.username || selectedChat?.name) || "Message"}
+                    photo={isMine ? authUser?.profilePic : sender.profilePic}
+                    starred={isStarred} speaking={isSpeaking}
+                    reply={() => setReplyingTo(replySafeMessage)}
+                    forward={() => forwardMessage(message)}
+                    star={() => toggleStarMessage(message._id)}
+                    pin={() => togglePinMessage(message._id)}
+                    react={emoji => reactToMessage(message._id, emoji)}
+                    moreReactions={() => setFullReactionPickerMsgId(message._id)}
+                    info={() => openMessageInfo(message)}
+                    edit={() => setEditingMessage(message)}
+                    select={toggleSelection && (() => toggleSelection(msgProp._id))}
+                    task={onCreateTask && (() => onCreateTask(message))}
+                    remind={setRemindMessage && (() => setRemindMessage(message))}
+                    translate={() => setShowTranslatePicker(true)}
+                    speak={handleToggleSpeech}
+                    remove={() => deleteMessage({ id: message._id, mine: isMine })} />
                 )}
-
-                {/* Language Selection Modal for Translation */}
-                {showTranslatePicker && typeof document !== "undefined" && createPortal(
-                  <div
-                    onClick={() => setShowTranslatePicker(false)}
-                    className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
-                  >
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="bg-slate-900 border border-[var(--glass-border)] rounded-3xl w-full max-w-sm shadow-2xl p-4 flex flex-col gap-3 animate-scaleIn text-theme-main"
-                    >
-                      <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-accent-primary/20 text-accent-primary flex items-center justify-center">
-                            <Languages size={15} />
-                          </div>
-                          <h3 className="font-semibold text-sm text-white">Translate Message</h3>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setShowTranslatePicker(false)}
-                          className="p-1 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                        >
-                          <X size={16} />
+                {showTranslatePicker && (
+                  <MessageSheet title="Translate to" onClose={() => setShowTranslatePicker(false)}>
+                    <div className="message-tools">
+                      {SUPPORTED_TRANSLATION_LANGUAGES.map(lang => (
+                        <button key={lang.code} onClick={() => handleTranslate(lang.code)}>
+                          <span lang={lang.code}>{lang.name}</span>
                         </button>
-                      </div>
-
-                      <p className="text-xs text-zinc-400">Select target language:</p>
-
-                      <div className="grid grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto custom-scrollbar pr-1">
-                        {SUPPORTED_TRANSLATION_LANGUAGES.map((lang) => (
-                          <button
-                            key={lang.code}
-                            type="button"
-                            onClick={() => handleTranslate(lang.code)}
-                            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 hover:bg-accent-primary/20 hover:text-white text-zinc-200 text-xs font-medium transition-all text-left border border-white/5 hover:border-accent-primary/30 cursor-pointer active:scale-95"
-                          >
-                            <span className="text-base select-none">{lang.flag}</span>
-                            <span className="truncate">{lang.name}</span>
-                          </button>
-                        ))}
-                      </div>
+                      ))}
                     </div>
-                  </div>,
-                  document.body
+                  </MessageSheet>
                 )}
               </div>
 
               {/* Laptop Hover Quick-Action Pill beside bubble */}
               {!message.isDeleted && !isSelectionMode && (
                 <div
-                  className={`hidden md:flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-sm transition-all duration-150 shrink-0 ${
+                  data-quick-actions="" className={`hidden md:flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-sm transition-all duration-150 shrink-0 ${
                     isMenuOpen
                       ? "opacity-100 scale-100 pointer-events-auto"
                       : "opacity-0 scale-95 pointer-events-none group-hover/row:opacity-100 group-hover/row:scale-100 group-hover/row:pointer-events-auto"
@@ -1729,20 +1387,8 @@ const MessageBubble = memo(({
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      if (isMenuOpen) {
-                        setOpenMenuMessageId(null);
-                        setMenuAnchor(null);
-                      } else {
-                        const rect = (bubbleRef.current || e.currentTarget).getBoundingClientRect();
-                        setOpenMenuMessageId(message._id);
-                        setMenuAnchor({
-                          top: rect.top,
-                          bottom: rect.bottom,
-                          left: rect.left,
-                          right: rect.right,
-                          isMine,
-                        });
-                      }
+                      if (isMenuOpen) closeMenu();
+                      else handleOpenOptionsMenu(bubbleRef.current, e.timeStamp);
                     }}
                     className="w-6 h-6 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                     title="More options"

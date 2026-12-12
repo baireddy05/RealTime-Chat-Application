@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -164,7 +165,7 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
     !!authUser?._id && selectedTarget?.type === "user" && selectedTarget?.id === authUser._id;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--modal-backdrop)] animate-backdropIn">
+    <div className="media-stage fixed inset-0 z-50 flex items-center justify-center bg-[var(--modal-backdrop)] animate-backdropIn">
       {/* Top Floating Controls */}
       <div className="absolute top-[max(1rem,env(safe-area-inset-top))] inset-x-3 md:inset-x-8 z-20 pointer-events-none flex flex-col items-center gap-2 md:flex-row md:justify-between">
         <div className="bg-[var(--glass-heavy)] backdrop-blur-xl border border-[var(--glass-border)] rounded-full px-4 py-1.5 text-xs text-theme-muted pointer-events-auto flex items-center gap-2 shadow-glass">
@@ -361,14 +362,7 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <img
-                        src={
-                          authUser.profilePic ||
-                          `https://ui-avatars.com/api/?name=Saved&background=3b82f6&color=ffffff`
-                        }
-                        alt="Saved Messages"
-                        className="w-6 h-6 rounded-full bg-white/10 object-cover"
-                      />
+                      <span className="person-avatar w-6 h-6 text-sm shrink-0"><ChatAvatar icon="bookmark" /></span>
                       <span className="font-medium flex items-center gap-1.5">
                         <span className="material-symbols-outlined text-[14px]">bookmark</span>
                         Saved Messages (You)
@@ -427,11 +421,7 @@ const ImageModal = ({ images = [], initialIndex = 0, imageUrl, onClose }) => {
                           }`}
                         >
                           <div className="flex items-center gap-2">
-                            <img
-                              src={user.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.username || "User")}`}
-                              alt={user.username}
-                              className="w-6 h-6 rounded-full bg-white/10 object-cover"
-                            />
+                            <span className="person-avatar w-6 h-6 text-sm shrink-0"><ChatAvatar name={user.username} src={user.profilePic} /></span>
                             <span className="font-medium">{user.username}</span>
                           </div>
                           {isSelected && <Check size={14} className="text-accent-primary" />}

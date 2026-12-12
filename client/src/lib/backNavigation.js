@@ -94,7 +94,7 @@ class BackNavigationManager {
       } catch (err) {
         console.error("[PulseBack] Error executing back handler:", err);
       }
-    } else if (this.shouldUseHistoryApi()) {
+    } else if (this.shouldUseHistoryApi() && this.hasRootGuard && window.location.pathname === "/") {
       // Stack is empty - user is at the root screen (chat list) on mobile web
       const now = Date.now();
       if (now - this.lastExitPromptTime < 2000) {

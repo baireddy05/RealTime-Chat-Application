@@ -1,13 +1,14 @@
 {
   "name": "client",
   "private": true,
-  "version": "2.4.5",
+  "version": "2.4.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "postbuild": "node scripts/stamp-sw-dist.js",
     "lint": "oxlint",
+    "test": "node --test test/*.test.js",
     "preview": "vite preview",
     "cap:sync": "cap sync android",
     "cap:open": "cap open android",

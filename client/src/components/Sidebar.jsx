@@ -16,6 +16,7 @@ const SIDEBAR_LAZY_MODALS = [CreateGroupModal, LabelsManagerModal, ChannelsModal
 const SIDEBAR_SUSPENSE_FALLBACK = (
   <div className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] animate-backdropIn" />
 );
+import ChatAvatar from "./ChatAvatar";
 import MessageTicks from "./MessageTicks";
 import { soundManager, CHAT_TONES } from "../lib/sound";
 import { isChatLocked, isChatLockedAnywhere, setChatLocked, hasChatPin } from "../lib/chatLock";
@@ -25,12 +26,8 @@ import { useBackHandler } from "../lib/backNavigation";
 import { triggerHaptic } from "../lib/haptics";
 import { useAppUpdateStore } from "../lib/appUpdater";
 import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
-import {
-  describeCallLog,
-  formatCallDuration,
-  formatCallTimestamp,
-  matchesCallFilter,
-} from "../lib/callHistoryUtils";
+import { matchesCallFilter } from "../lib/callHistoryUtils";
+import CallLogRow from "./call/CallLogRow";
 
 const SidebarVersionLabel = () => {
   const nativeVersion = useAppUpdateStore((s) => s.nativeVersion);
@@ -95,6 +92,7 @@ const getMessageSnippet = (msg) => {
   if (msg.isDeleted || msg.text === "This message was deleted" || msg.decryptedText === "This message was deleted") {
     return "🚫 This message was deleted";
   }
+  if (msg.viewOnce) return msg.viewOnceOpened ? "View-once media opened" : "View-once media";
   if (msg.poll?.question) return `📊 ${msg.poll.question}`;
   if (msg.videoNote) return "🎥 Video note";
   if (msg.audio) return "🎤 Voice note";
@@ -139,6 +137,21 @@ const getResultChatName = (msg, rooms) => {
 };
 
 const MOBILE_TABS = ["chats", "updates", "groups", "calls"];
+
+function activateChatRow(event) {
+  if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();
+    event.currentTarget.click();
+  }
+}
+
+const InboxEmpty = ({ icon, title, children }) => (
+  <div className="inbox-empty text-center p-6 text-sm text-theme-muted">
+    <span aria-hidden="true" className="material-symbols-outlined">{icon}</span>
+    <h3 className="font-bold text-theme-main">{title}</h3>
+    {children}
+  </div>
+);
 
 const Sidebar = ({
   onChatSelect,
@@ -417,7 +430,6 @@ const Sidebar = ({
   const isCallHistoryLoading = useCallStore((s) => s.isCallHistoryLoading);
   const getCallHistory = useCallStore((s) => s.getCallHistory);
   const clearCallHistory = useCallStore((s) => s.clearCallHistory);
-  const startCall = useCallStore((s) => s.startCall);
 
   const uploadStatus = useChatStore((s) => s.uploadStatus);
   const [isCreatingStatus, setIsCreatingStatus] = useState(false);
@@ -567,6 +579,7 @@ const Sidebar = ({
       top: `${top}px`,
       right: `${right}px`,
       width: `${menuWidth}px`,
+      maxHeight: `calc(100dvh - ${top + padding}px - env(safe-area-inset-bottom, 0px))`,
       zIndex: 99999,
     };
   };
@@ -1005,7 +1018,7 @@ const Sidebar = ({
     const friendItems = filteredFriends.map((f) => ({ ...f, chatType: "user", _ts: getChatTimestamp(f) }));
 
     // Add Saved Messages (Self Chat)
-    if (authUser && !friendItems.some((f) => f._id?.toString() === authUser._id?.toString())) {
+    if (authUser && "saved messages".includes(searchQuery.trim().toLowerCase()) && !friendItems.some((f) => f._id?.toString() === authUser._id?.toString())) {
       friendItems.push({
         ...authUser,
         chatType: "user",
@@ -1017,7 +1030,7 @@ const Sidebar = ({
     const combined = [...roomItems, ...channelItems, ...friendItems];
     combined.sort((a, b) => b._ts - a._ts);
     return pinFirst(combined);
-  }, [filteredRooms, filteredChannels, filteredFriends, authUser, getChatTimestamp, pinFirst]);
+  }, [filteredRooms, filteredChannels, filteredFriends, authUser, getChatTimestamp, pinFirst, searchQuery]);
 
   // Compute Unread lists
   const unreadChats = useMemo(() => {
@@ -1112,7 +1125,8 @@ const Sidebar = ({
         onTouchMove={cancelCardLongPress}
         onTouchEnd={cancelCardLongPress}
         onTouchCancel={cancelCardLongPress}
-        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card animate-card-enter ${
+        data-current={isSelected} data-unread={unread > 0}
+        className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card animate-card-enter ${
           isSelected
             ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
             : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
@@ -1127,21 +1141,15 @@ const Sidebar = ({
             const rect = e.currentTarget.getBoundingClientRect();
             openChatMenu(menuChat, { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
           }}
-          className="hidden md:flex absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
+          className="hidden md:flex focus:opacity-100 absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
         >
           <span className="material-symbols-outlined text-lg">more_vert</span>
         </button>
-        <div
-          className={`relative shrink-0 flex items-center justify-center w-10 h-10 rounded-2xl transition-all duration-150 ${
-            isSelected
-              ? "bg-white text-zinc-900 dark:bg-[#0d0c11] dark:text-white shadow-md font-bold scale-105"
-              : "bg-black/5 border border-black/10 text-zinc-600 group-hover:text-zinc-900 group-hover:scale-105 dark:bg-white/5 dark:border-white/10 dark:text-zinc-400 dark:group-hover:text-white"
-          }`}
-        >
-          <span className="material-symbols-outlined text-xl">{room.isChannel ? "campaign" : "groups"}</span>
+        <div className="inbox-avatar relative shrink-0 w-10 h-10">
+          <ChatAvatar name={room.name} src={room.avatar} icon={room.isChannel ? "campaign" : "groups"} />
         </div>
 
-        <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+        <div role="button" tabIndex={0} onKeyDown={activateChatRow} className="inbox-copy flex-1 min-w-0 flex items-center justify-between gap-2">
           <div className="flex-1 min-w-0 flex flex-col">
             <div className="flex items-center gap-1 min-w-0">
               <span
@@ -1193,12 +1201,12 @@ const Sidebar = ({
             </div>
           </div>
 
-          <div className="shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
+          <div className="inbox-meta shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
             <span className={`text-[10px] font-mono leading-none flex items-center gap-1 ${isSelected ? "text-zinc-300 dark:text-zinc-600 font-medium" : "text-zinc-400 dark:text-zinc-500"}`}>
               {(authUser?.pinnedChats || []).some((id) => id?.toString() === roomId) && (
                 <span className="material-symbols-outlined text-[11px]">push_pin</span>
               )}
-              {timeStr || "Active"}
+              {timeStr}
             </span>
             {unread > 0 && (
               <span
@@ -1273,7 +1281,8 @@ const Sidebar = ({
         onTouchMove={cancelCardLongPress}
         onTouchEnd={cancelCardLongPress}
         onTouchCancel={cancelCardLongPress}
-        className={`group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card animate-card-enter ${
+        data-current={isSelected} data-unread={unread > 0}
+        className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card animate-card-enter ${
           isSelected
             ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
             : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
@@ -1288,30 +1297,21 @@ const Sidebar = ({
             const rect = e.currentTarget.getBoundingClientRect();
             openChatMenu(menuChat, { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
           }}
-          className="hidden md:flex absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
+          className="hidden md:flex focus:opacity-100 absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
         >
           <span className="material-symbols-outlined text-lg">more_vert</span>
         </button>
-        <div className="relative shrink-0 w-10 h-10">
-          <img
-            className={`w-full h-full rounded-full object-cover bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 ${
-              unviewedStoryUsers.has(friendId) ? "ring-2 ring-emerald-500 ring-offset-1 ring-offset-transparent" : ""
-            }`}
-            alt={isSelfChat ? "Saved Messages" : friend.username}
-            src={
-              isSelfChat
-                ? friend.profilePic || `https://ui-avatars.com/api/?name=Saved&background=3b82f6&color=ffffff`
-                : friend.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(friend.username)}&background=27272a&color=ffffff`
-            }
-          />
-          {isOnline && (
+        <div className="inbox-avatar relative shrink-0 w-10 h-10">
+          <ChatAvatar name={friend.username} src={isSelfChat ? null : friend.profilePic}
+            icon={isSelfChat ? "bookmark" : undefined} story={unviewedStoryUsers.has(friendId)} />
+          {isOnline && !isSelfChat && (
             <span
               className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ring-2 ring-white dark:ring-[#121117] z-10 bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]"
             />
           )}
         </div>
 
-        <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+        <div role="button" tabIndex={0} onKeyDown={activateChatRow} className="inbox-copy flex-1 min-w-0 flex items-center justify-between gap-2">
           <div className="flex-1 min-w-0 flex flex-col">
             <div className="flex items-center gap-1 min-w-0">
               <span
@@ -1320,7 +1320,7 @@ const Sidebar = ({
                 }`}
               >
                 {isSelfChat ? (
-                  <div className="flex items-center gap-1"><span className="material-symbols-outlined text-[14px]">bookmark</span>Saved Messages (You)</div>
+                  "Saved Messages"
                 ) : (
                   friend.username
                 )}
@@ -1357,17 +1357,17 @@ const Sidebar = ({
                   <span className="truncate">{previewText}</span>
                 </>
               ) : (
-                <span className="truncate opacity-75">{isOnline ? "Online" : "Offline"}</span>
+                <span className="truncate opacity-75">{isSelfChat ? "Your private notes" : isOnline ? "Online" : "Offline"}</span>
               )}
             </div>
           </div>
 
-          <div className="shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
+          <div className="inbox-meta shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
             <span className={`text-[10px] font-mono leading-none flex items-center gap-1 ${isSelected ? "text-zinc-300 dark:text-zinc-600 font-medium" : "text-zinc-400 dark:text-zinc-500"}`}>
               {(authUser?.pinnedChats || []).some((id) => id?.toString() === friendId) && (
                 <span className="material-symbols-outlined text-[11px]">push_pin</span>
               )}
-              {timeStr || (isOnline ? "Online" : "")}
+              {timeStr}
             </span>
             {unread > 0 && (
               <span
@@ -1392,7 +1392,7 @@ const Sidebar = ({
   };
 
   const renderUpdatesTabContent = () => (
-    <div className="space-y-3 p-1">
+    <div className="updates-page space-y-3 p-1">
       <div className="flex items-center justify-between px-1 pt-1">
         <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-900 dark:text-white">Status</span>
         <button
@@ -1424,13 +1424,7 @@ const Sidebar = ({
         className="flex items-center gap-3 p-2.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 cursor-pointer hover:bg-black/[0.05] dark:hover:bg-white/[0.08] bouncy-card animate-card-enter"
       >
         <div className="relative shrink-0">
-          <img
-            src={authUser?.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(authUser?.username || "You")}&background=27272a&color=ffffff`}
-            alt="My status"
-            className={`w-11 h-11 rounded-full object-cover border border-black/10 dark:border-white/10 ${
-              (myStatuses || []).length > 0 ? "ring-2 ring-accent-primary p-0.5" : ""
-            }`}
-          />
+          <div className="w-12 h-12"><ChatAvatar name={authUser?.username} src={authUser?.profilePic} story={myStatuses?.length > 0} /></div>
           <button
             type="button"
             onClick={(e) => {
@@ -1577,9 +1571,7 @@ const Sidebar = ({
         Recent updates
       </div>
       {(networkStatuses || []).length === 0 ? (
-        <div className="p-6 text-center text-xs text-zinc-500 dark:text-zinc-400 bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10 rounded-2xl">
-          No status updates yet. Swipe back to Chats or tap + on My status.
-        </div>
+        <InboxEmpty icon="motion_photos_on" title="No updates yet">New stories from your contacts will appear here.</InboxEmpty>
       ) : (
         <div className="space-y-1">
           {(networkStatuses || []).map((person, idx) => (
@@ -1589,11 +1581,9 @@ const Sidebar = ({
               className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer bouncy-card animate-card-enter"
               style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
             >
-              <img
-                src={person.stories?.[0]?.mediaUrl || person.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(person.user || "User")}&background=27272a&color=ffffff`}
-                alt={person.user}
-                className="w-10 h-10 rounded-full object-cover ring-2 ring-emerald-500/70 p-0.5 shrink-0"
-              />
+              <div className="w-12 h-12 shrink-0">
+                <ChatAvatar name={person.user} src={person.stories?.[0]?.mediaUrl || person.avatar} story />
+              </div>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{person.user}</p>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -1604,35 +1594,29 @@ const Sidebar = ({
           ))}
         </div>
       )}
-      <p className="text-center text-[10px] text-zinc-400 dark:text-zinc-500 px-6 pt-1">
-        Tip: swipe left / right anywhere here to switch tabs like WhatsApp.
-      </p>
     </div>
   );
 
   const renderGroupsTabContent = () => (
-    <div className="space-y-2 p-1">
-      <button
-        type="button"
-        onClick={handleOpenGroupModal}
-        className="w-full flex items-center gap-3 p-3 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-black shadow-sm bouncy-card animate-card-enter"
-      >
-        <span className="w-10 h-10 rounded-2xl bg-white/15 dark:bg-black/10 flex items-center justify-center shrink-0">
-          <span className="material-symbols-outlined text-xl">group_add</span>
-        </span>
-        <span className="text-left min-w-0">
-          <span className="block text-xs font-bold">New group</span>
-          <span className="block text-[11px] opacity-70 truncate">Create a group with your contacts</span>
-        </span>
-      </button>
+    <div className="group-page space-y-2 p-1">
+      <div className="group-actions">
+        <button type="button" onClick={handleOpenGroupModal}>
+          <span className="material-symbols-outlined" aria-hidden="true">group_add</span>
+          New group
+        </button>
+        {onOpenJoinGroup && (
+          <button type="button" onClick={onOpenJoinGroup}>
+            <Ticket size={23} />
+            Join with code
+          </button>
+        )}
+      </div>
       <div className="px-1 pt-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
         <span>Your groups</span>
         <span className="font-mono">{sortedRooms.length}</span>
       </div>
       {sortedRooms.length === 0 ? (
-        <div className="p-8 text-center text-xs text-zinc-500">
-          No groups yet. Tap New group above to create one.
-        </div>
+        <InboxEmpty icon="groups" title="No groups yet">Create a group above or join one with a code.</InboxEmpty>
       ) : (
         sortedRooms.map(renderRoomCard)
       )}
@@ -1645,30 +1629,15 @@ const Sidebar = ({
       matchesCallFilter(log, myId, callsFilter, searchQuery)
     );
 
-    const startRedial = (other, otherId, callType) => {
-      if (!otherId) return;
-      soundManager.initContext();
-      startCall({
-        targetUser: {
-          _id: otherId,
-          id: otherId,
-          name: other?.username || "User",
-          username: other?.username || "User",
-          profilePic: other?.profilePic || "",
-          authName: authUser?.username,
-        },
-        callType,
-      });
-    };
-
     return (
-      <div className="space-y-2 p-1">
-        <div className="flex items-center justify-between px-1 pt-1">
+      <div className="call-page space-y-2 p-1">
+        <div className="call-filters flex items-center justify-between px-1 pt-1">
           <div className="flex items-center gap-1.5">
             {["all", "missed"].map((tab) => (
               <button
                 key={tab}
                 type="button"
+                aria-pressed={callsFilter === tab}
                 onClick={() => setCallsFilter(tab)}
                 className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize bouncy-pill cursor-pointer transition-colors ${
                   callsFilter === tab
@@ -1676,7 +1645,7 @@ const Sidebar = ({
                     : "bg-black/[0.04] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300"
                 }`}
               >
-                {tab}
+                {tab === "all" ? "All" : "Missed"}
               </button>
             ))}
           </div>
@@ -1729,66 +1698,13 @@ const Sidebar = ({
             Loading calls…
           </div>
         ) : filteredCalls.length === 0 ? (
-          <div className="p-8 text-center text-xs text-zinc-500">
-            {(callHistory || []).length === 0
-              ? "No calls yet. Your recent calls will appear here."
-              : "No matching calls."}
-          </div>
+          <InboxEmpty icon="call" title={callHistory?.length ? "No matching calls" : "No calls yet"}>
+            {callHistory?.length ? "Try a different filter." : "Start a voice or video call from a chat."}
+          </InboxEmpty>
         ) : (
-          filteredCalls.slice(0, 30).map((log, idx) => {
-            const { other, otherId, missed, label, tone } = describeCallLog(log, myId);
-            const duration = formatCallDuration(log.durationSec);
-            const isSelf = myId && otherId && String(otherId) === myId;
-            return (
-              <div
-                key={log._id}
-                onClick={() => {
-                  if (!isSelf && otherId) {
-                    useChatStore.getState().openChatById?.(otherId, "user", other);
-                  }
-                }}
-                className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 bouncy-card animate-card-enter cursor-pointer"
-                style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src={other?.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(other?.username || "User")}&background=27272a&color=ffffff`}
-                    alt={other?.username}
-                    className="w-9 h-9 rounded-full object-cover border border-black/10 dark:border-white/10 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className={`text-xs font-semibold truncate ${missed ? "text-rose-500" : "text-zinc-900 dark:text-white"}`}>
-                      {other?.username || "User"}
-                    </p>
-                    <p className={`text-[10px] truncate ${missed ? tone : "text-zinc-500 dark:text-zinc-400"}`}>
-                      {label} • {log.callType === "audio" ? "Voice" : "Video"}
-                      {duration ? ` • ${duration}` : ""} • {formatCallTimestamp(log.startedAt)}
-                    </p>
-                  </div>
-                </div>
-                {!isSelf && (
-                  <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => startRedial(other, otherId, "audio")}
-                      className="p-2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 bouncy-icon cursor-pointer"
-                      title="Voice Call"
-                    >
-                      <span className="material-symbols-outlined text-[17px]">call</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startRedial(other, otherId, "video")}
-                      className="p-2 rounded-full bg-accent-primary/15 text-accent-primary hover:bg-accent-primary/25 bouncy-icon cursor-pointer"
-                      title="Video Call"
-                    >
-                      <span className="material-symbols-outlined text-[17px]">videocam</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })
+          filteredCalls.slice(0, 30).map(log => (
+            <CallLogRow key={log._id} log={log} user={authUser} />
+          ))
         )}
       </div>
     );
@@ -1797,11 +1713,12 @@ const Sidebar = ({
   return (
     <section
       aria-label="Chats List"
-      className="h-full flex flex-col p-0 md:p-3 text-on-surface select-none overflow-hidden transition-colors duration-200 bg-transparent"
+      data-tab={mobileTab}
+      className="inbox h-full flex flex-col p-0 md:p-3 text-on-surface select-none overflow-hidden transition-colors duration-200 bg-transparent"
     >
       {/* 1. Sleek Top Header Bar with Actions */}
       <div
-        className="flex flex-col gap-2 pb-2 px-3 sm:px-4 border-b border-[var(--glass-border)] md:border-b-0 bg-[var(--glass-header)] md:bg-transparent backdrop-blur-2xl md:backdrop-blur-none"
+        className="inbox-head flex flex-col gap-2 pb-2 px-3 sm:px-4 border-b border-[var(--glass-border)] md:border-b-0 bg-[var(--glass-header)] md:bg-transparent backdrop-blur-2xl md:backdrop-blur-none"
         style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 10px)" }}
       >
         <div className="flex items-center justify-between pt-1">
@@ -1811,17 +1728,9 @@ const Sidebar = ({
                 type="button"
                 onClick={onOpenProfile}
                 className="md:hidden relative shrink-0 w-8 h-8 bouncy-icon cursor-pointer"
-                title="Open Profile & Status"
+                aria-label="Open Profile & Status" title="Open Profile & Status"
               >
-                <img
-                  src={
-                    authUser?.profilePic ||
-                    `https://ui-avatars.com/api/?name=${encodeURIComponent(authUser?.username || "User")}&background=27272a&color=ffffff&bold=true`
-                  }
-                  alt={authUser?.username || "User"}
-                  className="w-full h-full rounded-full object-cover border border-black/10 dark:border-white/15"
-                />
-                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#121117] z-10" />
+                <ChatAvatar name={authUser?.username} src={authUser?.profilePic} />
               </button>
             )}
             <div className="flex items-center cursor-pointer bouncy-pill" onClick={() => setSelectedChat(null)}>
@@ -1837,28 +1746,17 @@ const Sidebar = ({
               <button
                 onClick={onOpenStatus}
                 className="md:hidden p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
-                title="Status Stories"
+                aria-label="Status Stories" title="Status Stories"
                 type="button"
               >
                 <span className="material-symbols-outlined text-xl">motion_photos_on</span>
               </button>
             )}
 
-            {/* New Group Button (Mobile Only) */}
-            <button
-              onClick={handleOpenGroupModal}
-              className="md:hidden p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
-              title="New Group"
-              type="button"
-            >
-              <span className="material-symbols-outlined text-xl">group_add</span>
-            </button>
-
-            {/* Add Contact Button (Mobile Only) */}
             <button
               onClick={onOpenAddFriend}
-              className="md:hidden relative p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
-              title="Add Contact"
+              className="relative p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
+              aria-label="Add Contact" title="Add Contact"
               type="button"
             >
               <span className="material-symbols-outlined text-xl">person_add</span>
@@ -1886,7 +1784,7 @@ const Sidebar = ({
                   setShowOptionsDropdown(!showOptionsDropdown);
                 }}
                 className="p-2 md:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
-                title="More options"
+                aria-expanded={showOptionsDropdown} aria-label="More options" title="More options"
                 type="button"
               >
                 <span className="material-symbols-outlined text-xl md:text-lg">more_vert</span>
@@ -1905,6 +1803,7 @@ const Sidebar = ({
             </span>
             <input
               ref={searchInputRef}
+              aria-label="Search conversations and contacts"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-9 sm:pr-11 py-2 rounded-full text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-400/50 dark:focus:ring-white/40 transition-all bg-black/[0.04] dark:bg-white/5 border border-black/10 dark:border-white/10"
@@ -1916,13 +1815,13 @@ const Sidebar = ({
                 type="button"
                 onClick={() => setSearchQuery("")}
                 className="absolute right-3 p-0.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white bouncy-icon"
-                title="Clear search"
+                aria-label="Clear search" title="Clear search"
               >
                 <span className="material-symbols-outlined text-sm">close</span>
               </button>
             ) : (
               <kbd className="hidden sm:inline-block absolute right-3 px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-zinc-500 dark:text-zinc-400 font-mono text-[9px] pointer-events-none">
-                ⌘K
+                {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}
               </kbd>
             )}
           </div>
@@ -1930,7 +1829,7 @@ const Sidebar = ({
 
         {/* Category Filter Tabs: All, Unread, Requests, Groups, Direct — Chats tab only on mobile */}
         <div className={`relative select-none px-3 sm:px-4 ${mobileTab === "chats" ? "" : "hidden"}`}>
-          <div ref={tabsRef} className="relative flex items-center gap-1 overflow-x-auto no-scrollbar pt-1.5 pb-1">
+          <div ref={tabsRef} className="inbox-filters relative flex items-center gap-1 overflow-x-auto no-scrollbar pt-1.5 pb-1">
             {filterIndicator.visible && (
               <span
                 aria-hidden="true"
@@ -1945,7 +1844,7 @@ const Sidebar = ({
               />
             )}
             <button
-              data-filter-tab="all"
+              data-filter-tab="all" aria-pressed={activeFilter === "all"}
               onClick={() => setActiveFilter("all")}
             className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "all"
@@ -1959,7 +1858,7 @@ const Sidebar = ({
           </button>
 
           <button
-            data-filter-tab="unread"
+            data-filter-tab="unread" aria-pressed={activeFilter === "unread"}
             onClick={() => setActiveFilter("unread")}
             className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "unread"
@@ -1982,7 +1881,7 @@ const Sidebar = ({
 
           {pendingCount > 0 && (
             <button
-              data-filter-tab="requests"
+              data-filter-tab="requests" aria-pressed={activeFilter === "requests"}
               onClick={() => setActiveFilter("requests")}
               className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
                 activeFilter === "requests"
@@ -2004,7 +1903,7 @@ const Sidebar = ({
           )}
 
           <button
-            data-filter-tab="groups"
+            data-filter-tab="groups" aria-pressed={activeFilter === "groups"}
             onClick={() => setActiveFilter("groups")}
             className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "groups"
@@ -2018,7 +1917,7 @@ const Sidebar = ({
           </button>
 
           <button
-            data-filter-tab="channels"
+            data-filter-tab="channels" aria-pressed={activeFilter === "channels"}
             onClick={() => setActiveFilter("channels")}
             className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "channels"
@@ -2032,7 +1931,7 @@ const Sidebar = ({
           </button>
 
           <button
-            data-filter-tab="direct"
+            data-filter-tab="direct" aria-pressed={activeFilter === "direct"}
             onClick={() => setActiveFilter("direct")}
             className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "direct"
@@ -2046,7 +1945,7 @@ const Sidebar = ({
           </button>
 
           <button
-            data-filter-tab="archived"
+            data-filter-tab="archived" aria-pressed={activeFilter === "archived"}
             onClick={() => setActiveFilter("archived")}
             className={`relative z-10 flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium shrink-0 bouncy-pill ${
               activeFilter === "archived"
@@ -2062,7 +1961,7 @@ const Sidebar = ({
             <>
               <div
                 className="absolute left-0 top-0 bottom-0 w-7 pointer-events-none"
-                style={{ background: "linear-gradient(to right, rgb(var(--bg-sidebar-rgb)), transparent)" }}
+                style={{ background: "linear-gradient(to right, var(--mobile-page, rgb(var(--bg-sidebar-rgb))), transparent)" }}
               />
               <button
                 type="button"
@@ -2078,7 +1977,7 @@ const Sidebar = ({
             <>
               <div
                 className="absolute right-0 top-0 bottom-0 w-7 pointer-events-none"
-                style={{ background: "linear-gradient(to left, rgb(var(--bg-sidebar-rgb)), transparent)" }}
+                style={{ background: "linear-gradient(to left, var(--mobile-page, rgb(var(--bg-sidebar-rgb))), transparent)" }}
               />
               <button
                 type="button"
@@ -2435,10 +2334,11 @@ const Sidebar = ({
         onTouchMove={handlePagerTouchMove}
         onTouchEnd={handlePagerTouchEnd}
         onTouchCancel={handlePagerTouchEnd}
-        className="flex-1 min-h-0 overflow-hidden touch-pan-y"
+        className="inbox-pager flex-1 min-h-0 overflow-hidden touch-pan-y"
       >
         <div
           ref={pagerTrackRef}
+          data-inbox-pages
           className="flex h-full"
           style={{
             transform: `translate3d(${-mobileTabIndex * viewportW + (isPagerDragging ? gestureRef.current?.dx || 0 : 0)}px, 0, 0)`,
@@ -2454,18 +2354,7 @@ const Sidebar = ({
             onTouchCancel={handleListTouchEnd}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
-            <div key={activeFilter} className="space-y-1 px-0.5 pt-0.5 pb-1 animate-tab-flow">
-        {/* Empty States */}
-        {activeFilter === "unread" && totalUnreadCount === 0 && (
-          <div className="p-8 text-center text-zinc-500 text-xs">No unread chats.</div>
-        )}
-        {activeFilter === "groups" && filteredRooms.length === 0 && (
-          <div className="p-8 text-center text-zinc-500 text-xs">No groups found.</div>
-        )}
-        {activeFilter === "direct" && filteredFriends.length === 0 && (
-          <div className="p-8 text-center text-zinc-500 text-xs">No direct contacts yet.</div>
-        )}
-
+            <div key={activeFilter} className="inbox-stream space-y-1 px-0.5 pt-0.5 pb-1 animate-tab-flow">
         {/* Requests Tab Dedicated View */}
         {activeFilter === "requests" && (
           <div className="space-y-2 p-1">
@@ -2537,19 +2426,27 @@ const Sidebar = ({
         {activeFilter === "all" && (
           visibleChatsList.length === 0 ? (
             <div className="p-8 text-center text-zinc-500 text-xs">
-              No conversations yet. Start a chat or create a group!
+              {searchQuery.trim() ? "No matching conversations" : "Start a chat or create a group."}
             </div>
           ) : (
             visibleChatsList.map(renderChatCard)
           )
         )}
 
+        {activeFilter === "all" && !activeLabelFilter && !searchQuery.trim() &&
+          allChats.length === 1 && allChats[0].isSelfChat && onOpenAddFriend && (
+            <div className="md:hidden">
+              <InboxEmpty icon="chat" title="Start a conversation">
+                <p>Add a contact to send your first message.</p>
+                <button type="button" onClick={onOpenAddFriend}>Find people</button>
+              </InboxEmpty>
+            </div>
+          )}
+
         {/* ARCHIVED TAB: Unified Chat Stream for Archived Chats */}
         {activeFilter === "archived" && (
           visibleChatsList.length === 0 ? (
-            <div className="p-8 text-center text-zinc-500 text-xs">
-              No archived chats.
-            </div>
+            <InboxEmpty icon="chat" title="No archived chats">Chats you archive will appear here.</InboxEmpty>
           ) : (
             visibleChatsList.map(renderChatCard)
           )
@@ -2558,9 +2455,7 @@ const Sidebar = ({
         {/* UNREAD TAB: Unified Unread Stream */}
         {activeFilter === "unread" && (
           unreadChats.length === 0 ? (
-            <div className="p-8 text-center text-zinc-500 text-xs">
-              No unread messages.
-            </div>
+            <InboxEmpty icon="check" title="All caught up">No unread messages.</InboxEmpty>
           ) : (
             unreadChats.map(renderChatCard)
           )
@@ -2662,6 +2557,7 @@ const Sidebar = ({
           />
           <div
             ref={optionsMenuRef}
+            data-inbox-menu
             style={{ ...getOptionsDropdownStyle(), backgroundColor: "var(--glass-heavy-opaque, #0a1812)" }}
             onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
@@ -2725,6 +2621,14 @@ const Sidebar = ({
                 <span>Install Pulse PWA</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => { handleOpenGroupModal(); setShowOptionsDropdown(false); }}
+              className="md:hidden w-full flex items-center px-3.5 py-2.5 text-theme-main font-medium"
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">group_add</span>
+              New Group
+            </button>
             {onOpenJoinGroup && (
               <button
                 onClick={() => { onOpenJoinGroup(); setShowOptionsDropdown(false); }}
@@ -2762,7 +2666,7 @@ const Sidebar = ({
               className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px] text-accent-primary">settings</span>
-              <span>Settings & Animations</span>
+              <span>Settings</span>
             </button>
 
             {logout && (
@@ -2987,7 +2891,7 @@ const Sidebar = ({
       <nav
         ref={mobileNavRef}
         aria-label="Primary"
-        className="relative md:hidden shrink-0 w-full border-t border-[var(--glass-border)] bg-[var(--glass-header)] backdrop-blur-2xl px-2 pt-1.5 grid grid-cols-4 z-30"
+        className="inbox-nav relative md:hidden shrink-0 w-full border-t border-[var(--glass-border)] bg-[var(--glass-header)] backdrop-blur-2xl px-2 pt-1.5 grid grid-cols-4 z-30"
         style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 18px)" }}
       >
         {mobileNavIndicator.visible && (
@@ -3004,6 +2908,7 @@ const Sidebar = ({
           />
         )}
         <button
+          aria-current={mobileTab === "chats" ? "page" : undefined}
           type="button"
           onClick={() => {
             setSelectedChat(null);
@@ -3016,7 +2921,7 @@ const Sidebar = ({
           }`}
         >
           <span
-            data-mobile-nav="chats"
+            aria-hidden="true" data-mobile-nav="chats"
             className="relative flex items-center justify-center w-12 h-7 rounded-full"
           >
             <span
@@ -3035,6 +2940,7 @@ const Sidebar = ({
         </button>
 
         <button
+          aria-current={mobileTab === "updates" ? "page" : undefined}
           type="button"
           onClick={() => { setSearchQuery(""); setMobileTab("updates"); }}
           className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
@@ -3042,7 +2948,7 @@ const Sidebar = ({
           }`}
         >
           <span
-            data-mobile-nav="updates"
+            aria-hidden="true" data-mobile-nav="updates"
             className="relative flex items-center justify-center w-12 h-7 rounded-full"
           >
             <span
@@ -3059,6 +2965,7 @@ const Sidebar = ({
         </button>
 
         <button
+          aria-current={mobileTab === "groups" ? "page" : undefined}
           type="button"
           onClick={() => { setSearchQuery(""); setMobileTab("groups"); }}
           className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
@@ -3066,7 +2973,7 @@ const Sidebar = ({
           }`}
         >
           <span
-            data-mobile-nav="groups"
+            aria-hidden="true" data-mobile-nav="groups"
             className="flex items-center justify-center w-12 h-7 rounded-full"
           >
             <span
@@ -3080,6 +2987,7 @@ const Sidebar = ({
         </button>
 
         <button
+          aria-current={mobileTab === "calls" ? "page" : undefined}
           type="button"
           onClick={() => { setSearchQuery(""); setMobileTab("calls"); }}
           className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
@@ -3087,7 +2995,7 @@ const Sidebar = ({
           }`}
         >
           <span
-            data-mobile-nav="calls"
+            aria-hidden="true" data-mobile-nav="calls"
             className="flex items-center justify-center w-12 h-7 rounded-full"
           >
             <span

@@ -21,23 +21,9 @@ axiosInstance.interceptors.request.use((config) => {
   return config;
 });
 
-// Set once the direct store fallback below has fired, so concurrent 401s
-// can't each trigger their own reset cascade.
-let unauthorizedFallbackFired = false;
-
 // On 401 (expired/invalid token), clear auth so the app returns to login instead of looping
 axiosInstance.interceptors.response.use(
-  (res) => {
-    const reqUrl = res?.config?.url || "";
-    if (
-      reqUrl.includes("/auth/login") ||
-      reqUrl.includes("/auth/signup") ||
-      reqUrl.includes("/auth/check")
-    ) {
-      unauthorizedFallbackFired = false;
-    }
-    return res;
-  },
+  (res) => res,
   (error) => {
     if (error?.response?.status === 401 && !error.config?._retryAuth) {
       const url = error.config?.url || "";
@@ -51,26 +37,16 @@ axiosInstance.interceptors.response.use(
         !url.includes("/auth/reset-password")
       ) {
         try {
+          // A late response from an earlier account must not sign out a new one.
+          const current = localStorage.getItem("pulse-token");
+          if (current && error.config.headers?.Authorization !== "Bearer " + current) {
+            return Promise.reject(error);
+          }
           localStorage.removeItem("pulse-token");
         } catch {}
-        // Primary path: event handled by useAuthStore (avoids a static import
-        // cycle). Fallback: if the store module hasn't loaded yet and nobody
-        // handles the event, reset it directly after a tick.
         try {
           window.dispatchEvent(new CustomEvent("pulse:unauthorized"));
         } catch {}
-        setTimeout(() => {
-          if (unauthorizedFallbackFired) return;
-          unauthorizedFallbackFired = true;
-          import("../store/useAuthStore").then(({ useAuthStore }) => {
-            try {
-              if (useAuthStore.getState().authUser) {
-                useAuthStore.setState({ authUser: null });
-                useAuthStore.getState().disconnectSocket?.();
-              }
-            } catch {}
-          }).catch(() => {});
-        }, 1500);
       }
     }
     return Promise.reject(error);

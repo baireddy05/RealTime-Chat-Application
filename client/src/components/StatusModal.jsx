@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useState, useEffect, useCallback } from "react";
 import { X, ChevronRight, ChevronLeft, Trash2, MessageCircle, Eye, Loader } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
@@ -242,7 +243,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
 
   return (
     <div 
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center animate-backdropIn p-4 max-md:p-0 select-none"
+      className="story-stage fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center animate-backdropIn p-4 max-md:p-0 select-none"
       onClick={onClose}
     >
       {/* Story Viewer Overlay */}
@@ -476,11 +477,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
                   {viewersList.map((v) => (
                     <div key={v._id} className="flex items-center justify-between gap-2 py-1.5">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={v.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(v.username || "User")}&background=27272a&color=ffffff`}
-                          alt={v.username}
-                          className="w-8 h-8 rounded-full object-cover border border-white/20"
-                        />
+                        <span className="person-avatar w-8 h-8 text-sm shrink-0"><ChatAvatar name={v.username} src={v.profilePic} /></span>
                         <span className="text-xs font-semibold text-white truncate">{v.username}</span>
                       </div>
                       <span className="text-[10px] text-white/60 shrink-0">

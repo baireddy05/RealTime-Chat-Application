@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Search, Send, Forward, Check } from "lucide-react";
@@ -95,11 +96,11 @@ const ForwardModal = ({ message, messages, onClose }) => {
   const modalContent = (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
+      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
+        data-panel="Forward" role="dialog" aria-modal="true" aria-label="Forward" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-hover)]">
@@ -115,7 +116,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
             </div>
           </div>
 
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
@@ -164,14 +165,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <img
-                        src={
-                          selfEntry.profilePic ||
-                          `https://ui-avatars.com/api/?name=Saved&background=3b82f6&color=ffffff`
-                        }
-                        alt="Saved Messages"
-                        className="w-7 h-7 rounded-full object-cover border border-[var(--glass-border)]"
-                      />
+                      <span className="person-avatar w-7 h-7 text-sm shrink-0"><ChatAvatar icon="bookmark" /></span>
                       <span className="text-xs font-medium truncate text-theme-main flex items-center gap-1">
                         <span className="material-symbols-outlined text-[14px]">bookmark</span>
                         Saved Messages (You)
@@ -266,14 +260,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <img
-                              src={
-                                friend.profilePic ||
-                                `https://ui-avatars.com/api/?name=${encodeURIComponent(friend.username || "User")}&background=2563eb&color=ffffff`
-                              }
-                              alt={friend.username}
-                              className="w-7 h-7 rounded-full object-cover border border-[var(--glass-border)]"
-                            />
+                            <span className="person-avatar w-7 h-7 text-sm shrink-0"><ChatAvatar name={friend.username} src={friend.profilePic} /></span>
                             <span className="text-xs font-medium truncate text-theme-main">
                               {friend.username}
                             </span>
