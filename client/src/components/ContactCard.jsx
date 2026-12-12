@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useEffect, useRef, useState } from "react";
 import { 
   Phone, 
@@ -94,8 +95,6 @@ const ContactCard = ({ contact, isMine = false }) => {
     }
   };
 
-  const avatarSrc = profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(contactName)}&background=3b82f6&color=ffffff&bold=true`;
-
   return (
     <div 
       className="rounded-2xl overflow-hidden my-1.5 transition-all border select-none w-full max-w-sm text-current shadow-sm"
@@ -110,14 +109,10 @@ const ContactCard = ({ contact, isMine = false }) => {
       <div className="p-3 sm:p-3.5 flex items-center gap-3">
         {/* Avatar */}
         <div
-          className="relative w-12 h-12 rounded-2xl overflow-hidden shrink-0 border shadow-sm bg-black/10"
+          className="relative w-12 h-12 rounded-full overflow-hidden shrink-0 border shadow-sm bg-black/10"
           style={{ borderColor: "color-mix(in srgb, currentColor 20%, transparent)" }}
         >
-          <img
-            src={avatarSrc}
-            alt={contactName}
-            className="w-full h-full object-cover"
-          />
+          <ChatAvatar src={profilePic} name={contactName} />
           {contactUserId && (
             <div className="absolute -bottom-0.5 -right-0.5 bg-accent-primary text-white p-0.5 rounded-full ring-2 ring-black/20">
               <ShieldCheck size={10} />

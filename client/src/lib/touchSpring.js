@@ -1,7 +1,7 @@
 const BOUNCE_TARGET_SELECTOR =
   "button, [role='button'], .bouncy-card, .bouncy-pill, .bouncy-icon, .reaction-pill";
 
-const MIN_PRESS_MS = 75;
+const MIN_PRESS_MS = 58;
 const DRAG_CANCEL_PX = 10;
 
 let initialized = false;
@@ -10,7 +10,7 @@ let initialized = false;
  * Mobile WebViews delay/suppress CSS `:active` during quick taps inside
  * scrollable lists (`overflow-y-auto`). This lightweight global listener gives
  * immediate squish feedback on touchstart/pointerdown and holds it briefly so
- * even a 30ms tap visibly springs back with CSS overshoot on release.
+ * even a 30ms tap still has a brief, visible release.
  */
 export function initTouchSpringFeedback() {
   if (initialized || typeof window === "undefined" || typeof document === "undefined") {
@@ -56,7 +56,7 @@ export function initTouchSpringFeedback() {
   window.addEventListener(
     "pointerdown",
     (e) => {
-      if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+      if (!e.isPrimary || (e.pointerType !== "touch" && e.pointerType !== "pen")) return;
       const target = e.target?.closest?.(BOUNCE_TARGET_SELECTOR);
       if (
         !target ||

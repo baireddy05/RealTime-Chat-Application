@@ -24,8 +24,8 @@ test.describe('Chat & Messaging Features', () => {
     // Before clicking a chat, the empty state should be visible ONLY on desktop.
     // On mobile, the chat list takes the full screen initially.
     if (!isMobile) {
-      await expect(page.getByText('Pulse Web Messenger')).toBeVisible();
-      await expect(page.getByText('Send and receive messages, voice notes, photos, and documents securely.')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Pulse', exact: true })).toBeVisible();
+      await expect(page.getByText('Choose a conversation or start a new one.')).toBeVisible();
     } else {
       // Mobile sees the search bar or header
       await expect(page.getByPlaceholder('Search or start new chat...')).toBeVisible();

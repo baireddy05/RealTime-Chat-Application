@@ -65,16 +65,9 @@ const CURATED_WALLPAPERS = [
   },
 ];
 
-const CUSTOM_BUBBLE_GRADIENTS = [
-  { id: "emerald", name: "Emerald Glow", gradient: "linear-gradient(135deg, #005c4b, #008069)" },
-  { id: "navy", name: "Royal Blue", gradient: "linear-gradient(135deg, #1d4ed8, #2563eb)" },
-  { id: "purple", name: "Deep Violet", gradient: "linear-gradient(135deg, #6d28d9, #7c3aed)" },
-  { id: "rose", name: "Crimson Rose", gradient: "linear-gradient(135deg, #be123c, #e11d48)" },
-  { id: "amber", name: "Sunset Orange", gradient: "linear-gradient(135deg, #c2410c, #ea580c)" },
-  { id: "cyan", name: "Electric Cyan", gradient: "linear-gradient(135deg, #0891b2, #06b6d4)" },
-  { id: "teal", name: "Forest Teal", gradient: "linear-gradient(135deg, #0f766e, #14b8a6)" },
-  { id: "mono", name: "Charcoal Slate", gradient: "linear-gradient(135deg, #27272a, #3f3f46)" },
-];
+const CUSTOM_BUBBLE_GRADIENTS = CHAT_THEME_PRESETS
+  .filter(({ id }) => id !== "default")
+  .map(({ id, name, bubbleOutgoing }) => ({ id, name, gradient: bubbleOutgoing }));
 
 // Compact live preview for mobile (the full interactive preview is the
 // desktop right column). Renders the same resolved styles, so what you see
@@ -400,17 +393,19 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                 {CHAT_THEME_PRESETS.map((preset) => {
                   const isSelected = activePresetId === preset.id && !customBubbleColor;
                   return (
-                    <div
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
                       key={preset.id}
                       onClick={() => handleSelectPreset(preset.id)}
-                      className={`p-3 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between h-20 min-[420px]:h-24 relative overflow-hidden group active:scale-[0.98] ${
+                      className={`p-3 rounded-2xl text-left border cursor-pointer transition-all flex flex-col justify-between h-20 min-[420px]:h-24 relative overflow-hidden group active:scale-[0.98] ${
                         isSelected
                           ? "border-zinc-900 dark:border-white ring-2 ring-zinc-900/20 dark:ring-white/30 bg-black/5 dark:bg-white/10 shadow-md"
                           : "border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/30 bg-black/[0.02] dark:bg-white/[0.03]"
                       }`}
                     >
                       <div
-                        className="absolute inset-0 opacity-40 group-hover:opacity-75 transition-opacity"
+                        className="absolute inset-0 opacity-15 group-hover:opacity-25 transition-opacity"
                         style={{ background: preset.previewGradient }}
                       />
                       <div className="relative z-10 flex justify-between items-start">
@@ -423,10 +418,10 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                           </div>
                         )}
                       </div>
-                      <p className="relative z-10 text-[10.5px] text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-tight">
+                      <p className="relative z-10 text-xs text-[var(--glass-secondary-ink)] line-clamp-2 leading-tight">
                         {preset.description}
                       </p>
-                    </div>
+                    </button>
                   );
                 })}
               </div>

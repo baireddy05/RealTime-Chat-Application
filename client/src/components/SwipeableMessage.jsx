@@ -52,7 +52,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       badgeEl.style.transition = "none";
       badgeEl.style.willChange = "transform, opacity";
       badgeEl.style.opacity = String(Math.min(1, Math.max(0, (offset - 6) / 28)));
-      const scale = met ? 1.15 : Math.max(0.65, offset / THRESHOLD);
+      const scale = .7 + .34 * Math.min(1, offset / THRESHOLD);
       badgeEl.style.transform = `translate3d(${Math.min(offset * 0.6, 26)}px, -50%, 0) scale(${scale})`;
     }
     if (met !== thresholdMetRef.current) {
@@ -82,7 +82,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     const contentEl = contentRef.current;
     const badgeEl = badgeRef.current;
     if (contentEl) {
-      contentEl.style.transition = "transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)";
+      contentEl.style.transition = "transform 240ms var(--ease-bounce)";
       contentEl.style.transform = "translate3d(0, 0, 0)";
     }
     if (badgeEl) {
@@ -355,7 +355,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       {/* WhatsApp / Telegram Reply Icon Badge */}
       <div 
         ref={badgeRef}
-        className="absolute left-1.5 sm:left-3 top-1/2 -translate-y-1/2 z-20 pointer-events-none flex items-center justify-center"
+        className="absolute left-1.5 sm:left-3 top-1/2 z-20 pointer-events-none flex items-center justify-center"
         style={{
           opacity: 0,
           transform: "translate3d(0, -50%, 0) scale(0.65)",

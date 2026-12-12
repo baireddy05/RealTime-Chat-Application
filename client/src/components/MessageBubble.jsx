@@ -765,21 +765,9 @@ const MessageBubble = memo(({
                 style={
                   !isVisuallyDeleted
                     ? isTransparentBubble
-                      ? { background: 'transparent', color: isMine ? 'var(--bubble-outgoing-text)' : 'var(--bubble-incoming-text)', boxShadow: 'none', border: 'none' }
-                      : isMine
-                        ? {
-                            background: 'var(--bubble-outgoing-gradient)',
-                            color: 'var(--bubble-outgoing-text)',
-                            boxShadow: '0 4px 16px -4px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.32)',
-                          }
-                        : {
-                            background: 'var(--bubble-incoming-surface)',
-                            color: 'var(--bubble-incoming-text)',
-                            border: '1px solid var(--bubble-incoming-border)',
-                            backdropFilter: 'blur(12px)',
-                            boxShadow: '0 2px 10px -4px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.14)',
-                          }
-                    : {}
+                      ? { background: "transparent", color: isMine ? "var(--bubble-outgoing-text)" : "var(--bubble-incoming-text)", boxShadow: "none", border: "none" }
+                      : { color: isMine ? "var(--bubble-outgoing-text)" : "var(--bubble-incoming-text)" }
+                    : undefined
                 }
                 data-bubble={isTransparentBubble || isVisuallyDeleted ? undefined : isMine ? "out" : "in"}
                 className={`message-bubble-touch ${
@@ -1177,7 +1165,7 @@ const MessageBubble = memo(({
                                 message.isOptimistic ? (
                                   <Clock
                                     size={11}
-                                    className={`opacity-70 animate-pulse ${isJustEmoji ? "text-theme-muted drop-shadow-sm" : ""}`}
+                                    className={`w-[14px] opacity-70 animate-pulse ${isJustEmoji ? "text-theme-muted drop-shadow-sm" : ""}`}
                                     style={!isJustEmoji ? { color: "var(--bubble-outgoing-ticks)" } : undefined}
                                     title="Sending..."
                                   />
@@ -1298,7 +1286,7 @@ const MessageBubble = memo(({
                             message.isOptimistic ? (
                               <Clock
                                 size={11}
-                                className="opacity-70 animate-pulse"
+                                className="w-[14px] opacity-70 animate-pulse"
                                 style={{ color: "var(--bubble-outgoing-ticks)" }}
                                 title="Sending..."
                               />

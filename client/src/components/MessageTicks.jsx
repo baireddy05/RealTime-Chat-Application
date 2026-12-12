@@ -138,8 +138,8 @@ const MessageTicks = memo(({
         {isRead && !bubbleTickColor && (
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="20" y2="14" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#22d3ee" />
-              <stop offset="100%" stopColor="#3b82f6" />
+              <stop offset="0%" stopColor="var(--mobile-accent)" />
+              <stop offset="100%" stopColor="rgb(var(--accent-secondary-rgb))" />
             </linearGradient>
           </defs>
         )}

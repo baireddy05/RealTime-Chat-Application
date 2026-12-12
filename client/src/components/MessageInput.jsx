@@ -1,4 +1,6 @@
-import { useState, useRef, useEffect, Suspense } from "react";
+import { useExitMotion } from "../hooks/useExitMotion";
+import { prefersReducedMotion } from "../lib/motion";
+import { useState, useRef, useEffect, useLayoutEffect, Suspense } from "react";
 import { Capacitor } from "@capacitor/core";
 import { PulseBackground } from "../lib/backgroundSync";
 import { useChatStore } from "../store/useChatStore";
@@ -60,6 +62,16 @@ const formatBytes = (bytes) => {
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
 };
+
+function fitMessageField(input) {
+  const field = input.parentElement;
+  const scrollTop = input.scrollTop;
+  input.style.height = "0px";
+  const height = input.value ? Math.min(136, Math.max(38, input.scrollHeight)) : 38;
+  input.style.removeProperty("height");
+  field.style.setProperty("--field-height", height + "px");
+  if (scrollTop && input.value) input.scrollTop = scrollTop;
+}
 
 const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false }) => {
   const { theme } = useThemeStore();
@@ -200,6 +212,12 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
 
   // Live location sharing session (GPS watch pushing fixes to our live message)
   const [showLiveMenu, setShowLiveMenu] = useState(false);
+  const liveMenuRef = useRef(null);
+  const renderAttachMenu = useExitMotion(showAttachMenu, attachMenuRef);
+  const renderMediaPicker = useExitMotion(showMediaPicker, mediaPickerRef);
+  const renderTimerMenu = useExitMotion(showTimerMenu, timerMenuRef);
+  const renderScheduleMenu = useExitMotion(showScheduleMenu, scheduleMenuRef);
+  const renderLiveMenu = useExitMotion(showLiveMenu, liveMenuRef);
   const [liveShare, setLiveShare] = useState(null); // { messageId }
   const liveWatchIdRef = useRef(null);
   const liveLastPushRef = useRef(0);
@@ -395,29 +413,31 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     };
   }, []);
 
-  // Auto-resize the composer for ANY text change — typing, pasting,
-  // dictation, draft restore, or edit prefill. Typing alone used to be the
-  // only path that resized, so programmatic sets left long text clipped.
-  const BASE_TEXTAREA_HEIGHT = 38;
-  const autoResizeInput = (el) => {
-    const target = el || inputRef.current;
-    if (!target) return;
-    try {
-      const hasVal = target.value && target.value.trim().length > 0;
-      if (!hasVal) {
-        target.style.height = `${BASE_TEXTAREA_HEIGHT}px`;
-        return;
-      }
-      target.style.height = `${BASE_TEXTAREA_HEIGHT}px`;
-      const scrollH = target.scrollHeight;
-      target.style.height = `${Math.min(Math.max(scrollH, BASE_TEXTAREA_HEIGHT), 136)}px`;
-    } catch {}
-  };
+  // Measure the text at its intrinsic height. Only the surrounding field
+  // animates, so a transition in progress can never become the next target.
+  useLayoutEffect(() => {
+    if (inputRef.current) fitMessageField(inputRef.current);
+  }, [text, isRecording, selectedChat?.id]);
 
-  useEffect(() => {
-    autoResizeInput();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input || typeof ResizeObserver === "undefined") return;
+    let width = input.clientWidth;
+    let frame;
+    const observer = new ResizeObserver(() => {
+      if (width === input.clientWidth) return;
+      width = input.clientWidth;
+      // A width change can alter wrapping. Defer the height write until
+      // after this resize delivery so WebKit never re-enters the observer.
+      cancelAnimationFrame(frame);
+      if (input.value) frame = requestAnimationFrame(() => fitMessageField(input));
+    });
+    observer.observe(input);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [isRecording]);
 
   useEffect(() => {
     const echoTimeouts = echoTimeoutsRef.current;
@@ -430,14 +450,14 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
 
   const triggerComposerEcho = () => {
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (now - lastEchoAtRef.current < 160) return;
+    if (now - lastEchoAtRef.current < 250) return;
     lastEchoAtRef.current = now;
     const id = ++echoIdRef.current;
     setComposerEchoes((prev) => [...prev.slice(-1), id]);
     const t = setTimeout(() => {
       echoTimeoutsRef.current.delete(t);
       setComposerEchoes((prev) => prev.filter((item) => item !== id));
-    }, 420);
+    }, 470);
     echoTimeoutsRef.current.add(t);
   };
 
@@ -446,9 +466,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     const prevText = text;
     const isAddingChar = val.length > prevText.length;
     setText(val);
-    autoResizeInput(e.target);
 
-    if (typingShockwavesEnabled) {
+    if (typingShockwavesEnabled && !prefersReducedMotion()) {
       // Satisfying, localized tactile keystroke pulse
       setIsTypingPulse(true);
       if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
@@ -504,7 +523,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
 
   const handleEmojiSelect = (emoji) => {
     setText((prev) => prev + emoji);
-    if (typingShockwavesEnabled && inputRef.current) emitPulseShockwave(inputRef.current);
+    if (typingShockwavesEnabled && !prefersReducedMotion() && inputRef.current) emitPulseShockwave(inputRef.current);
   };
 
   const handleImageChange = (e) => {
@@ -1014,7 +1033,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
 
   const handleSendMessage = async (e, presetText) => {
     e?.preventDefault();
-    if (isSending) return; // Prevent rapid fire sending duplicates
+    if (isSending || isUploading) return;
 
     // If editing existing message
     if (editingMessage) {
@@ -1064,7 +1083,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       scheduledDateIso = d.toISOString();
     }
 
-    if (typingShockwavesEnabled) {
+    if (typingShockwavesEnabled && !prefersReducedMotion()) {
       if (sendBtnRef.current) {
         emitPulseShockwave(sendBtnRef.current, undefined, "send");
       } else if (inputRef.current) {
@@ -1078,9 +1097,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     if (selectedChat?.id) {
       setDraft(selectedChat.id, "");
     }
-    if (inputRef.current) {
-      inputRef.current.style.height = `${BASE_TEXTAREA_HEIGHT}px`;
-    }
+
     removeImage();
     removeDocument();
     setIsViewOnce(false);
@@ -1133,7 +1150,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       setIsUploading(false);
     }
 
-    window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
     await sendMessage({
       text: currentText,
       image: imageUrl,
@@ -1155,11 +1171,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     if (isWhisperMode) setIsWhisperMode(false);
     // Reset announcement mode
     if (isAnnouncementMode) setIsAnnouncementMode(false);
-
-    // Fire after React state updates the DOM
-    setTimeout(() => {
-      window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
-    }, 100);
   };
 
   const hasContent = Boolean(text.trim().length > 0 || imagePreview || documentFile);
@@ -1326,9 +1337,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       )}
 
       {/* Unified Emojis, GIFs & Stickers Popover */}
-      {showMediaPicker && (
+      {renderMediaPicker && (
         <div
-          ref={mediaPickerRef}
+          ref={mediaPickerRef} inert={!showMediaPicker}
           id="media-picker-popover"
           className="absolute bottom-full mb-2.5 left-2 right-2 sm:left-4 sm:right-auto sm:w-[368px] h-[min(520px,72dvh)] max-h-[calc(100dvh-118px)] sm:h-[470px] sm:max-h-[68dvh] flex flex-col z-50 rounded-3xl shadow-glass animate-composer-tray overflow-hidden border border-[var(--glass-border)] backdrop-blur-2xl bg-[var(--glass-heavy-opaque)]"
         >
@@ -1478,9 +1489,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       )}
 
       {/* Redesigned 3-Column Attachment Grid Popover */}
-      {showAttachMenu && (
+      {renderAttachMenu && (
         <div
-          ref={attachMenuRef}
+          ref={attachMenuRef} inert={!showAttachMenu}
           id="attach-menu-popover"
           className="absolute bottom-full mb-2.5 left-2.5 sm:left-5 z-50 bg-[var(--glass-heavy-opaque)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-3xl p-2.5 shadow-2xl w-[min(328px,calc(100vw-20px))] animate-composer-tray space-y-2"
         >
@@ -1492,16 +1503,16 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {[
-              { label: "Photos", icon: <ImageIcon size={17} />, tint: "bg-accent-primary/15 text-accent-primary", onClick: () => { fileInputRef.current?.click(); setShowAttachMenu(false); } },
-              { label: "Camera", icon: <Camera size={17} />, tint: "bg-accent-secondary/15 text-accent-secondary", onClick: () => { fileInputRef.current?.click(); setShowAttachMenu(false); } },
-              { label: "Document", icon: <FileText size={17} />, tint: "bg-black/[0.06] dark:bg-white/10 text-theme-main", onClick: () => { documentInputRef.current?.click(); setShowAttachMenu(false); } },
-              { label: "Location", icon: <MapPin size={17} />, tint: "bg-emerald-500/15 text-emerald-500", onClick: handleShareLocation },
-              { label: "Live location", icon: <span className="material-symbols-outlined text-[18px]">share_location</span>, tint: "bg-rose-500/15 text-rose-500", onClick: () => { setShowLiveMenu(true); setShowAttachMenu(false); } },
-              { label: "Contact", icon: <User size={17} />, tint: "bg-sky-500/15 text-sky-500", onClick: () => { setShowContactModal(true); setShowAttachMenu(false); } },
-              { label: "Poll", icon: <span className="material-symbols-outlined text-[18px]">poll</span>, tint: "bg-purple-500/15 text-purple-400", onClick: () => { setShowPollModal(true); setShowAttachMenu(false); } },
-              { label: "Sketch", icon: <PenTool size={17} />, tint: "bg-amber-500/15 text-amber-400", onClick: () => { setShowDrawModal(true); setShowAttachMenu(false); } },
-              { label: "Code", icon: <Code2 size={17} />, tint: "bg-cyan-500/15 text-cyan-400", onClick: () => { setShowCodeModal(true); setShowAttachMenu(false); } },
-              ...(disappearingTimer ? [{ label: "Dictate", icon: <AudioLines size={17} />, tint: "bg-accent-primary/15 text-accent-primary", onClick: () => { setShowAttachMenu(false); toggleDictation(); } }] : []),
+              { label: "Photos", icon: <ImageIcon size={17} />, onClick: () => { fileInputRef.current?.click(); setShowAttachMenu(false); } },
+              { label: "Camera", icon: <Camera size={17} />, onClick: () => { fileInputRef.current?.click(); setShowAttachMenu(false); } },
+              { label: "Document", icon: <FileText size={17} />, onClick: () => { documentInputRef.current?.click(); setShowAttachMenu(false); } },
+              { label: "Location", icon: <MapPin size={17} />, onClick: handleShareLocation },
+              { label: "Live location", icon: <span className="material-symbols-outlined text-[18px]">share_location</span>, onClick: () => { setShowLiveMenu(true); setShowAttachMenu(false); } },
+              { label: "Contact", icon: <User size={17} />, onClick: () => { setShowContactModal(true); setShowAttachMenu(false); } },
+              { label: "Poll", icon: <span className="material-symbols-outlined text-[18px]">poll</span>, onClick: () => { setShowPollModal(true); setShowAttachMenu(false); } },
+              { label: "Sketch", icon: <PenTool size={17} />, onClick: () => { setShowDrawModal(true); setShowAttachMenu(false); } },
+              { label: "Code", icon: <Code2 size={17} />, onClick: () => { setShowCodeModal(true); setShowAttachMenu(false); } },
+              ...(disappearingTimer ? [{ label: "Dictate", icon: <AudioLines size={17} />, onClick: () => { setShowAttachMenu(false); toggleDictation(); } }] : []),
             ].map((item) => (
               <button
                 key={item.label}
@@ -1509,7 +1520,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 onClick={item.onClick}
                 className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-1.5 rounded-2xl hover:bg-[var(--glass-hover)] active:scale-95 transition-all cursor-pointer ${item.label === "Dictate" ? "min-[370px]:hidden" : ""}`}
               >
-                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${item.tint}`}>
+                <div className="flex items-center justify-center text-accent-primary">
                   {item.icon}
                 </div>
                 <span className="text-[11px] font-medium text-theme-main truncate max-w-full">{item.label}</span>
@@ -1537,9 +1548,9 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 setShowScheduleMenu(true);
                 setShowAttachMenu(false);
               }}
-              className="flex-1 min-w-[90px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-2xl bg-[var(--glass-hover)] hover:bg-blue-500/15 text-theme-main text-[11px] font-semibold transition-colors cursor-pointer"
+              className="flex-1 min-w-[90px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-2xl bg-[var(--glass-hover)] hover:bg-accent-primary/10 text-theme-main text-[11px] font-semibold transition-colors cursor-pointer"
             >
-              <Clock size={13} className="text-blue-400" />
+              <Clock size={13} className="text-accent-primary" />
               <span>Schedule</span>
             </button>
             <button
@@ -1549,10 +1560,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 setShowAttachMenu(false);
               }}
               className={`flex-1 min-w-[90px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-2xl text-[11px] font-semibold transition-colors cursor-pointer ${
-                isWhisperMode ? "bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/35" : "bg-[var(--glass-hover)] hover:bg-pink-500/15 text-theme-main"
+                isWhisperMode ? "bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/35" : "bg-[var(--glass-hover)] hover:bg-[var(--mobile-tint)] text-theme-main"
               }`}
             >
-              <span className="material-symbols-outlined text-[14px] text-pink-500">{isWhisperMode ? "visibility_off" : "visibility"}</span>
+              <span className="material-symbols-outlined text-[14px] text-[var(--mobile-accent)]">{isWhisperMode ? "visibility_off" : "visibility"}</span>
               <span>{isWhisperMode ? "Whisper ON" : "Whisper"}</span>
             </button>
           </div>
@@ -1585,8 +1596,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       )}
 
       {/* Live Location Duration Picker */}
-      {showLiveMenu && (
-        <div data-composer-options="" className="absolute bottom-full mb-2 left-2 sm:left-12 md:left-14 z-50 bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-3xl p-2 shadow-glass w-56 max-w-[calc(100vw-16px)] animate-scaleIn space-y-1">
+      {renderLiveMenu && (
+        <div ref={liveMenuRef} inert={!showLiveMenu} data-composer-options="" className="absolute bottom-full mb-2 left-2 sm:left-12 md:left-14 z-50 bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-3xl p-2 shadow-glass w-56 max-w-[calc(100vw-16px)] animate-scaleIn space-y-1">
           <div className="px-2.5 py-1 text-[10px] font-semibold text-theme-muted uppercase tracking-wider flex items-center justify-between">
             <span>Share live location for</span>
             <button
@@ -1637,8 +1648,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       )}
 
       {/* Disappearing Timer Menu Popover */}
-      {showTimerMenu && (
-        <div data-composer-options="" ref={timerMenuRef} className="absolute bottom-full mb-2 right-2 sm:right-24 z-50 bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-2xl p-2 shadow-glass w-48 max-w-[calc(100vw-16px)] animate-scaleIn space-y-1 text-theme-main text-xs">
+      {renderTimerMenu && (
+        <div data-composer-options="" ref={timerMenuRef} inert={!showTimerMenu} className="absolute bottom-full mb-2 right-2 sm:right-24 z-50 bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-2xl p-2 shadow-glass w-48 max-w-[calc(100vw-16px)] animate-scaleIn space-y-1 text-theme-main text-xs">
           <div className="px-2.5 py-1 text-[10px] font-semibold text-theme-muted uppercase tracking-wider flex items-center justify-between">
             <span>Disappearing Timer</span>
             <Flame size={12} className="text-orange-400" />
@@ -1701,8 +1712,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       )}
 
       {/* Schedule Message Popover */}
-      {showScheduleMenu && (
-        <div data-composer-options="" ref={scheduleMenuRef} className="absolute bottom-full mb-2 right-2 sm:right-16 z-50 bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-2xl p-3 shadow-glass w-64 max-w-[calc(100vw-16px)] animate-scaleIn space-y-2 text-theme-main text-xs">
+      {renderScheduleMenu && (
+        <div data-composer-options="" ref={scheduleMenuRef} inert={!showScheduleMenu} className="absolute bottom-full mb-2 right-2 sm:right-16 z-50 bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-2xl p-3 shadow-glass w-64 max-w-[calc(100vw-16px)] animate-scaleIn space-y-2 text-theme-main text-xs">
           <div className="px-1 text-[11px] font-semibold text-accent-primary flex items-center justify-between">
             <span>Schedule Send</span>
             <Clock size={12} />
@@ -1926,25 +1937,14 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       ) : (
         <form onSubmit={handleSendMessage} className="flex flex-col gap-1">
           <div className="relative">
-            {typingShockwavesEnabled &&
-              composerEchoes.map((echoId) => (
-                <span
-                  key={echoId}
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute inset-0 border-2 animate-composer-echo ${
-                    isComposerActive ? "rounded-[22px] sm:rounded-[26px]" : "rounded-[26px]"
-                  }`}
-                  style={{ borderColor: "rgb(var(--accent-primary-rgb) / 0.68)" }}
-                />
-              ))}
           <div
-            data-focused={isComposerActive ? "true" : "false"}
-            className={`composer-shell relative flex items-end gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-1.5 min-h-[48px] capsule-typing-pulse ${
-              isComposerActive ? "rounded-[22px] sm:rounded-[26px]" : "rounded-[26px]"
-            } ${
-              isTypingPulse && typingShockwavesEnabled ? "active" : ""
-            }`}
+            data-focused={isComposerActive}
+            data-ready={canSend}
+            className={`composer-shell relative flex items-end min-h-[48px] capsule-typing-pulse ${isTypingPulse && typingShockwavesEnabled ? "active" : ""}`}
           >
+            {typingShockwavesEnabled && composerEchoes.map(id => (
+              <span key={id} aria-hidden="true" className="composer-echo animate-composer-echo" />
+            ))}
             {/* Rotating + Attachment Button */}
             <button
               ref={attachBtnRef}
@@ -2010,8 +2010,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
               onChange={handleDocumentChange}
             />
 
-            {/* Text Input Field with Smooth Growth & Typing Rhythm Dot */}
-            <div className="flex-1 flex items-center px-1 sm:px-2 min-w-0 relative">
+            <div className="composer-field">
               <textarea
                 aria-label="Message"
                 ref={inputRef}
@@ -2025,8 +2024,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                   setShowLiveMenu(false);
                 }}
                 onBlur={() => setIsFocused(false)}
-                className="w-full bg-transparent py-2 px-1 text-theme-main placeholder:text-theme-muted/65 text-[15px] leading-[22px] focus:outline-none resize-none overflow-y-auto min-h-[38px] max-h-[136px] custom-scrollbar transition-[height] duration-100 ease-out"
-                style={{ height: '38px' }}
+                className="w-full bg-transparent py-2 px-1 text-theme-main leading-[22px] focus:outline-none resize-none overflow-y-auto no-scrollbar"
                 placeholder={
                   scheduledFor
                     ? "Schedule a message..."
@@ -2045,7 +2043,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                   isComposingRef.current = false;
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.key === "Enter" && !e.shiftKey && !isComposingRef.current && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     if (text.trim() || imagePreview || documentFile) {
                       handleSendMessage(e);
@@ -2058,24 +2056,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                   <span className="material-symbols-outlined text-[14px]">visibility_off</span>
                 </div>
               )}
-              {text.length > 0 && (
-                <span
-                  aria-hidden="true"
-                  className={`w-1.5 h-1.5 rounded-full mx-1 shrink-0 transition-all duration-200 pointer-events-none ${
-                    isTypingPulse && typingShockwavesEnabled
-                      ? "scale-125 opacity-95"
-                      : "bg-zinc-400 dark:bg-zinc-600 scale-90 opacity-25"
-                  }`}
-                  style={
-                    isTypingPulse && typingShockwavesEnabled
-                      ? { backgroundColor: "rgb(var(--accent-primary-rgb))" }
-                      : undefined
-                  }
-                />
-              )}
             </div>
 
-            {/* In-capsule right actions: smooth morph between Mic/Camera and Send */}
             <div className="composer-actions flex items-center gap-0.5 shrink-0">
               {/* Disappearing Timer (active everywhere, or visible on desktop) */}
               <button
@@ -2117,90 +2099,73 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 <Clock size={16} />
               </button>
 
-              {/* Video Memo (laptop/tablet when empty) */}
               <button
                 type="button"
                 onClick={startVideoRecording}
-                className={`w-9 h-9 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon items-center justify-center cursor-pointer ${
-                  canSend ? "hidden" : "hidden sm:flex"
-                }`}
+                className="composer-secondary video-note hidden sm:flex rounded-full bouncy-icon items-center justify-center cursor-pointer"
                 title="Record Video Note"
+                inert={canSend} aria-hidden={canSend}
               >
                 <MonitorPlay size={18} />
               </button>
-
-              {/* Voice Typing / Dictation Button (graceful collapse on mobile when typing) */}
               <button
                 type="button"
                 onClick={toggleDictation}
                 aria-label="Dictate message"
-                className={`h-9 rounded-full flex items-center justify-center transition-all duration-300 ease-bounce-soft shrink-0 cursor-pointer overflow-hidden ${
-                  isDictating
-                    ? "w-9 bg-red-500 text-white animate-pulse shadow-glow ring-2 ring-red-400 opacity-100 scale-100"
-                    : canSend
-                    ? "w-0 sm:w-9 opacity-0 sm:opacity-100 scale-75 sm:scale-100 pointer-events-none sm:pointer-events-auto text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon"
-                    : "w-9 opacity-100 scale-100 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon"
-                }`}
+                className={`composer-secondary dictate rounded-full flex items-center justify-center bouncy-icon cursor-pointer ${isDictating ? "bg-red-500 text-white animate-pulse" : ""}`}
                 title={isDictating ? "Listening... Click to stop" : "Dictate (voice to text)"}
+                inert={canSend && !isDictating} aria-hidden={canSend && !isDictating}
               >
-                <AudioLines size={18} className={isDictating ? "animate-bounce" : ""} />
+                <AudioLines size={18} />
               </button>
 
-              {/* Voice Memo (animated collapse on mobile when Send expands) */}
-              <button
-                type="button"
-                onClick={startRecording}
-                data-primary="record"
-                className={`h-9 rounded-full flex items-center justify-center transition-all duration-300 ease-bounce-soft shrink-0 cursor-pointer overflow-hidden ${
-                  canSend
-                    ? "w-0 sm:w-9 opacity-0 sm:opacity-100 scale-75 sm:scale-100 pointer-events-none sm:pointer-events-auto text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon"
-                    : "w-9 opacity-100 scale-100 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon"
-                }`}
-                aria-label="Record Audio Note" title="Record Audio Note"
-              >
-                <span className="material-symbols-outlined text-[20px]">mic</span>
-              </button>
-
-              {/* Morphing Send Button */}
-              <button
-                ref={sendBtnRef}
-                data-primary="send"
-                type="submit"
-                aria-disabled={!canSend}
-                onMouseDown={(e) => {
-                  wasFocusedBeforeSendRef.current = document.activeElement === inputRef.current;
-                  e.preventDefault();
-                }}
-                onTouchStart={() => {
-                  wasFocusedBeforeSendRef.current = document.activeElement === inputRef.current;
-                }}
-                onTouchEnd={() => {
-                  if (canSend && wasFocusedBeforeSendRef.current) {
-                    inputRef.current?.focus({ preventScroll: true });
-                  }
-                }}
-                onClick={(e) => {
-                  if (!canSend) {
+              {/* Keep one fixed glass surface under both actions. */}
+              <div className="composer-primary">
+                <button
+                  type="button"
+                  onClick={startRecording}
+                  data-primary="record"
+                  inert={canSend} aria-hidden={canSend}
+                  aria-label="Record Audio Note" title="Record Audio Note"
+                >
+                  <span className="material-symbols-outlined">mic</span>
+                </button>
+                <button
+                  ref={sendBtnRef}
+                  data-primary="send"
+                  type="submit"
+                  inert={!canSend} aria-hidden={!canSend}
+                  aria-disabled={!canSend || isSending || isUploading}
+                  onMouseDown={(e) => {
+                    wasFocusedBeforeSendRef.current = document.activeElement === inputRef.current;
                     e.preventDefault();
-                    return;
-                  }
-                  if (wasFocusedBeforeSendRef.current) {
-                    inputRef.current?.focus({ preventScroll: true });
-                  }
-                }}
-                className={`h-9 rounded-full flex items-center justify-center transition-all duration-300 ease-bounce-soft overflow-hidden shrink-0 ${
-                  canSend
-                    ? "w-9 opacity-100 scale-100 bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-[0_4px_16px_rgba(0,0,0,0.22)] dark:shadow-[0_4px_16px_rgba(255,255,255,0.2)] bouncy-icon cursor-pointer mr-0.5"
-                    : "w-0 sm:w-9 opacity-0 sm:opacity-30 scale-75 sm:scale-95 pointer-events-none sm:pointer-events-auto bg-zinc-900/60 text-white dark:bg-white/40 dark:text-[#0d0c11] cursor-default"
-                }`}
-                aria-label="Send message" title="Send message"
-              >
-                {isSending || isUploading ? (
-                  <Loader size={16} className="animate-spin" />
-                ) : (
-                  <span className="material-symbols-outlined text-[20px]">send</span>
-                )}
-              </button>
+                  }}
+                  onTouchStart={() => {
+                    wasFocusedBeforeSendRef.current = document.activeElement === inputRef.current;
+                  }}
+                  onTouchEnd={() => {
+                    if (canSend && wasFocusedBeforeSendRef.current) {
+                      inputRef.current?.focus({ preventScroll: true });
+                    }
+                  }}
+                  onClick={(e) => {
+                    if (!canSend || isUploading || isSending) {
+                      e.preventDefault();
+                      return;
+                    }
+                    if (wasFocusedBeforeSendRef.current) {
+                      inputRef.current?.focus({ preventScroll: true });
+                    }
+                  }}
+                  aria-label="Send message" title="Send message"
+                >
+                  {canSend && (isSending || isUploading) ? (
+                    <Loader size={18} className="animate-spin" />
+                  ) : (
+                    <span className="material-symbols-outlined">send</span>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
           </div>

@@ -1,6 +1,10 @@
+import { useExitMotion } from "../hooks/useExitMotion";
+import { scrollBehavior } from "../lib/motion";
+import { statusColors } from "../lib/statusColors";
+import PulseBackdrop from "./PulseBackdrop";
 import { memo, useEffect, useState, useRef, useMemo, useCallback, Suspense } from "react";
-import { Capacitor } from "@capacitor/core";
-import { Ticket, X, Image as ImageIcon, Video, Send, Loader } from "lucide-react";
+import InboxMenu from "./InboxMenu";
+import { Ellipsis, Ticket, X, Image as ImageIcon, Video, Send, Loader } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
@@ -39,14 +43,6 @@ const SidebarVersionLabel = () => {
     </>
   );
 };
-
-const STATUS_BG_COLORS = [
-  "bg-gradient-to-tr from-sky-500 to-indigo-600",
-  "bg-gradient-to-tr from-violet-500 to-fuchsia-600",
-  "bg-gradient-to-tr from-emerald-400 to-teal-600",
-  "bg-gradient-to-tr from-amber-400 to-orange-500",
-  "bg-gradient-to-tr from-cyan-500 to-blue-600",
-];
 
 const ChatLabelDots = memo(({ chatId }) => {
   const labels = useChatStore((s) => s.labels);
@@ -249,11 +245,12 @@ const Sidebar = ({
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [isLocalCreateGroupOpen, setIsLocalCreateGroupOpen] = useState(false);
   const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
+  const optionsPanel = useRef(null);
+  const renderOptions = useExitMotion(showOptionsDropdown, optionsPanel, "scale(.96)");
   const [activeLabelFilter, setActiveLabelFilter] = useState(null);
   const [showLabelsManager, setShowLabelsManager] = useState(false);
   const searchInputRef = useRef(null);
   const optionsDropdownRef = useRef(null);
-  const optionsMenuRef = useRef(null);
   const chatMenuRef = useRef(null);
   const tabsRef = useRef(null);
   const [tabsAtStart, setTabsAtStart] = useState(true);
@@ -272,11 +269,9 @@ const Sidebar = ({
   const mobileTab = useChatStore((s) => s.mobileTab);
   const setMobileTab = useChatStore((s) => s.setMobileTab);
   const mobileTabIndex = Math.max(0, MOBILE_TABS.indexOf(mobileTab));
-  const [viewportW, setViewportW] = useState(0);
-  const [isPagerDragging, setIsPagerDragging] = useState(false);
+  const tabLensRef = useRef(null);
   const pagerViewportRef = useRef(null);
   const pagerTrackRef = useRef(null);
-  const mobileNavRef = useRef(null);
   const gestureRef = useRef(null); // { startX, startY, dx, locked, startT, lastX, lastT, vel }
   const rubberRef = useRef({ startY: 0, startX: 0, el: null, pulling: false });
 
@@ -297,13 +292,13 @@ const Sidebar = ({
       const t = e.touches?.[0];
       const scroller = e.currentTarget;
       const inner = s?.el;
-      if (!t || !scroller || !inner || isPagerDragging) return;
+      if (!t || !scroller || !inner || gestureRef.current?.locked === "h") return;
       const dy = t.clientY - s.startY;
       const dx = t.clientX - s.startX;
       if (Math.abs(dx) > Math.abs(dy) * 1.1) {
         if (s.pulling) {
           s.pulling = false;
-          inner.style.transition = "transform 340ms cubic-bezier(0.34, 1.7, 0.64, 1)";
+          inner.style.transition = "transform 275ms var(--ease-bounce)";
           inner.style.transform = "translate3d(0, 0, 0)";
         }
         return;
@@ -317,31 +312,26 @@ const Sidebar = ({
       inner.style.transition = "none";
       inner.style.transform = `translate3d(0, ${pull}px, 0)`;
     },
-    [isPagerDragging]
+    []
   );
 
   const handleListTouchEnd = useCallback(() => {
     const s = rubberRef.current;
     if (!s?.pulling || !s.el) return;
     s.pulling = false;
-    s.el.style.transition = "transform 380ms cubic-bezier(0.34, 1.75, 0.64, 1)";
+    s.el.style.transition = "transform 275ms var(--ease-bounce)";
     s.el.style.transform = "translate3d(0, 0, 0)";
   }, []);
 
-  const mobileNavIndicator = useSlidingIndicator(
-    mobileNavRef,
-    mobileTab,
-    "data-mobile-nav",
-    `${viewportW}`
-  );
-
-  useEffect(() => {
-    const el = pagerViewportRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setViewportW(el.clientWidth));
-    setViewportW(el.clientWidth);
-    ro.observe(el);
-    return () => ro.disconnect();
+  // Both surfaces travel by their own width. Keep continuous drag updates out
+  // of React so a pointer move never re-renders the contacts or call history.
+  const movePager = useCallback((index, dragging) => {
+    for (const el of [pagerTrackRef.current, tabLensRef.current]) {
+      if (!el) continue;
+      const page = el === pagerTrackRef.current ? -index : index;
+      el.style.transition = dragging ? "none" : "";
+      el.style.transform = `translate3d(${page * 100}%, 0, 0)`;
+    }
   }, []);
 
   const handlePagerTouchStart = useCallback(
@@ -350,6 +340,7 @@ const Sidebar = ({
       if (!t || e.touches.length !== 1) return;
       const now = performance.now();
       gestureRef.current = {
+        width: pagerViewportRef.current?.clientWidth || 1,
         startX: t.clientX,
         startY: t.clientY,
         dx: 0,
@@ -375,7 +366,6 @@ const Sidebar = ({
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
         g.locked = Math.abs(dx) > Math.abs(dy) * 1.15 ? "h" : "v";
         if (g.locked === "v") return;
-        setIsPagerDragging(true);
         cancelCardLongPress();
       }
       const now = performance.now();
@@ -389,12 +379,9 @@ const Sidebar = ({
         rdx = dx * 0.35;
       }
       g.dx = rdx;
-      const w = viewportW || pagerViewportRef.current?.clientWidth || 0;
-      track.style.transition = "none";
-      track.style.willChange = "transform";
-      track.style.transform = `translate3d(${-mobileTabIndex * w + rdx}px, 0, 0)`;
+      movePager(mobileTabIndex - rdx / g.width, true);
     },
-    [mobileTabIndex, viewportW]
+    [mobileTabIndex, movePager]
   );
 
   const handlePagerTouchEnd = useCallback(
@@ -404,23 +391,17 @@ const Sidebar = ({
       if (!g || g.locked !== "h") return;
       const t = e.changedTouches?.[0];
       const dx = t ? t.clientX - g.startX : g.dx;
-      const w = viewportW || pagerViewportRef.current?.clientWidth || 1;
-      const distThreshold = w * 0.22;
-      const flick = Math.abs(dx) > 32 && Math.abs(g.vel) > 0.45;
-      let delta = 0;
-      if (dx < -distThreshold || (flick && g.vel < 0)) delta = 1;
-      else if (dx > distThreshold || (flick && g.vel > 0)) delta = -1;
+      const flick = performance.now() - g.lastT < 100 && Math.abs(dx) > 32 && Math.abs(g.vel) > 0.45;
+      const crossed = Math.abs(dx) > g.width * .22;
+      const delta = e.type === "touchcancel" || (!crossed && !flick) ? 0 : -Math.sign(flick ? g.vel : dx);
       const next = Math.max(0, Math.min(MOBILE_TABS.length - 1, mobileTabIndex + delta));
-      g.dx = 0;
-      setIsPagerDragging(false);
+      movePager(next, false);
       if (next !== mobileTabIndex) {
         setSearchQuery("");
         setMobileTab(MOBILE_TABS[next]);
       }
-      // Otherwise React re-renders with dragging=false and the CSS transition
-      // animates the track back to the current page (snap-back).
     },
-    [mobileTabIndex, viewportW, setMobileTab]
+    [mobileTabIndex, movePager, setMobileTab]
   );
 
   // Inline data for Updates / Calls tabs (no modals on mobile)
@@ -434,7 +415,7 @@ const Sidebar = ({
   const uploadStatus = useChatStore((s) => s.uploadStatus);
   const [isCreatingStatus, setIsCreatingStatus] = useState(false);
   const [newStatusText, setNewStatusText] = useState("");
-  const [selectedBg, setSelectedBg] = useState(STATUS_BG_COLORS[0]);
+  const [selectedBg, setSelectedBg] = useState(statusColors[0].id);
   const [mediaFile, setMediaFile] = useState(null);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [callsFilter, setCallsFilter] = useState("all");
@@ -530,28 +511,6 @@ const Sidebar = ({
     if (mobileTab === "calls") getCallHistory?.();
   }, [mobileTab, getStatuses, getCallHistory]);
 
-  // Close options dropdown on outside click / tap, anywhere on screen.
-  // Document-level capture listener (not an overlay div): overlay divs get
-  // clipped to their own pane by ancestor backdrop-filters, so taps in the
-  // chat pane would never dismiss this menu.
-  useEffect(() => {
-    if (!showOptionsDropdown) return;
-    const handlePointerDown = (e) => {
-      if (
-        optionsDropdownRef.current &&
-        !optionsDropdownRef.current.contains(e.target) &&
-        optionsMenuRef.current &&
-        !optionsMenuRef.current.contains(e.target)
-      ) {
-        setShowOptionsDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-    };
-  }, [showOptionsDropdown]);
-
   // ---- Per-chat context menu (⋮ on desktop, long-press / right-click everywhere)
   const openChatMenu = useCallback((chat, anchor) => {
     cardLongPressFiredRef.current = false;
@@ -566,23 +525,6 @@ const Sidebar = ({
 
   useBackHandler(!!openMenuChat, closeChatMenu, "sidebar-chat-menu");
   useBackHandler(showChannelsModal, () => setShowChannelsModal(false), "sidebar-channels");
-
-  const getOptionsDropdownStyle = () => {
-    const rect = optionsDropdownRef.current?.getBoundingClientRect();
-    const menuWidth = 230;
-    const padding = 12;
-    const winWidth = typeof window !== "undefined" ? window.innerWidth : 400;
-    const right = rect ? Math.max(padding, winWidth - rect.right) : padding;
-    const top = rect ? rect.bottom + 6 : 50;
-    return {
-      position: "fixed",
-      top: `${top}px`,
-      right: `${right}px`,
-      width: `${menuWidth}px`,
-      maxHeight: `calc(100dvh - ${top + padding}px - env(safe-area-inset-bottom, 0px))`,
-      zIndex: 99999,
-    };
-  };
 
   const getChatMenuStyle = () => {
     const menuWidth = 248;
@@ -797,7 +739,7 @@ const Sidebar = ({
   const scrollTabs = (dir) => {
     const el = tabsRef.current;
     if (!el) return;
-    el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: "smooth" });
+    el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: scrollBehavior() });
   };
 
   // Mobile Back Navigation handlers
@@ -1281,7 +1223,7 @@ const Sidebar = ({
         onTouchMove={cancelCardLongPress}
         onTouchEnd={cancelCardLongPress}
         onTouchCancel={cancelCardLongPress}
-        data-current={isSelected} data-unread={unread > 0}
+        data-saved={isSelfChat || undefined} data-current={isSelected} data-unread={unread > 0}
         className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card animate-card-enter ${
           isSelected
             ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
@@ -1526,17 +1468,21 @@ const Sidebar = ({
           {/* Background color picker for text updates */}
           {!mediaFile && (
             <div className="flex items-center justify-between pt-0.5">
-              <span className="text-[10px] text-zinc-500 font-medium">Color:</span>
-              <div className="flex gap-2">
-                {STATUS_BG_COLORS.map((bg, idx) => (
+              <span className="text-[10px] text-zinc-500 font-medium">Color</span>
+              <div className="flex">
+                {statusColors.map(({ id, name, value }) => (
                   <button
-                    key={idx}
+                    key={id}
                     type="button"
-                    onClick={() => setSelectedBg(bg)}
-                    className={`w-5 h-5 rounded-full ${bg} transition-transform cursor-pointer ${
-                      selectedBg === bg ? "scale-125 ring-2 ring-accent-primary" : "opacity-70 hover:opacity-100"
-                    }`}
-                  />
+                    aria-label={name}
+                    aria-pressed={selectedBg === id}
+                    onClick={() => setSelectedBg(id)}
+                    className="grid place-items-center w-9 h-11"
+                  >
+                    <span style={{ background: value }} className={`w-6 h-6 rounded-full border border-white/30 ${
+                      selectedBg === id ? "ring-2 ring-accent-primary ring-offset-2 ring-offset-transparent" : ""
+                    }`} />
+                  </button>
                 ))}
               </div>
             </div>
@@ -1716,6 +1662,7 @@ const Sidebar = ({
       data-tab={mobileTab}
       className="inbox h-full flex flex-col p-0 md:p-3 text-on-surface select-none overflow-hidden transition-colors duration-200 bg-transparent"
     >
+      <PulseBackdrop />
       {/* 1. Sleek Top Header Bar with Actions */}
       <div
         className="inbox-head flex flex-col gap-2 pb-2 px-3 sm:px-4 border-b border-[var(--glass-border)] md:border-b-0 bg-[var(--glass-header)] md:bg-transparent backdrop-blur-2xl md:backdrop-blur-none"
@@ -1784,13 +1731,11 @@ const Sidebar = ({
                   setShowOptionsDropdown(!showOptionsDropdown);
                 }}
                 className="p-2 md:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
-                aria-expanded={showOptionsDropdown} aria-label="More options" title="More options"
+                aria-haspopup="dialog" aria-expanded={showOptionsDropdown} aria-label="More options" title="More options"
                 type="button"
               >
-                <span className="material-symbols-outlined text-xl md:text-lg">more_vert</span>
+                <Ellipsis aria-hidden="true" size={24} />
               </button>
-
-              
             </div>
           </div>
         </div>
@@ -1829,7 +1774,7 @@ const Sidebar = ({
 
         {/* Category Filter Tabs: All, Unread, Requests, Groups, Direct — Chats tab only on mobile */}
         <div className={`relative select-none px-3 sm:px-4 ${mobileTab === "chats" ? "" : "hidden"}`}>
-          <div ref={tabsRef} className="inbox-filters relative flex items-center gap-1 overflow-x-auto no-scrollbar pt-1.5 pb-1">
+          <div ref={tabsRef} data-start={tabsAtStart} data-end={tabsAtEnd} className="inbox-filters relative flex items-center gap-1 overflow-x-auto no-scrollbar pt-1.5 pb-1">
             {filterIndicator.visible && (
               <span
                 aria-hidden="true"
@@ -1959,10 +1904,6 @@ const Sidebar = ({
           </div>
           {!tabsAtStart && (
             <>
-              <div
-                className="absolute left-0 top-0 bottom-0 w-7 pointer-events-none"
-                style={{ background: "linear-gradient(to right, var(--mobile-page, rgb(var(--bg-sidebar-rgb))), transparent)" }}
-              />
               <button
                 type="button"
                 onClick={() => scrollTabs(-1)}
@@ -1975,10 +1916,6 @@ const Sidebar = ({
           )}
           {!tabsAtEnd && (
             <>
-              <div
-                className="absolute right-0 top-0 bottom-0 w-7 pointer-events-none"
-                style={{ background: "linear-gradient(to left, var(--mobile-page, rgb(var(--bg-sidebar-rgb))), transparent)" }}
-              />
               <button
                 type="button"
                 onClick={() => scrollTabs(1)}
@@ -2071,16 +2008,7 @@ const Sidebar = ({
                   className="p-2 rounded-xl bg-black/[0.02] border border-black/10 hover:bg-black/[0.05] dark:bg-white/[0.04] dark:border-white/10 dark:hover:bg-white/[0.08] transition-all flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      className="w-8 h-8 rounded-full object-cover shrink-0 border border-black/10 dark:border-white/10"
-                      alt={sender.username || "Contact"}
-                      src={
-                        sender.profilePic ||
-                        `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                          sender.username || "User"
-                        )}&background=27272a&color=ffffff`
-                      }
-                    />
+                    <span className="w-8 h-8 shrink-0 text-sm"><ChatAvatar name={sender.username} src={sender.profilePic} /></span>
                     <div className="flex flex-col min-w-0">
                       <span className="text-xs font-semibold truncate text-zinc-900 dark:text-white">
                         {sender.username || "Unknown User"}
@@ -2152,11 +2080,7 @@ const Sidebar = ({
                 className="flex items-center justify-between p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer group"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src={user.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.username || "User")}&background=27272a&color=ffffff`}
-                    alt={user.username}
-                    className="w-8 h-8 rounded-full object-cover border border-black/10 dark:border-white/10 shrink-0"
-                  />
+                  <span className="w-8 h-8 shrink-0 text-sm"><ChatAvatar name={user.username} src={user.profilePic} /></span>
                   <div className="min-w-0">
                     <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">{user.username}</span>
                     <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block truncate">{user.email}</span>
@@ -2340,11 +2264,7 @@ const Sidebar = ({
           ref={pagerTrackRef}
           data-inbox-pages
           className="flex h-full"
-          style={{
-            transform: `translate3d(${-mobileTabIndex * viewportW + (isPagerDragging ? gestureRef.current?.dx || 0 : 0)}px, 0, 0)`,
-            transition: isPagerDragging ? "none" : "transform 380ms cubic-bezier(0.28, 1.32, 0.44, 1)",
-            willChange: isPagerDragging ? "transform" : "auto",
-          }}
+          style={{ transform: `translate3d(${-mobileTabIndex * 100}%, 0, 0)` }}
         >
           {/* Page: Chats */}
           <div
@@ -2375,16 +2295,7 @@ const Sidebar = ({
                     className="p-3 rounded-2xl bg-black/[0.02] border border-black/10 hover:bg-black/[0.05] dark:bg-white/[0.05] dark:border-white/10 dark:hover:bg-white/[0.08] transition-all flex items-center justify-between gap-3 shadow-sm"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        className="w-10 h-10 rounded-full object-cover shrink-0 border border-black/10 dark:border-white/10 shadow-sm"
-                        alt={sender.username || "User"}
-                        src={
-                          sender.profilePic ||
-                          `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                            sender.username || "User"
-                          )}&background=27272a&color=ffffff&bold=true`
-                        }
-                      />
+                      <span className="w-10 h-10 shrink-0 text-sm"><ChatAvatar name={sender.username} src={sender.profilePic} /></span>
                       <div className="flex flex-col min-w-0">
                         <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
                           {sender.username || "Unknown User"}
@@ -2546,147 +2457,13 @@ const Sidebar = ({
         )}
       </Suspense>
 
-      {showOptionsDropdown && typeof document !== "undefined" && createPortal(
-        <>
-          <div
-            className="fixed inset-0 z-[99998] bg-black/40 animate-backdropIn"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowOptionsDropdown(false);
-            }}
-          />
-          <div
-            ref={optionsMenuRef}
-            data-inbox-menu
-            style={{ ...getOptionsDropdownStyle(), backgroundColor: "var(--glass-heavy-opaque, #0a1812)" }}
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-            className="rounded-2xl bg-white dark:bg-[#0a1812] text-theme-main border border-black/10 dark:border-emerald-500/25 shadow-2xl py-1.5 animate-scaleIn select-none text-[13px] overflow-hidden"
-          >
-            {onOpenProfile && (
-              <button
-                onClick={() => { onOpenProfile(); setShowOptionsDropdown(false); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px] text-accent-primary">person</span>
-                <span>My Profile</span>
-              </button>
-            )}
-            {onOpenStarred && (
-              <button
-                onClick={() => { onOpenStarred(); setShowOptionsDropdown(false); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px] text-accent-primary">star</span>
-                <span>Starred Messages</span>
-              </button>
-            )}
-            {onOpenAddFriend && (
-              <button
-                onClick={() => { onOpenAddFriend(); setShowOptionsDropdown(false); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px] text-accent-primary">person_add</span>
-                <span>Contacts ({friends?.length || 0})</span>
-                {pendingCount > 0 && (
-                  <span className="ml-auto px-1.5 rounded-full bg-emerald-500 text-black font-mono text-[9px] font-bold">
-                    {pendingCount}
-                  </span>
-                )}
-              </button>
-            )}
-            {onOpenSetStatus && (
-              <button
-                onClick={() => { onOpenSetStatus(); setShowOptionsDropdown(false); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px] text-accent-primary">sentiment_satisfied</span>
-                <span>Set Status Mood</span>
-              </button>
-            )}
-            <button
-              onClick={() => { setShowLabelsManager(true); setShowOptionsDropdown(false); }}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[16px] text-accent-primary">label</span>
-              <span>Chat Labels</span>
-            </button>
-            {!Capacitor.isNativePlatform() && handleInstallPWA && (
-              <button
-                onClick={() => { handleInstallPWA(); setShowOptionsDropdown(false); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px] text-accent-primary">install_desktop</span>
-                <span>Install Pulse PWA</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => { handleOpenGroupModal(); setShowOptionsDropdown(false); }}
-              className="md:hidden w-full flex items-center px-3.5 py-2.5 text-theme-main font-medium"
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">group_add</span>
-              New Group
-            </button>
-            {onOpenJoinGroup && (
-              <button
-                onClick={() => { onOpenJoinGroup(); setShowOptionsDropdown(false); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-              >
-                <Ticket size={16} className="text-accent-primary shrink-0" />
-                <span>Join Group with Code</span>
-              </button>
-            )}
-            {onOpenBroadcast && (
-              <button
-                onClick={() => { onOpenBroadcast(); setShowOptionsDropdown(false); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px] text-accent-primary">campaign</span>
-                <span>Broadcast Lists</span>
-              </button>
-            )}
-            {onOpenCalls && (
-              <button
-                onClick={() => { onOpenCalls(); setShowOptionsDropdown(false); }}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[16px] text-accent-primary">call_log</span>
-                <span>Call History</span>
-              </button>
-            )}
-            <button
-              onPointerEnter={() => onPreloadModals?.()}
-              onPointerDown={() => onPreloadModals?.()}
-              onClick={() => {
-                setShowOptionsDropdown(false);
-                setIsSettingsOpen(true);
-              }}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-theme-main hover:bg-[var(--glass-hover)] hover:text-accent-primary transition-colors text-left text-xs font-medium cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[16px] text-accent-primary">settings</span>
-              <span>Settings</span>
-            </button>
-
-            {logout && (
-              <>
-                <div className="my-1 border-t border-white/10" />
-                <button
-                  onClick={() => { logout(); setShowOptionsDropdown(false); }}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors text-left cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px]">logout</span>
-                  <span>Sign Out</span>
-                </button>
-              </>
-            )}
-
-            <div className="px-3.5 py-1.5 text-[10px] text-zinc-500 dark:text-zinc-400 font-mono text-center border-t border-black/5 dark:border-white/5 select-none">
-              <SidebarVersionLabel />
-            </div>
-          </div>
-        </>,
+      {renderOptions && createPortal(
+        <InboxMenu dialog={optionsPanel} closing={!showOptionsDropdown} anchor={optionsDropdownRef} close={() => setShowOptionsDropdown(false)}
+          user={authUser} contacts={friends?.length || 0} pending={pendingCount}
+          profile={onOpenProfile} starred={onOpenStarred} calls={onOpenCalls} friends={onOpenAddFriend}
+          status={onOpenSetStatus} labels={() => setShowLabelsManager(true)} createGroup={handleOpenGroupModal}
+          joinGroup={onOpenJoinGroup} broadcasts={onOpenBroadcast} install={handleInstallPWA}
+          settings={() => setIsSettingsOpen(true)} logout={logout} version={<SidebarVersionLabel />} />,
         document.body
       )}
 
@@ -2884,29 +2661,15 @@ const Sidebar = ({
         </>,
         document.body
       )}
-      {/* 5. Mobile bottom navigation (WhatsApp-style swipeable primary tabs).
-          Rendered inside the sidebar column so it never overlaps content;
-          hidden on desktop where the activity rail serves this role.
-          Tapping switches the inline page — swiping the list above does the same. */}
+      {/* Scrollable pages reserve the safe-area and the floating tab bar height. */}
       <nav
-        ref={mobileNavRef}
         aria-label="Primary"
         className="inbox-nav relative md:hidden shrink-0 w-full border-t border-[var(--glass-border)] bg-[var(--glass-header)] backdrop-blur-2xl px-2 pt-1.5 grid grid-cols-4 z-30"
-        style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 18px)" }}
       >
-        {mobileNavIndicator.visible && (
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute top-0 left-0 rounded-full bg-zinc-900/[0.08] dark:bg-white/[0.12] z-0 ${
-              mobileNavIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
-            }`}
-            style={{
-              width: `${mobileNavIndicator.width}px`,
-              height: `${mobileNavIndicator.height}px`,
-              transform: `translate3d(${mobileNavIndicator.left}px, ${mobileNavIndicator.top}px, 0)`,
-            }}
-          />
-        )}
+        <i aria-hidden="true" className="tab-lens" ref={tabLensRef}
+          style={{ transform: `translate3d(${mobileTabIndex * 100}%, 0, 0)` }}>
+          <span key={mobileTab} />
+        </i>
         <button
           aria-current={mobileTab === "chats" ? "page" : undefined}
           type="button"

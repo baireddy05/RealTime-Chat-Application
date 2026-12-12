@@ -1,3 +1,4 @@
+import { scrollBehavior } from "../lib/motion";
 import { create } from "zustand";
 import { axiosInstance } from "../lib/axios";
 import { useAuthStore } from "./useAuthStore";
@@ -1226,7 +1227,6 @@ export const useChatStore = create((set, get) => ({
           };
         });
         soundManager.playSendSound();
-        window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
       }
         
       const targetId = selectedChat.id || selectedChat._id;
@@ -2652,7 +2652,7 @@ export const useChatStore = create((set, get) => ({
           if (get()._jumpTimer === timer) set({ _jumpTimer: null });
         } catch {}
         set({ pendingJumpMessageId: null });
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
         el.classList.add("ring-2", "ring-accent-primary", "rounded-2xl", "shadow-glow");
         setTimeout(() => el.classList.remove("ring-2", "ring-accent-primary", "shadow-glow"), 2000);
       } else if (tries > 25) {

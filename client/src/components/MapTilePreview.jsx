@@ -137,7 +137,7 @@ const MapTilePreview = memo(({ lat, lng, zoom = 15, isLive = false, className = 
             <>
               <div className="relative -mt-3.5 flex flex-col items-center">
                 {/* 3D Pin Head */}
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-accent-primary to-cyan-400 text-white flex items-center justify-center shadow-[0_4px_18px_rgba(0,0,0,0.5)] ring-2 ring-white/90">
+                <div className="w-8 h-8 rounded-full bg-[var(--mobile-action)] text-white flex items-center justify-center shadow-[0_4px_18px_rgba(0,0,0,0.5)] ring-2 ring-white/90">
                   <MapPin size={17} className="fill-white/30" />
                 </div>
                 {/* Pointer Arrow */}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-const colors = ["#bce2ff", "#ffc9ae", "#cfc3ff", "#abeada", "#ffbfd7", "#ffdd95", "#b8dbbb"];
+const colors = ["#c7cfc1", "#ecccb0", "#c6c9c6", "#b5cacb", "#e3bab2", "#e2d1ad", "#ccbfaf"];
 
 export default function ChatAvatar({ name = "", src, icon, story }) {
   const [failed, setFailed] = useState(null);
@@ -9,7 +9,7 @@ export default function ChatAvatar({ name = "", src, icon, story }) {
   const index = [...label].reduce((sum, c) => sum + c.codePointAt(0), 0) % colors.length;
   return (
     <span className="chat-avatar" data-story={story || undefined} aria-hidden="true"
-      style={{ background: icon === "bookmark" ? "var(--mobile-action, #2563eb)" : colors[index] }}>
+      style={{ background: icon === "bookmark" ? "var(--mobile-action)" : colors[index] }}>
       {src && failed !== src ? (
         <img alt="" src={src} onError={() => setFailed(src)} className="w-full h-full object-cover" />
       ) : icon ? (

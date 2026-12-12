@@ -6,16 +6,11 @@ test.describe('Media, Files & Rich Content', () => {
     await signupUser(page);
   });
 
-  test('should have file upload elements in UI', async ({ page, isMobile }) => {
-    // Wait for main dashboard to load
-    await expect(page.getByPlaceholder('Search or start new chat...')).toBeVisible();
-
-    // Since we need to open a chat to see the message input, we will test the
-    // presence of UI structure. 
-    // Usually, the attachment icon (Paperclip / Plus) is inside MessageInput.
-    // If empty state is active, it won't be there.
-    if (!isMobile) {
-      await expect(page.getByText('Send and receive messages')).toBeVisible();
-    }
+  test('opens photo and document options in Saved Messages', async ({ page }) => {
+    await page.getByText('Saved Messages', {exact:true}).first().click();
+    await page.getByRole('button', {name:'Attach file or media'}).click();
+    const menu = page.locator('#attach-menu-popover');
+    await expect(menu.getByRole('button', {name:'Photos', exact:true})).toBeVisible();
+    await expect(menu.getByRole('button', {name:'Document', exact:true})).toBeVisible();
   });
 });

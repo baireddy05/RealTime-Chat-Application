@@ -1,5 +1,8 @@
+import { prefersReducedMotion } from "../lib/motion";
+import PulseBackdrop from "./PulseBackdrop";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Send } from "lucide-react";
+import ChatAvatar from "./ChatAvatar";
+import { Send, CheckCheck } from "lucide-react";
 import { getCaretCoordinates } from "../lib/pulseShockwave";
 import { KEYSTROKE_ANIMATIONS } from "../lib/keystrokeAnimations";
 
@@ -30,7 +33,7 @@ export function KeystrokeShape({ styleId, variant = "key", size = "compact" }) {
   switch (styleId) {
     case "aurora": {
       const sizeClass = isDesktop ? "w-[480px] h-[480px]" : isMini ? "w-24 h-24" : "w-36 h-36";
-      const alphaCenter = isDesktop ? 0.45 : isMini ? 0.56 : 0.52;
+      const alphaCenter = isDesktop ? 0.28 : isMini ? 0.42 : 0.32;
       const alphaMid = isDesktop ? 0.18 : isMini ? 0.24 : 0.22;
       return (
         <span
@@ -49,8 +52,8 @@ export function KeystrokeShape({ styleId, variant = "key", size = "compact" }) {
         "radial-gradient(circle, #ffffff 10%, rgb(var(--accent-primary-rgb)) 65%, rgb(var(--accent-primary-rgb) / 0) 100%)";
       const sparkBgSecondary =
         "radial-gradient(circle, #ffffff 10%, rgb(var(--accent-secondary-rgb)) 65%, rgb(var(--accent-secondary-rgb) / 0) 100%)";
-      const glowPrimary = "0 0 10px rgb(var(--accent-primary-rgb) / 0.9)";
-      const glowSecondary = "0 0 8px rgb(var(--accent-secondary-rgb) / 0.85)";
+      const glowPrimary = "0 0 6px rgb(var(--accent-primary-rgb) / 0.55)";
+      const glowSecondary = "0 0 4px rgb(var(--accent-secondary-rgb) / 0.5)";
       const glintSize = isDesktop ? "w-14 h-14" : isMini ? "w-9 h-9" : "w-12 h-12";
       return (
         <>
@@ -120,7 +123,7 @@ export function KeystrokeShape({ styleId, variant = "key", size = "compact" }) {
           className="absolute -top-[250px] -left-[250px] w-[500px] h-[500px] rounded-full border-2 animate-single-typing-wave"
           style={{
             borderColor: "rgb(var(--accent-primary-rgb) / 0.55)",
-            boxShadow: "0 0 40px rgb(var(--accent-primary-rgb) / 0.25)",
+            boxShadow: "inset 0 0 12px rgb(var(--accent-primary-rgb) / 0.12)",
           }}
         />
       ) : (
@@ -148,9 +151,11 @@ export function KeystrokeShape({ styleId, variant = "key", size = "compact" }) {
 export default function KeystrokePreview({
   styleId = "ripple",
   enabled = true,
-  variant = "sandbox", // "sandbox" | "mini"
+  variant = "sandbox", // "sandbox" | "mini" | "conversation"
   autoDemo = true,
 }) {
+  const isChat = variant === "conversation";
+  const [reply, setReply] = useState("I’ll bring the camera!");
   const [sampleText, setSampleText] = useState("");
   const [pulses, setPulses] = useState([]);
   const [echoes, setEchoes] = useState([]);
@@ -170,7 +175,7 @@ export default function KeystrokePreview({
 
   const triggerPreviewPulse = useCallback(
     (xPctOrPx, yPx, pulseVariant = "key", isPercent = true) => {
-      if (!enabled) return;
+      if (!enabled || prefersReducedMotion()) return;
 
       setIsActive(true);
       if (activeTimeoutRef.current) clearTimeout(activeTimeoutRef.current);
@@ -218,7 +223,7 @@ export default function KeystrokePreview({
 
   // Play immediate sample burst when switching styles + gentle periodic auto-demo while idle
   useEffect(() => {
-    if (!enabled || !autoDemo) return undefined;
+    if (!enabled || !autoDemo || prefersReducedMotion()) return undefined;
 
     const yAnchor = isMini ? "calc(100% - 14px)" : "74%";
     const kick = setTimeout(() => {
@@ -325,11 +330,19 @@ export default function KeystrokePreview({
 
   return (
     <div
-      ref={stageRef}
+      data-preview-chat={isChat || undefined}
+      data-conversation={isChat ? "default" : undefined}
       className="relative rounded-2xl border border-black/10 dark:border-white/10 overflow-hidden select-none transition-colors"
       style={{ background: "rgb(var(--bg-chat-rgb))" }}
     >
-      {/* Subtle chat preview header */}
+      {isChat && <PulseBackdrop />}
+      {isChat ? (
+        <header>
+          <ChatAvatar name="Ava Roy" />
+          <div><strong>Ava Roy</strong><small>Online</small></div>
+          <span>Sample chat</span>
+        </header>
+      ) : (
       <div className="relative z-10 flex items-center justify-between px-3 py-2 border-b border-black/5 dark:border-white/5 bg-black/[0.03] dark:bg-white/[0.03]">
         <div className="flex items-center gap-2 min-w-0">
           <span
@@ -347,8 +360,8 @@ export default function KeystrokePreview({
         </span>
       </div>
 
-      {/* Stage body */}
-      <div className="relative px-3 pt-7 pb-3.5">
+      )}
+      <div ref={stageRef} className="relative px-3 pt-7 pb-3.5">
         {/* Keystroke particles & rings overlay */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden z-20">
           {enabled &&
@@ -366,7 +379,15 @@ export default function KeystrokePreview({
             ))}
         </div>
 
-        {/* Simulated message bubble context */}
+        {isChat ? (
+          <div className="preview-transcript">
+            <small>Today</small>
+            <p>Sunrise walk tomorrow?<time>9:41</time></p>
+            <p data-out="">Count me in.<time>9:42 <CheckCheck /></time></p>
+            <p>Meet by the lake at six?<time>9:43</time></p>
+            <p data-out="" aria-live="polite"><span>{reply}</span><time>9:44 <CheckCheck /></time></p>
+          </div>
+        ) : (
         <div className="flex justify-end mb-3">
           <div
             className="px-2.5 py-1 rounded-2xl rounded-tr-sm text-[10.5px] font-medium shadow-xs"
@@ -380,11 +401,12 @@ export default function KeystrokePreview({
           </div>
         </div>
 
-        {/* Interactive test composer */}
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             fireFromElement(sendBtnRef.current, "send");
+            if (isChat && sampleText.trim()) setReply(sampleText.trim());
             setSampleText("");
           }}
           className="relative"
@@ -417,7 +439,9 @@ export default function KeystrokePreview({
                 fireFromElement(e.target, "key");
               }}
               onClick={(e) => fireFromElement(e.target, "key")}
-              placeholder="Type here to test keystroke animation..."
+              aria-label={isChat ? "Preview message" : "Try typing"}
+              maxLength={isChat ? 100 : undefined}
+              placeholder={isChat ? "Try a message…" : "Type here to test keystroke animation..."}
               className="flex-1 min-w-0 bg-transparent text-xs focus:outline-none"
               style={{ color: "rgb(var(--text-main-rgb))" }}
             />
@@ -434,7 +458,7 @@ export default function KeystrokePreview({
             <button
               ref={sendBtnRef}
               type="submit"
-              title="Trigger send burst"
+              title={isChat ? "Send preview" : "Trigger send burst"}
               className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white active:scale-95 transition-transform cursor-pointer"
               style={{ backgroundColor: "rgb(var(--accent-primary-rgb))" }}
             >
@@ -443,6 +467,7 @@ export default function KeystrokePreview({
           </div>
         </form>
       </div>
+      {isChat && <footer>Typing effect · {enabled ? activeMeta.name : "Off"}<br />Messages stay in this preview.</footer>}
     </div>
   );
 }

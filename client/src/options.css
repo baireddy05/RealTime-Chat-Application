@@ -1,0 +1,86 @@
+dialog[data-inbox-menu] {
+  inset: var(--menu-top) var(--menu-right) auto auto;
+  width: min(326px, calc(100vw - var(--menu-right) - 8px));
+  margin: 0; padding: 0; max-width: none;
+  max-height: calc(100dvh - var(--menu-top) - 12px);
+  border-radius: 26px; overscroll-behavior: contain;
+  color: var(--mobile-ink);
+}
+[data-inbox-menu]::backdrop { background: #14110e61; }
+.inbox-menu-content { padding: 14px; }
+.inbox-menu-content :is(header,button,footer),.inbox-identity small {
+  display: flex; align-items: center; gap: 10px;
+}
+.inbox-menu-content svg, .preview-tabs svg { width: 19px; height: 19px; flex: none; }
+.inbox-menu-content button {
+  min-height: 44px; border-radius: 15px; cursor: pointer; justify-content: center;
+  font-size: 15px; font-weight: 580; transition: background-color .16s, scale .18s var(--ease-flow);
+}
+.inbox-menu-content button:active { scale: .97; }
+.inbox-menu-content header { padding: 2px 2px 14px; }
+.inbox-menu-content .inbox-identity { flex: 1; text-align: start; min-width: 0; justify-content: start; }
+.inbox-identity .chat-avatar { width: 48px; height: 48px; flex: none; font-size: 17px; }
+.inbox-identity > span + span { min-width: 0; }
+.inbox-identity strong { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 17px; }
+.inbox-identity small { color: var(--mobile-accent); gap: 3px; font-size: 13px; }
+.inbox-identity small svg, .inbox-links svg:last-child { width: 15px; height: 15px; }
+.inbox-menu-content .inbox-close { width: 44px; border-radius: 50%; background: var(--mist); }
+.inbox-shortcuts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.inbox-shortcuts button {
+  position: relative; flex-direction: column; font-size: 13px; min-height: 74px;
+  gap: 8px; background: var(--mist); border: 1px solid transparent;
+}
+.inbox-shortcuts svg { width: 22px; height: 22px; color: var(--mobile-accent); }
+.inbox-shortcuts b { position: absolute; right: 6px; top: 4px; padding: 1px 5px; background: var(--mobile-action); border-radius: 10px; color: white; }
+.inbox-links { padding-block: 10px; }
+.inbox-links button { width: 100%; padding-inline: 10px; gap: 14px; justify-content: start; }
+.inbox-links svg:first-child { color: var(--mobile-accent); }
+.inbox-links svg:last-child { margin-left: auto; color: var(--mobile-soft); }
+.inbox-menu-content footer { border-top: 1px solid var(--rim); padding-top: 12px; }
+.inbox-menu-content footer button { flex: 1; background: var(--mobile-tint); }
+.inbox-menu-content footer .inbox-signout { background: #fc557512; color: var(--danger-ink); }
+.inbox-menu-content > small { display: block; text-align: center; font-size: 11px; margin-top: 11px; color: var(--mobile-soft); }
+.inbox-menu-content button:hover { background-color: var(--mist-hover); }
+@media(max-width:767px) {
+  dialog[data-inbox-menu] {
+    inset: auto 0 max(8px, env(safe-area-inset-bottom)) 0;
+    width: min(410px,calc(100% - 16px)); margin: 0 auto;
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+  }
+  .inbox-links button { min-height: 48px; }
+}
+.preview-panel { color: var(--mobile-ink); }
+.preview-panel > :first-child { padding: 14px 16px; }
+.preview-panel > :first-child p:first-child { font-size: 18px; letter-spacing: -.03em; color: var(--mobile-ink); }
+.preview-panel > :first-child p + p { font-size: 13px; margin-top: 3px; color: var(--mobile-soft); }
+.preview-panel > :first-child button { width: 40px; height: 40px; display: grid; place-items: center; color: var(--mobile-soft); border-radius: 14px; }
+.preview-panel > :first-child svg { width: 19px; height: 19px; }
+.preview-tabs { display: flex; padding: 4px; background: var(--mist); border-radius: 18px; margin-bottom: 14px; }
+.preview-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 700; min-height: 42px; border-radius: 14px; }
+.preview-panel button[aria-pressed=true] { background: var(--mobile-tint); color: var(--mobile-accent); box-shadow: var(--glint); }
+.preview-colors { display: grid; gap: 12px; background: transparent; }
+.preview-colors :is(span,p,div) { font-size: 12px; line-height: 1.5; }
+.preview-colors .truncate { white-space: normal; overflow-wrap: anywhere; }
+.preview-colors .flex { flex-wrap: wrap; }
+.preview-colors .grid > .flex { flex-wrap: nowrap; }
+.preview-studio [data-preview-chat] { border-radius: 24px; border: 1px solid var(--rim); }
+[data-preview-chat] header { display: flex; align-items: center; gap: 10px; padding: 14px; background: var(--mist); font-size: 15px; }
+[data-preview-chat] header > .chat-avatar { flex: none; width: 42px; height: 42px; }
+[data-preview-chat] header small { display: block; color: var(--mobile-accent); }
+[data-preview-chat] header > span:last-child { font-size: 12px; margin-left: auto; color: var(--mobile-soft); }
+[data-preview-chat] header + div { padding-top: 16px; }
+.preview-transcript { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; align-items: start; }
+.preview-transcript small { color: var(--mobile-soft); align-self: center; }
+.preview-transcript p {
+  max-width: 91%; padding: 10px 14px; border-radius: 20px 20px 20px 7px;
+  background: var(--bubble-incoming-surface); color: var(--bubble-incoming-text); font-size: 15px; overflow-wrap: anywhere;
+}
+.preview-transcript time { font-size: 11px; display: flex; align-items: center; float: right; margin: 6px 0 0 10px; color: var(--bubble-incoming-subtext); gap: 3px; }
+.preview-transcript [data-out] { align-self: end; background: var(--bubble-outgoing-gradient); color: var(--bubble-outgoing-text); border-radius: 20px 20px 7px 20px; }
+.preview-transcript [data-out] time { color: var(--bubble-outgoing-subtext); }
+.preview-transcript svg { width: 15px; height: 15px; color: var(--bubble-outgoing-ticks); }
+[data-preview-chat] form input { font-size: 16px; }
+[data-preview-chat] form input::placeholder { color: var(--mobile-soft); }
+[data-preview-chat] form button { width: 44px; height: 44px; background: var(--mobile-action) !important; }
+[data-preview-chat] form svg { width: 19px; height: 19px; }
+[data-preview-chat] footer { text-align: center; color: var(--mobile-soft); font-size: 13px; line-height: 1.65; padding: 0 12px 16px; }

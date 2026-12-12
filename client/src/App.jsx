@@ -34,6 +34,17 @@ const WelcomePage = lazyWithRetry(() => import("./pages/WelcomePage"));
 const ForgotPasswordPage = lazyWithRetry(() => import("./pages/ForgotPasswordPage"));
 
 function App() {
+  const ambient = useChatStore(s => s.backgroundAnimationsEnabled);
+  useEffect(() => {
+    const syncMotion = () => document.documentElement.toggleAttribute("data-ambient", ambient && !document.hidden);
+    syncMotion();
+    document.addEventListener("visibilitychange", syncMotion);
+    return () => {
+      document.removeEventListener("visibilitychange", syncMotion);
+      document.documentElement.removeAttribute("data-ambient");
+    };
+  }, [ambient]);
+
   const { authUser, checkAuth, isCheckingAuth } = useAuthStore();
   const { pathname } = useLocation();
   const navigate = useNavigate();

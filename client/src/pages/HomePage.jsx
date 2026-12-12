@@ -1,3 +1,5 @@
+import { useExitMotion } from "../hooks/useExitMotion";
+import PulseBackdrop from "../components/PulseBackdrop";
 import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
 import Sidebar from "../components/Sidebar";
 import ChatPane from "../components/ChatPane";
@@ -19,7 +21,7 @@ const JoinGroupModal = lazyWithRetry(() => import("../components/JoinGroupModal"
 const BroadcastModal = lazyWithRetry(() => import("../components/BroadcastModal"));
 const CallsModal = lazyWithRetry(() => import("../components/CallsModal"));
 const SettingsModal = lazyWithRetry(() => import("../components/SettingsModal"));
-import PulseIllustration from "../components/PulseIllustration";
+import ChatAvatar from "../components/ChatAvatar";
 import PulseLogo from "../components/PulseLogo";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
@@ -64,8 +66,9 @@ const HomePage = () => {
   const subscribeToMessages = useChatStore((s) => s.subscribeToMessages);
   const networkStatuses = useChatStore((s) => s.networkStatuses);
   const isSettingsOpen = useChatStore((s) => s.isSettingsOpen);
+  const settingsLayer = useRef(null);
+  const renderSettings = useExitMotion(isSettingsOpen, settingsLayer, "none");
   const setIsSettingsOpen = useChatStore((s) => s.setIsSettingsOpen);
-  const backgroundAnimationsEnabled = useChatStore((s) => s.backgroundAnimationsEnabled);
   const typingShockwavesEnabled = useChatStore((s) => s.typingShockwavesEnabled);
   const typingAnimationStyle = useChatStore((s) => s.typingAnimationStyle);
   const socket = useAuthStore((s) => s.socket);
@@ -126,10 +129,6 @@ const HomePage = () => {
   useBackHandler(isChatThemeOpen, () => setIsChatThemeOpen(false), "home-modal-chat-theme");
   useBackHandler(isSettingsOpen, () => setIsSettingsOpen(false), "home-modal-settings");
 
-  // Logo screen coordinate tracking for full UI background pulse waves
-  const logoRef = useRef(null);
-  const [logoCoords, setLogoCoords] = useState(null);
-
   // Draggable Resizable Sidebar
   const sidebarContainerRef = useRef(null);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -160,18 +159,6 @@ const HomePage = () => {
     } catch {}
   }, []);
 
-  const updateLogoCoords = useCallback(() => {
-    if (logoRef.current) {
-      const lRect = logoRef.current.getBoundingClientRect();
-      if (lRect.width > 0 && lRect.height > 0) {
-        setLogoCoords({
-          x: lRect.left + lRect.width / 2,
-          y: lRect.top + lRect.height / 2,
-        });
-      }
-    }
-  }, []);
-
   useEffect(() => {
     if (!isResizing) return;
 
@@ -186,16 +173,6 @@ const HomePage = () => {
 
       resizeInbox(clientX - railOffset);
 
-      // Keep background pulse wave anchored strictly to the logo in real time
-      if (logoRef.current) {
-        const lRect = logoRef.current.getBoundingClientRect();
-        if (lRect.width > 0) {
-          setLogoCoords({
-            x: lRect.left + lRect.width / 2,
-            y: lRect.top + lRect.height / 2,
-          });
-        }
-      }
     };
 
     const handleMouseUp = () => {
@@ -231,27 +208,6 @@ const HomePage = () => {
     window.addEventListener("resize", handleWindowResize);
     return () => window.removeEventListener("resize", handleWindowResize);
   }, []);
-
-  // Recalculate logo coordinates whenever chat state, sidebar width, or window changes
-  useEffect(() => {
-    updateLogoCoords();
-    const timer = setTimeout(updateLogoCoords, 60);
-    window.addEventListener("resize", updateLogoCoords);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("resize", updateLogoCoords);
-    };
-  }, [selectedChat, sidebarWidth, updateLogoCoords]);
-
-  // Use ResizeObserver for accurate tracking of the central hero logo
-  useEffect(() => {
-    if (!logoRef.current) return;
-    const ro = new ResizeObserver(() => {
-      updateLogoCoords();
-    });
-    ro.observe(logoRef.current);
-    return () => ro.disconnect();
-  }, [selectedChat, updateLogoCoords]);
 
   useEffect(() => {
     if (socket && authUser) subscribeToMessages();
@@ -449,51 +405,7 @@ const HomePage = () => {
           "--sidebar-width": `${sidebarWidth}px`,
         }}
       >
-      {/* 1. Dynamic Liquid Glass Pulse Shockwave Background */}
-      {(backgroundAnimationsEnabled || typingShockwavesEnabled) && (
-        <TypingPulseBackground
-          showAmbient={backgroundAnimationsEnabled}
-          showRipples={typingShockwavesEnabled}
-          animationStyle={typingAnimationStyle}
-        />
-      )}
-
-      {/* Full UI Background Pulse: Originates strictly from Home Logo across the entire window (Desktop only) */}
-      {!selectedChat && backgroundAnimationsEnabled && (
-        <div className="hidden md:block fixed inset-0 pointer-events-none z-0 overflow-hidden select-none">
-          <div
-            className={`absolute pointer-events-none select-none ${
-              isResizing ? "transition-none" : "transition-all duration-300"
-            }`}
-            style={{
-              left: logoCoords ? `${logoCoords.x}px` : "65vw",
-              top: logoCoords ? `${logoCoords.y}px` : "33vh",
-              opacity: logoCoords ? 1 : 0,
-            }}
-          >
-            {/* Ultra-wide Ambient Breathing Glow across the entire UI (pure radial gradients — zero GPU blur filter) */}
-            <div
-              className="absolute -top-[750px] -left-[750px] w-[1500px] h-[1500px] rounded-full animate-home-logo-breath pointer-events-none"
-              style={{
-                background:
-                  "radial-gradient(circle, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 38%, transparent 70%)",
-              }}
-            />
-            <div
-              className="absolute -top-[220px] -left-[220px] w-[440px] h-[440px] rounded-full animate-pulse pointer-events-none"
-              style={{
-                background:
-                  "radial-gradient(circle, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 45%, transparent 72%)",
-              }}
-            />
-
-            {/* Concentric liquid-glass pulse shockwave rings radiating from the logo across the entire window */}
-            <div className="absolute -top-[300px] -left-[300px] w-[600px] h-[600px] rounded-full border-2 border-zinc-900/20 dark:border-white/35 shadow-[0_0_60px_rgba(0,0,0,0.06)] dark:shadow-[0_0_60px_rgba(255,255,255,0.15)] animate-home-logo-wave-1 pointer-events-none" />
-            <div className="absolute -top-[300px] -left-[300px] w-[600px] h-[600px] rounded-full border border-zinc-900/15 dark:border-white/25 shadow-[0_0_80px_rgba(0,0,0,0.04)] dark:shadow-[0_0_80px_rgba(255,255,255,0.10)] animate-home-logo-wave-2 pointer-events-none" />
-            <div className="absolute -top-[300px] -left-[300px] w-[600px] h-[600px] rounded-full border border-zinc-900/10 dark:border-white/15 shadow-[0_0_100px_rgba(0,0,0,0.02)] dark:shadow-[0_0_100px_rgba(255,255,255,0.06)] animate-home-logo-wave-3 pointer-events-none" />
-          </div>
-        </div>
-      )}
+      {typingShockwavesEnabled && <TypingPulseBackground animationStyle={typingAnimationStyle} />}
 
       {/* 2. Zone 1: Slim Activity Rail (Floating Island: 64px width on md+) */}
       <nav
@@ -638,16 +550,7 @@ const HomePage = () => {
           >
             <div className="relative w-9 h-9 rounded-full bouncy-icon">
               <div className="w-full h-full rounded-full overflow-hidden border border-black/10 dark:border-white/15 shadow-sm">
-                <img
-                  alt={authUser?.username || "Profile"}
-                  className="w-full h-full rounded-full object-cover"
-                  src={
-                    authUser?.profilePic ||
-                    `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                      authUser?.username || "User"
-                    )}&background=27272a&color=ffffff&bold=true`
-                  }
-                />
+                <ChatAvatar name={authUser?.username} src={authUser?.profilePic} />
               </div>
               <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#100f15] z-10" />
             </div>
@@ -732,80 +635,23 @@ const HomePage = () => {
           </ErrorBoundary>
         ) : (
           <div className="web-start">
+            <PulseBackdrop />
             <div className="web-start-content">
-              <div ref={logoRef}><PulseIllustration /></div>
-              {/* Personalized Greeting */}
-              <h2 className="text-2xl md:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight mb-2">
-                Pulse Web Messenger
-              </h2>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md mb-8">
-                Send and receive messages, voice notes, photos, and documents securely.
-              </p>
-
-              {/* 4 Quick Launch Cards (container-aware: 2 columns only when the pane fits) */}
+              <h2>Pulse</h2>
+              <p>Choose a conversation or start a new one.</p>
               <div className="web-launchers">
-                {/* 1. New chat */}
-                <button
-                  onPointerEnter={() => AddFriendModal.preload?.()}
-                  onClick={() => setIsAddFriendOpen(true)}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 text-left cursor-pointer shadow-sm bouncy-card"
-                  type="button"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300 ease-bounce-soft font-bold">
-                    <span className="material-symbols-outlined text-lg">chat</span>
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">New chat</span>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">Find a contact</span>
-                  </div>
-                </button>
-
-                {/* 2. New group */}
-                <button
-                  onPointerEnter={() => CreateGroupModal.preload?.()}
-                  onClick={() => setIsCreateGroupOpen(true)}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 text-left cursor-pointer shadow-sm bouncy-card"
-                  type="button"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300 ease-bounce-soft font-bold">
-                    <span className="material-symbols-outlined text-lg">group_add</span>
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">New group</span>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">Choose members</span>
-                  </div>
-                </button>
-
-                {/* 3. Status updates */}
-                <button
-                  onClick={() => setMobileTab("updates")}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 text-left cursor-pointer shadow-sm bouncy-card"
-                  type="button"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300 ease-bounce-soft font-bold">
-                    <span className="material-symbols-outlined text-lg">motion_photos_on</span>
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">Status updates</span>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">See recent stories</span>
-                  </div>
-                </button>
-
-                {/* 4. Starred messages */}
-                <button
-                  onPointerEnter={() => StarredDrawer.preload?.()}
-                  onClick={() => setIsStarredOpen(true)}
-                  className="group flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/10 border border-black/10 hover:border-black/20 dark:border-white/10 dark:hover:border-white/20 text-left cursor-pointer shadow-sm bouncy-card"
-                  type="button"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300 ease-bounce-soft font-bold">
-                    <span className="material-symbols-outlined text-lg">star</span>
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">Starred messages</span>
-                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate">Revisit favorites</span>
-                  </div>
-                </button>
+                {[
+                  ["chat", "New chat", () => setIsAddFriendOpen(true), AddFriendModal],
+                  ["group_add", "New group", () => setIsCreateGroupOpen(true), CreateGroupModal],
+                  ["motion_photos_on", "Status updates", () => setMobileTab("updates")],
+                  ["star", "Starred messages", () => setIsStarredOpen(true), StarredDrawer],
+                ].map(([icon, label, action, panel]) => (
+                  <button key={icon} type="button" onClick={action} onPointerEnter={() => panel?.preload?.()}>
+                    <span aria-hidden="true" className="material-symbols-outlined">{icon}</span>
+                    {label}
+                    <span aria-hidden="true" className="material-symbols-outlined">chevron_right</span>
+                  </button>
+                ))}
               </div>
 
               {/* Creator Credits */}
@@ -846,7 +692,7 @@ const HomePage = () => {
           }}
         />
       )}
-      {isSettingsOpen && <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />}
+      {renderSettings && <SettingsModal layerRef={settingsLayer} isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />}
     </Suspense>
 
     {/* WebRTC Video & Audio Call Overlays (mounted unconditionally, idle = null) */}

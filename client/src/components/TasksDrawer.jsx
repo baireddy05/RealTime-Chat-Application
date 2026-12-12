@@ -1,3 +1,4 @@
+import ChatAvatar from "./ChatAvatar";
 import { useEffect, useMemo, useState } from "react";
 import { X, Loader, Trash2, Plus, Check, CalendarClock, Flag, User as UserIcon } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
@@ -173,11 +174,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
               )}
               {(task.assignees || []).map((a) => (
                 <span key={a._id || a} className="inline-flex items-center gap-1 text-[10px] text-theme-muted">
-                  <img
-                    src={a.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(a.username || "U")}&background=6366f1&color=ffffff&size=32`}
-                    alt={a.username}
-                    className="w-4 h-4 rounded-full object-cover"
-                  />
+                  <span className="w-4 h-4"><ChatAvatar src={a.profilePic} name={a.username} /></span>
                   {a.username}
                 </span>
               ))}
@@ -296,7 +293,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
                         onClick={() => toggleAssignee(m.id)}
                         className={`flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full text-[11px] border transition-all ${assignees.includes(m.id) ? "border-accent-primary bg-accent-primary/15 text-accent-primary" : "border-[var(--glass-border)] text-theme-muted"}`}
                       >
-                        <img src={m.profilePic || `https://ui-avatars.com/api/?name=${encodeURIComponent(m.username)}&background=6366f1&color=ffffff&size=32`} alt={m.username} className="w-5 h-5 rounded-full object-cover" />
+                        <span className="w-5 h-5"><ChatAvatar src={m.profilePic} name={m.username} /></span>
                         {m.username}
                       </button>
                     ))}

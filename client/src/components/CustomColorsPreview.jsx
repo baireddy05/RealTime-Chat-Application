@@ -1,173 +1,10 @@
+import { useState } from "react";
+import { MessagesSquare, Palette } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import KeystrokePreview from "./KeystrokePreview";
 
-// Standalone live studio preview for the Custom Colors editor.
-// Painted purely with theme CSS variables, so every pick shows exactly where
-// it lands in the real UI the moment it is made. Sections mirror
-// CUSTOM_COLOR_GROUPS 1:1 — backgrounds, text, both bubble sets, accents,
-// presence, panels & overlays, borders, pills, sender colors — so every
-// customizable element has a visible preview.
 const T = (v) => `var(${v})`;
 const R = (v) => `rgb(var(${v}))`;
-
-const MiniRail = () => (
-  <div
-    className="w-10 shrink-0 flex flex-col items-center py-2 gap-2"
-    style={{ background: R("--bg-rail-rgb"), borderRight: `1px solid ${T("--glass-divider")}` }}
-  >
-    <span className="w-6 h-6 rounded-lg" style={{ background: R("--accent-primary-rgb") }} />
-    <span className="w-6 h-6 rounded-lg" style={{ background: T("--pill-active-bg") }} />
-    {[R("--text-muted-rgb"), R("--text-muted-rgb"), R("--txt-dim-rgb")].map((c, i) => (
-      <span key={i} className="w-5 h-5 rounded-lg" style={{ background: c, opacity: 0.7 }} />
-    ))}
-  </div>
-);
-
-const MiniSidebar = () => (
-  <div className="w-[38%] shrink-0 flex flex-col min-w-0" style={{ background: R("--bg-sidebar-rgb") }}>
-    <div className="px-2 pt-2">
-      <div
-        className="rounded-full px-2 py-1 text-[8px]"
-        style={{ background: T("--glass-input"), color: R("--text-muted-rgb"), border: `1px solid ${T("--glass-border")}` }}
-      >
-        Search...
-      </div>
-    </div>
-    <div className="p-1.5 space-y-1">
-      {[
-        { name: "Ava", sub: "Hey, colors?", on: true, unread: 3, active: true },
-        { name: "Leo", sub: "Looks good", on: false, unread: 0, active: false },
-      ].map((c) => (
-        <div
-          key={c.name}
-          className="flex items-center gap-1.5 p-1.5 rounded-xl"
-          style={c.active ? { background: T("--pill-active-bg") } : undefined}
-        >
-          <span className="relative w-6 h-6 rounded-full shrink-0" style={{ background: R("--bg-surface-bright-rgb") }}>
-            <span
-              className="absolute bottom-0 right-0 w-2 h-2 rounded-full ring-1"
-              style={{
-                background: c.on ? R("--status-online-rgb") : R("--status-offline-rgb"),
-                ["--tw-ring-color"]: R("--bg-sidebar-rgb"),
-              }}
-            />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span
-              className="block text-[9px] font-bold truncate"
-              style={{ color: c.active ? T("--pill-active-text") : R("--text-main-rgb") }}
-            >
-              {c.name}
-            </span>
-            <span
-              className="block text-[8px] truncate"
-              style={{ color: c.active ? T("--pill-active-text") : R("--text-muted-rgb"), opacity: c.active ? 0.8 : 1 }}
-            >
-              {c.sub}
-            </span>
-          </span>
-          {c.unread > 0 && (
-            <span
-              className="text-[8px] font-bold px-1.5 py-px rounded-full shrink-0"
-              style={{ background: R("--accent-primary-rgb"), color: "#fff" }}
-            >
-              {c.unread}
-            </span>
-          )}
-        </div>
-      ))}
-    </div>
-  </div>
-);
-
-const MiniChat = ({ typingAnimationStyle, typingShockwavesEnabled }) => (
-  <div className="flex-1 flex flex-col min-w-0" style={{ background: R("--bg-chat-rgb") }}>
-    <div
-      className="flex items-center gap-1.5 px-2 py-1.5"
-      style={{ background: T("--glass-header"), borderBottom: `1px solid ${T("--glass-divider")}` }}
-    >
-      <span className="relative w-5 h-5 rounded-full shrink-0" style={{ background: R("--bg-surface-bright-rgb") }}>
-        <span
-          className="absolute bottom-0 right-0 w-1.5 h-1.5 rounded-full"
-          style={{ background: R("--status-online-rgb") }}
-        />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-[9px] font-bold truncate" style={{ color: R("--text-main-rgb") }}>
-          Preview chat
-        </span>
-        <span className="block text-[8px]" style={{ color: R("--text-muted-rgb") }}>
-          online
-        </span>
-      </span>
-      <span
-        className="ml-auto text-[8px] font-bold px-1.5 py-px rounded-full"
-        style={{ background: R("--accent-primary-rgb"), color: "#fff" }}
-      >
-        3
-      </span>
-    </div>
-    <div className="flex-1 p-2 space-y-1.5 overflow-hidden">
-      <div className="flex justify-start">
-        <div
-          className="max-w-[90%] px-2 py-1 rounded-xl rounded-tl-sm"
-          style={{
-            background: T("--bubble-incoming-surface"),
-            color: T("--bubble-incoming-text"),
-            border: `1px solid ${T("--bubble-incoming-border")}`,
-            fontSize: 9,
-          }}
-        >
-          <span className="block font-bold" style={{ color: T("--sender-2"), fontSize: 8 }}>
-            Ava
-          </span>
-          Hey, do the new colors look right?
-          <span className="flex justify-end items-center gap-0.5" style={{ fontSize: 8 }}>
-            <span style={{ color: T("--bubble-incoming-subtext") }}>10:42</span>
-            <span style={{ color: T("--bubble-incoming-ticks") }}>✓✓</span>
-          </span>
-        </div>
-      </div>
-      <div className="flex justify-end">
-        <div
-          className="max-w-[90%] px-2 py-1 rounded-xl rounded-tr-sm"
-          style={{
-            background: T("--bubble-outgoing-gradient"),
-            color: T("--bubble-outgoing-text"),
-            border: `1px solid ${T("--bubble-outgoing-border")}`,
-            fontSize: 9,
-          }}
-        >
-          Perfect match!
-          <span className="flex justify-end items-center gap-0.5" style={{ fontSize: 8 }}>
-            <span style={{ color: T("--bubble-outgoing-subtext") }}>10:43</span>
-            <span className="font-bold" style={{ color: T("--bubble-outgoing-ticks") }}>
-              ✓✓
-            </span>
-          </span>
-        </div>
-      </div>
-      <div className="flex items-center gap-1.5 pt-0.5">
-        <span
-          className="text-[8px] font-bold px-2 py-0.5 rounded-full"
-          style={{ background: R("--accent-primary-rgb"), color: "#fff" }}
-        >
-          Accent button
-        </span>
-        <span className="text-[8px]" style={{ color: R("--text-muted-rgb") }}>
-          Muted hint text
-        </span>
-      </div>
-    </div>
-    <div className="p-1.5">
-      <KeystrokePreview
-        styleId={typingAnimationStyle}
-        enabled={typingShockwavesEnabled}
-        variant="mini"
-      />
-    </div>
-  </div>
-);
 
 const KitPanel = ({ label, children }) => (
   <div
@@ -197,32 +34,17 @@ export default function CustomColorsPreview() {
   const typingShockwavesEnabled = useChatStore((s) => s.typingShockwavesEnabled);
   const typingAnimationStyle = useChatStore((s) => s.typingAnimationStyle);
 
+  const [colors, setColors] = useState(false);
   return (
-    <div className="space-y-2.5">
-      {/* Mini 3-zone app mock: rail + sidebar + chat */}
-      <div
-        data-conversation="default" className="rounded-2xl overflow-hidden"
-        style={{ background: R("--bg-app-rgb"), border: `1px solid ${T("--glass-border")}` }}
-      >
-        <div className="flex" style={{ height: 300 }}>
-          <MiniRail />
-          <MiniSidebar />
-          <MiniChat
-            typingAnimationStyle={typingAnimationStyle}
-            typingShockwavesEnabled={typingShockwavesEnabled}
-          />
-        </div>
+    <div className="preview-studio">
+      <div className="preview-tabs" role="group" aria-label="Preview mode">
+        <button aria-pressed={!colors} onClick={() => setColors(false)}><MessagesSquare />Chat</button>
+        <button aria-pressed={colors} onClick={() => setColors(true)}><Palette />Colors</button>
       </div>
-
-      {/* Live Keystroke Animation Studio Preview */}
-      <KitPanel label="Keystroke animation">
-        <KeystrokePreview
-          styleId={typingAnimationStyle}
-          enabled={typingShockwavesEnabled}
-          variant="sandbox"
-        />
-      </KitPanel>
-
+      <div hidden={colors}>
+        <KeystrokePreview variant="conversation" autoDemo={false} styleId={typingAnimationStyle} enabled={typingShockwavesEnabled} />
+      </div>
+      {colors && <div className="preview-colors" data-conversation="default">
       {/* Backgrounds — all 9 bg-* vars */}
       <KitPanel label="Backgrounds">
         <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
@@ -273,12 +95,11 @@ export default function CustomColorsPreview() {
               background: T("--bubble-incoming-surface"),
               color: T("--bubble-incoming-text"),
               border: `1px solid ${T("--bubble-incoming-border")}`,
-              fontSize: 9,
             }}
           >
-            <span className="block font-bold" style={{ color: T("--sender-3"), fontSize: 8 }}>Maya</span>
+            <span className="block font-bold" style={{ color: T("--sender-3") }}>Maya</span>
             Their bubble — border, text, time
-            <span className="flex justify-end items-center gap-0.5" style={{ fontSize: 8 }}>
+            <span className="flex justify-end items-center gap-0.5">
               <span style={{ color: T("--bubble-incoming-subtext") }}>10:42</span>
               <span style={{ color: T("--bubble-incoming-ticks") }}>✓✓</span>
             </span>
@@ -291,11 +112,10 @@ export default function CustomColorsPreview() {
               background: T("--bubble-outgoing-gradient"),
               color: T("--bubble-outgoing-text"),
               border: `1px solid ${T("--bubble-outgoing-border")}`,
-              fontSize: 9,
             }}
           >
             My bubble — border, text, time
-            <span className="flex justify-end items-center gap-0.5" style={{ fontSize: 8 }}>
+            <span className="flex justify-end items-center gap-0.5">
               <span style={{ color: T("--bubble-outgoing-subtext") }}>10:43</span>
               <span className="font-bold" style={{ color: T("--bubble-outgoing-ticks") }}>✓✓</span>
             </span>
@@ -451,6 +271,7 @@ export default function CustomColorsPreview() {
           </div>
         </div>
       </KitPanel>
+      </div>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { scrollBehavior } from "../lib/motion";
 import { useState, useRef, useEffect } from "react";
 import {
   X,
@@ -33,7 +34,7 @@ const ThreadDrawer = ({ onClose }) => {
 
   // Auto-scroll to bottom of thread replies
   useEffect(() => {
-    repliesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    repliesEndRef.current?.scrollIntoView({ behavior: scrollBehavior() });
   }, [threadReplies]);
 
   // Focus input on open

@@ -1,7 +1,7 @@
+import PulseBackdrop from "../components/PulseBackdrop";
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
-import PulseIllustration from "../components/PulseIllustration";
 import PulseLogo from "../components/PulseLogo";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -70,15 +70,15 @@ const SignUpPage = () => {
             title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
             type="button"
           >
-            {theme === "dark" ? <Sun size={19} className="text-amber-400" /> : <Moon size={19} className="text-accent-primary" />}
+            {theme === "dark" ? <Sun size={19} className="text-accent-primary" /> : <Moon size={19} className="text-accent-primary" />}
           </button>
         </div>
       </div>
 
       {/* ── Desktop Left Panel: Interactive Pulse Experience ── */}
       <div className="account-art hidden lg:flex w-[55%] items-center justify-center text-center">
+        <PulseBackdrop />
         <div className="flex flex-col items-center px-8">
-          <PulseIllustration />
           <h1>Get started with <span>Pulse</span></h1>
           <p>Create an account to chat, share voice notes and start group calls.</p>
           <small>Created by Byreddy Rithwik Reddy</small>
@@ -88,6 +88,7 @@ const SignUpPage = () => {
       {/* ── Right / Form Panel (Responsive across Mobile and Laptop) ── */}
       <div className="account-panel w-full lg:w-[45%] h-full flex flex-col z-20 shadow-[-20px_0_40px_rgba(0,0,0,0.05)] border-l border-[var(--glass-border)] bg-[rgb(var(--bg-app-rgb))]">
         {/* Scrollable Form Container */}
+        <PulseBackdrop />
         <div className="account-scroll flex-1 overflow-y-auto flex flex-col justify-center px-5 sm:px-10 md:px-14 lg:px-20 pt-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] pb-[max(4rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:py-12">
           <div className="w-full max-w-[400px] mx-auto animate-slide-up">
             {/* Mobile Header with Logo */}

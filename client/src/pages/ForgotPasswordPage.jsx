@@ -1,7 +1,7 @@
+import PulseBackdrop from "../components/PulseBackdrop";
 import { useState, useRef, useEffect } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
-import PulseIllustration from "../components/PulseIllustration";
 import PulseLogo from "../components/PulseLogo";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -233,15 +233,15 @@ const ForgotPasswordPage = () => {
             title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
             type="button"
           >
-            {theme === "dark" ? <Sun size={19} className="text-amber-400" /> : <Moon size={19} className="text-accent-primary" />}
+            {theme === "dark" ? <Sun size={19} className="text-accent-primary" /> : <Moon size={19} className="text-accent-primary" />}
           </button>
         </div>
       </div>
 
       {/* ── Desktop Left Panel: Interactive Visual Experience ── */}
       <div className="account-art hidden lg:flex w-[55%] items-center justify-center text-center">
+        <PulseBackdrop />
         <div className="flex flex-col items-center px-8">
-          <PulseIllustration />
           <h1>Get back into <span>Pulse</span></h1>
           <p>Check your email for a one-time code to reset your password.</p>
         </div>
@@ -249,6 +249,7 @@ const ForgotPasswordPage = () => {
 
       {/* ── Right Panel: Recovery Steps Form ── */}
       <div className="account-panel w-full lg:w-[45%] h-full flex flex-col z-20 glass-surface shadow-[-20px_0_40px_rgba(0,0,0,0.05)] border-l border-[var(--glass-border)] bg-[rgb(var(--bg-app-rgb))]">
+        <PulseBackdrop />
         <div className="account-scroll flex-1 overflow-y-auto flex flex-col justify-center px-5 sm:px-10 md:px-14 lg:px-20 pt-[max(4rem,calc(env(safe-area-inset-top)+3.25rem))] pb-[max(4rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:py-12">
           <div className="w-full max-w-[420px] mx-auto animate-slide-up">
             
@@ -266,7 +267,7 @@ const ForgotPasswordPage = () => {
                     <div
                       className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs transition-all ${
                         step === s
-                          ? "bg-gradient-to-r from-cyan-400 to-emerald-400 text-black font-extrabold shadow-[0_0_15px_rgba(0,240,255,0.4)] scale-110"
+                          ? "bg-[var(--mobile-action)] text-white font-bold scale-105"
                           : step > s
                           ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
                           : "glass-input text-theme-muted border border-white/10"
@@ -346,7 +347,7 @@ const ForgotPasswordPage = () => {
                       </>
                     ) : (
                       <>
-                        <Sparkles className="size-4 text-cyan-400" />
+                        <Sparkles className="size-4 text-accent-primary" />
                         <span>Send Verification Code</span>
                       </>
                     )}
@@ -368,7 +369,7 @@ const ForgotPasswordPage = () => {
             {step === 2 && (
               <div>
                 <div className="mb-6 text-center lg:text-left">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs font-semibold mb-3">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-primary/10 border border-accent-primary/20 text-accent-primary text-xs font-semibold mb-3">
                     <KeyRound size={13} />
                     <span>Check your email</span>
                   </div>
@@ -381,9 +382,9 @@ const ForgotPasswordPage = () => {
                     <div className="mt-4 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-500 dark:text-amber-300 text-xs flex flex-col gap-2 animate-fade-in">
                       <div className="flex items-center justify-between">
                         <span className="font-bold flex items-center gap-1.5 text-xs text-theme-main">
-                          <Sparkles size={14} className="text-amber-400" />
+                          <Sparkles size={14} className="text-accent-primary" />
                           <span>Dev Code:</span>
-                          <strong className="text-base font-mono tracking-widest text-amber-400">{devOtp}</strong>
+                          <strong className="text-base font-mono tracking-widest text-accent-primary">{devOtp}</strong>
                         </span>
                         <button
                           type="button"
@@ -400,7 +401,7 @@ const ForgotPasswordPage = () => {
                       </span>
                     </div>
                   ) : !hasSmtp ? (
-                    <div className="mt-3 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-theme-muted text-xs">
+                    <div className="mt-3 p-3 rounded-xl bg-accent-primary/10 border border-accent-primary/20 text-theme-muted text-xs">
                       <span>💡 <strong>Local Dev Note:</strong> Check your server terminal window where the OTP code is printed.</span>
                     </div>
                   ) : null}
@@ -420,7 +421,7 @@ const ForgotPasswordPage = () => {
                         value={digit}
                         onChange={(e) => handleOtpChange(idx, e.target.value)}
                         onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        className="w-12 h-14 sm:w-14 sm:h-16 text-center text-2xl font-extrabold rounded-2xl glass-input text-theme-main focus:outline-none focus:ring-2 focus:ring-accent-primary/40 focus:border-cyan-400 border border-black/10 dark:border-white/10 transition-all selection:bg-transparent"
+                        className="w-12 h-14 sm:w-14 sm:h-16 text-center text-2xl font-extrabold rounded-2xl glass-input text-theme-main focus:outline-none focus:ring-2 focus:ring-accent-primary/40 focus:border-accent-primary border border-black/10 dark:border-white/10 transition-all selection:bg-transparent"
                       />
                     ))}
                   </div>
@@ -430,7 +431,7 @@ const ForgotPasswordPage = () => {
                       <button
                         type="button"
                         onClick={() => handleCopyCode()}
-                        className="text-xs text-theme-muted hover:text-cyan-400 flex items-center gap-1 font-medium transition-colors cursor-pointer"
+                        className="text-xs text-theme-muted hover:text-accent-primary flex items-center gap-1 font-medium transition-colors cursor-pointer"
                       >
                         <Copy size={13} />
                         <span>Copy code</span>
@@ -459,7 +460,7 @@ const ForgotPasswordPage = () => {
                       type="button"
                       disabled={resendCooldown > 0 || isLoading}
                       onClick={handleRequestOtp}
-                      className="flex items-center gap-1.5 font-semibold text-theme-main hover:text-cyan-400 transition-colors disabled:opacity-50 disabled:hover:text-theme-muted cursor-pointer"
+                      className="flex items-center gap-1.5 font-semibold text-theme-main hover:text-accent-primary transition-colors disabled:opacity-50 disabled:hover:text-theme-muted cursor-pointer"
                     >
                       <RefreshCw size={13} className={isLoading ? "animate-spin" : ""} />
                       {resendCooldown > 0 ? (
@@ -609,7 +610,7 @@ const ForgotPasswordPage = () => {
                 <button
                   type="button"
                   onClick={() => navigate("/login")}
-                  className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-black font-extrabold text-sm shadow-[0_4px_25px_rgba(0,240,255,0.3)] active:scale-[0.98] hover:brightness-105 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-accent-primary to-emerald-400 text-black font-extrabold text-sm shadow-[0_4px_25px_rgba(0,240,255,0.3)] active:scale-[0.98] hover:brightness-105 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>Sign In with New Password</span>
                 </button>

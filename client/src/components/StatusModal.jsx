@@ -1,3 +1,4 @@
+import { statusBackground } from "../lib/statusColors";
 import ChatAvatar from "./ChatAvatar";
 import { useState, useEffect, useCallback } from "react";
 import { X, ChevronRight, ChevronLeft, Trash2, MessageCircle, Eye, Loader } from "lucide-react";
@@ -30,9 +31,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
       ? {
           id: "my-status",
           user: authUser?.username || "You",
-          avatar:
-            authUser?.profilePic ||
-            `https://ui-avatars.com/api/?name=${encodeURIComponent(authUser?.username || "User")}&background=2563eb&color=ffffff`,
+          avatar: authUser?.profilePic,
           stories: Array.isArray(myStories) ? myStories : [],
         }
       : networkPersons[activeViewer.personIndex] || null
@@ -279,7 +278,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
               <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/60 pointer-events-none" />
             </>
           ) : (
-            <div className={`absolute inset-0 ${activeStory.bg} -z-10 transition-colors duration-500`} />
+            <div className="absolute inset-0 -z-10 transition-colors" style={{ background: statusBackground(activeStory.bg) }} />
           )}
 
           {/* Progress Bars */}
@@ -305,11 +304,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
           {/* Top User Info & Actions */}
           <div className="flex items-center justify-between mt-3 text-white z-20">
             <div className="flex items-center gap-2.5">
-              <img
-                src={activePerson.avatar}
-                alt={activePerson.user}
-                className="w-9 h-9 rounded-full border border-white/40 object-cover shadow-md"
-              />
+              <span className="w-9 h-9 text-sm"><ChatAvatar name={activePerson.user} src={activePerson.avatar} /></span>
               <div>
                 <p className="font-semibold text-xs leading-tight text-white">{activePerson.user}</p>
                 <p className="text-[10px] text-white/80">

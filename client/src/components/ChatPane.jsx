@@ -1,3 +1,7 @@
+import { useExitMotion } from "../hooks/useExitMotion";
+import { prefersReducedMotion, scrollBehavior } from "../lib/motion";
+import { ChevronLeft } from "lucide-react";
+import PulseBackdrop from "./PulseBackdrop";
 import MessageSheet from "./MessageSheet";
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, memo, Suspense } from "react";
 import { createPortal } from "react-dom";
@@ -108,7 +112,6 @@ const ChatHeader = memo(() => (
 
 const ChatPane = ({ onBack }) => {
   const theme = useThemeStore((s) => s.theme);
-  const activeUiThemeId = useThemeStore((s) => s.uiThemeId);
   const { isOpen: isKeyboardOpen } = useMobileKeyboard();
 
   useEffect(() => {
@@ -197,7 +200,8 @@ const ChatPane = ({ onBack }) => {
   const isAtBottomRef = useRef(true);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState(false);
   const [unreadBelowCount, setUnreadBelowCount] = useState(0);
-  const [isQuickNotesOpen, setIsQuickNotesOpen] = useState(false);
+  // Load on first use and keep the selected note when the drawer closes.
+  const [isQuickNotesOpen, setIsQuickNotesOpen] = useState(null);
   const loadedChatIdRef = useRef(null);
   const prevSelectedChatIdRef = useRef(selectedChat?.id);
   const messagesRef = useRef(messages);
@@ -217,6 +221,7 @@ const ChatPane = ({ onBack }) => {
   const [remindMessage, setRemindMessage] = useState(null);
   const [taskPrefill, setTaskPrefill] = useState(null);
   const [showChatOptions, setShowChatOptions] = useState(false);
+  const renderChatOptions = useExitMotion(showChatOptions, chatOptionsMenuRef, "scale(.965)");
   const [hasNotificationPermission, setHasNotificationPermission] = useState(
     notificationManager.hasPermission()
   );
@@ -326,6 +331,7 @@ const ChatPane = ({ onBack }) => {
   }, [messages]);
 
   const prevMessagesCountRef = useRef(messages.length);
+  const lastRowRef = useRef(null);
   // Deadline (ms epoch) until which the feed is pinned to the latest messages.
   // Replaces the old one-shot boolean: late-loading images used to expand older
   // bubbles AFTER the single initial scroll, pushing recent messages below the
@@ -364,13 +370,13 @@ const ChatPane = ({ onBack }) => {
   };
 
   const scrollToBottom = useCallback((behavior = "auto") => {
+    if (behavior === "smooth") behavior = scrollBehavior();
     const el = scrollerElementRef.current;
     if (el) {
       if (behavior === "instant" || behavior === "auto") {
         el.style.scrollBehavior = "auto";
         el.scrollTop = el.scrollHeight;
       } else {
-        el.style.scrollBehavior = "smooth";
         el.scrollTo({
           top: el.scrollHeight,
           behavior: "smooth",
@@ -394,17 +400,18 @@ const ChatPane = ({ onBack }) => {
   // Multi-frame scroll locking on initial load / chat switch
   const performInitialScrollToBottom = useCallback(() => {
     scrollToBottom("instant");
+    const settle = () => {
+      if (isAtBottomRef.current) scrollToBottom("instant");
+    };
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
-      scrollToBottom("instant");
-      raf2 = requestAnimationFrame(() => {
-        scrollToBottom("instant");
-      });
+      settle();
+      raf2 = requestAnimationFrame(settle);
     });
-    const t1 = setTimeout(() => scrollToBottom("instant"), 50);
-    const t2 = setTimeout(() => scrollToBottom("instant"), 150);
-    const t3 = setTimeout(() => scrollToBottom("instant"), 350);
-    const t4 = setTimeout(() => scrollToBottom("instant"), 600);
+    const t1 = setTimeout(settle, 50);
+    const t2 = setTimeout(settle, 150);
+    const t3 = setTimeout(settle, 350);
+    const t4 = setTimeout(settle, 600);
 
     return () => {
       cancelAnimationFrame(raf1);
@@ -492,38 +499,78 @@ const ChatPane = ({ onBack }) => {
     const threshold = 140;
     const isBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
     isAtBottomRef.current = isBottom;
+    if (!isBottom) initialPinUntilRef.current = 0;
+    wasAtBottomOnFocusRef.current = isBottom;
     if (isBottom) {
-      wasAtBottomOnFocusRef.current = true;
       setUnreadBelowCount(0);
     }
     setShowScrollBottomBtn(!isBottom);
   }, []);
 
+  const hasMessages = messages.length > 0;
   // Keep scroll pinned to bottom while content is still settling after a chat
   // switch (images/fonts trickling in), and whenever the user sits at bottom.
-  // Readers scrolled up are never yanked — except inside the initial pin window.
+  // Resizing the composer must not interrupt someone reading older messages.
   useEffect(() => {
     const container = messagesContainerRef.current;
     if (!container || typeof ResizeObserver === "undefined") return;
 
-    const observer = new ResizeObserver(() => {
-      if (openMenuMessageIdRef.current) return;
-      if (isAtBottomRef.current || Date.now() < initialPinUntilRef.current) {
-        const el = scrollerElementRef.current;
-        if (el) {
-          el.scrollTop = el.scrollHeight;
+    let pinFrame;
+    const pin = (contentChanged) => {
+      const el = scrollerElementRef.current;
+      if (!el || openMenuMessageIdRef.current || !isAtBottomRef.current) return;
+      // A scroll event can arrive after the viewport resize callback on WebKit.
+      // Check the live distance before pinning for composer-only size changes.
+      if (!contentChanged && el.scrollHeight - el.clientHeight - el.scrollTop > 140) return;
+      const start = el.scrollTop;
+      cancelAnimationFrame(pinFrame);
+      pinFrame = requestAnimationFrame(() => {
+        if (isAtBottomRef.current && el.scrollTop >= start && !openMenuMessageIdRef.current) {
+          el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
         }
-      }
-    });
-
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [selectedChat?.id]);
+      });
+    };
+    // Observe the viewport only. Rows are pinned on append in the layout
+    // effect below. Late media loads can change height independently.
+    const observer = new ResizeObserver(() => pin(false));
+    const onMediaLoad = () => pin(true);
+    container.addEventListener("load", onMediaLoad, true);
+    container.addEventListener("loadedmetadata", onMediaLoad, true);
+    if (scrollerElementRef.current) observer.observe(scrollerElementRef.current);
+    return () => {
+      cancelAnimationFrame(pinFrame);
+      container.removeEventListener("load", onMediaLoad, true);
+      container.removeEventListener("loadedmetadata", onMediaLoad, true);
+      observer.disconnect();
+    };
+  }, [selectedChat?.id, isMessagesLoading, hasMessages]);
 
   // Snap instantly on chat load / switch (pinned until content settles),
   // smooth scroll on new messages afterwards.
   useLayoutEffect(() => {
     if (isMessagesLoading || !selectedChat?.id) return;
+
+    // The scroll position is pinned before paint. Offset the stack by the
+    // space the new row occupied, then let it settle with the new bubble.
+    // Measuring adjacent rows also works when the oldest row is paged out.
+    const stack = messagesContainerRef.current?.firstElementChild;
+    const latest = messages.at(-1);
+    const isMine = (latest?.senderId?._id ?? latest?.senderId) === authUser?._id;
+    const appended = lastRowRef.current && lastRowRef.current === messages.at(-2)?._id;
+    lastRowRef.current = latest?._id;
+    if (appended && stack?.animate && isAtBottomRef.current &&
+        messages.length === prevMessagesCountRef.current + 1 &&
+        (latest.isOptimistic || !isMine) && !prefersReducedMotion()) {
+      const previousRow = document.getElementById(`msg-${messages.at(-2)._id}`);
+      const addedRow = document.getElementById(`msg-${latest._id}`);
+      if (stack.contains(previousRow) && stack.contains(addedRow)) {
+        const distance = Math.min(100, addedRow.getBoundingClientRect().bottom - previousRow.getBoundingClientRect().bottom);
+        if (distance > 0) {
+          stack.animate([{ transform: `translateY(${distance}px)` }, { transform: "none" }],
+            { duration: 260, easing: "cubic-bezier(.2,.82,.22,1)" });
+        }
+      }
+    }
 
     if (Date.now() < initialPinUntilRef.current) {
       if (messages.length === 0) return;
@@ -535,7 +582,7 @@ const ChatPane = ({ onBack }) => {
         return cleanup;
       }
       // Still settling (late images/decryption): re-pin on fresh arrivals only
-      // so we don't fight the user; ResizeObserver covers pure layout shifts.
+      // so we do not interrupt a reader who has already scrolled up.
       if (messages.length !== prevMessagesCountRef.current) {
         scrollToBottom("instant");
         prevMessagesCountRef.current = messages.length;
@@ -544,11 +591,15 @@ const ChatPane = ({ onBack }) => {
     }
 
     if (messages.length > prevMessagesCountRef.current) {
-      const latestMsg = messages[messages.length - 1];
-      const isMine = latestMsg?.senderId?._id === authUser?._id || latestMsg?.senderId === authUser?._id;
-
+      // Animate only a live arrival. Initial history and older pages stay still.
+      if (appended && !isMine && isAtBottomRef.current && latest?._id) {
+        const row = document.getElementById(`msg-${latest._id}`);
+        row?.querySelector('[data-bubble="in"]')?.classList.add("animate-incoming-glide");
+      }
       if (isMine || isAtBottomRef.current) {
-        requestAnimationFrame(() => scrollToBottom("smooth"));
+        // Pin in the same layout pass as the row animation. A deferred
+        // scroll can override a user gesture that starts after the send.
+        scrollToBottom(isAtBottomRef.current ? "instant" : "smooth");
       } else {
         setUnreadBelowCount((c) => c + 1);
       }
@@ -1053,7 +1104,7 @@ const ChatPane = ({ onBack }) => {
   const scrollToMessage = (msgId) => {
     const el = document.getElementById(`msg-${msgId}`);
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
       el.classList.add("ring-2", "ring-accent-primary", "rounded-2xl", "shadow-glow");
       setTimeout(() => { el.classList.remove("ring-2", "ring-accent-primary", "shadow-glow"); }, 2000);
     }
@@ -1064,10 +1115,7 @@ const ChatPane = ({ onBack }) => {
 
   const effectiveTheme = getEffectiveChatTheme(selectedChat?.id);
   const isDarkTheme = theme !== "light";
-  // activeUiThemeId keeps this component subscribed so same-scheme UI theme
-  // switches (e.g. midnight -> abyss) repaint bubbles; the "default" chat
-  // theme inherits live UI-theme bubble styles on every render.
-  const themeStyles = resolveThemeStyles(effectiveTheme, isDarkTheme, activeUiThemeId);
+  const themeStyles = resolveThemeStyles(effectiveTheme, isDarkTheme);
   const isSavedMessages = selectedChat.type === "user" &&
     (selectedChat.id || selectedChat._id)?.toString() === (authUser?._id || authUser?.id)?.toString();
   const conversationAvatar = (
@@ -1080,12 +1128,14 @@ const ChatPane = ({ onBack }) => {
   return (
     <div 
       data-conversation={themeStyles.id}
+      data-wallpaper={themeStyles.customWallpaperUrl ? "" : undefined}
       data-keyboard-open={isKeyboardOpen ? "true" : "false"}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      style={{
+      // Default conversations inherit live CSS values, including edits within the same preset.
+      style={themeStyles.id === "default" ? undefined : {
         "--bubble-outgoing-gradient": themeStyles.bubbleOutgoingGradient,
         "--bubble-outgoing-text": themeStyles.bubbleOutgoingText,
         "--bubble-outgoing-subtext": themeStyles.bubbleOutgoingSubtext,
@@ -1117,8 +1167,10 @@ const ChatPane = ({ onBack }) => {
         />
       ) : null}
 
-      {/* 2. WhatsApp-style doodle wallpaper overlay */}
-      {themeStyles.hasDoodles && (
+      {/* Keep artwork selected for individual chats. */}
+      {themeStyles.id === "default" && !themeStyles.customWallpaperUrl ? (
+        <PulseBackdrop />
+      ) : themeStyles.hasDoodles && (
         <div
           className="chat-wallpaper absolute inset-0 z-0 pointer-events-none opacity-[0.055] dark:opacity-[0.045] transition-opacity"
           style={{
@@ -1223,7 +1275,7 @@ const ChatPane = ({ onBack }) => {
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
+            <div className="thread-person flex items-center min-w-0">
               {onBack && (
                 <button
                   type="button"
@@ -1234,7 +1286,7 @@ const ChatPane = ({ onBack }) => {
                   className="md:hidden w-9 h-9 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] flex-shrink-0 bouncy-icon cursor-pointer"
                   aria-label="Back to conversations" title="Back to conversations"
                 >
-                  <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+                  <ChevronLeft aria-hidden="true" size={26} />
                 </button>
               )}
 
@@ -1348,17 +1400,17 @@ const ChatPane = ({ onBack }) => {
             >
               <span className="material-symbols-outlined text-[18px]">more_vert</span>
             </button>
-            {showChatOptions && typeof document !== "undefined" && createPortal(
+            {renderChatOptions && typeof document !== "undefined" && createPortal(
                 <>
                   <div
-                    className="fixed inset-0 z-[99998] bg-black/40 animate-backdropIn"
+                    inert={!showChatOptions} className="chat-menu-scrim fixed inset-0 z-[99998] bg-black/40 animate-backdropIn"
                     onClick={(e) => {
                       e.stopPropagation();
                       setShowChatOptions(false);
                     }}
                   />
                   <div
-                    ref={chatOptionsMenuRef} data-chat-menu=""
+                    ref={chatOptionsMenuRef} inert={!showChatOptions} data-chat-menu=""
                     className="rounded-2xl bg-white dark:bg-[#0a1812] text-theme-main border border-black/10 dark:border-emerald-500/25 shadow-2xl py-1.5 animate-scaleIn smooth-gpu text-[13px] overflow-hidden"
                     style={{ ...chatOptionsStyle, backgroundColor: "var(--glass-heavy-opaque, #0a1812)" }}
                     onClick={(e) => e.stopPropagation()}
@@ -1514,7 +1566,7 @@ const ChatPane = ({ onBack }) => {
                     }}
                     className="w-full px-3.5 py-2 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2 text-theme-main hover:text-accent-primary transition-colors text-xs"
                   >
-                    <FileCode size={13} className="text-cyan-400" />
+                    <FileCode size={13} className="text-accent-primary" />
                     <span>Export JSON Data</span>
                   </button>
                   <button
@@ -1717,7 +1769,7 @@ const ChatPane = ({ onBack }) => {
       )}
 
       {/* Messages */}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative w-full">
+      <div className="thread-transcript flex-1 min-h-0 flex flex-col overflow-hidden relative w-full" data-empty={messages.length === 0}>
         {isMessagesLoading ? (
           <div className="flex-1 flex flex-col justify-end px-4 sm:px-6 md:px-8 py-6 gap-3 select-none">
             <div className="w-[54%] sm:w-[38%] h-12 rounded-[20px] rounded-bl-[6px] bg-black/[0.05] dark:bg-white/[0.06] animate-pulse" />
@@ -1798,10 +1850,11 @@ const ChatPane = ({ onBack }) => {
                 setOpenMenuMessageId(null);
               }
             }}
+            data-thread-scroll
             className="flex-1 w-full h-full overflow-y-auto overflow-x-hidden custom-scrollbar overscroll-contain flex flex-col relative select-text"
             style={{ overflowAnchor: "auto" }}
           >
-            <div ref={messagesContainerRef} className="mt-auto flex flex-col w-full">
+            <div ref={messagesContainerRef} className="mt-auto flex flex-col w-full shrink-0 overflow-clip">
               <div key={selectedChat.id} className="flex flex-col w-full animate-conversation-flow">
                 <ChatHeader />
                 {hiddenEarlierCount > 0 && (
@@ -1871,8 +1924,8 @@ const ChatPane = ({ onBack }) => {
                       <div
                         className="px-3.5 py-2.5 rounded-[20px] rounded-bl-[5px] shadow-sm flex items-center gap-1.5 backdrop-blur-xl border"
                         style={{
-                          background: themeStyles.bubbleIncomingSurface,
-                          color: themeStyles.bubbleIncomingText,
+                          background: "var(--bubble-incoming-surface)",
+                          color: "var(--bubble-incoming-text)",
                           borderColor: "var(--bubble-incoming-border)",
                         }}
                       >
@@ -1886,7 +1939,7 @@ const ChatPane = ({ onBack }) => {
               </div>
               </div>
               {/* Scroll bottom sentinel with automatic hardware anchor */}
-              <div ref={messagesEndRef} className="h-3 w-full shrink-0" style={{ overflowAnchor: "auto" }} />
+              <div ref={messagesEndRef} data-thread-end className="w-full shrink-0" style={{ overflowAnchor: "auto" }} />
             </div>
           </div>
         )}
@@ -1914,7 +1967,7 @@ const ChatPane = ({ onBack }) => {
 
       {/* Pending scheduled messages banner */}
       {scheduledMessages && scheduledMessages.length > 0 && (
-        <div className="px-4 sm:px-5 py-1.5 flex items-center justify-between text-[11.5px] text-accent-primary bg-[var(--glass-surface)] backdrop-blur-xl border-t border-[var(--glass-border)] animate-composer-tray">
+        <div className="relative z-20 px-4 sm:px-5 py-1.5 flex items-center justify-between text-[11.5px] text-accent-primary bg-[var(--glass-surface)] backdrop-blur-xl border-t border-[var(--glass-border)] animate-composer-tray">
           <div className="flex items-center gap-2">
             <Clock size={13} className="text-accent-primary animate-pulse flex-shrink-0" />
             <span className="font-medium">
@@ -1936,14 +1989,6 @@ const ChatPane = ({ onBack }) => {
         onClearDroppedFile={() => setDroppedFile(null)}
         isKeyboardOpen={isKeyboardOpen}
       />
-      {activeImage && (
-        <ImageModal
-          imageUrl={activeImage}
-          images={messages.filter(m => m.image && !m.isDeleted && !m.viewOnce).map(m => m.image)}
-          initialIndex={messages.filter(m => m.image && !m.isDeleted && !m.viewOnce).findIndex(m => m.image === activeImage)}
-          onClose={() => setActiveImage(null)}
-        />
-      )}
 
       {messageToDelete && (
         <MessageSheet title="Delete message?" onClose={() => setMessageToDelete(null)}>
@@ -1963,6 +2008,21 @@ const ChatPane = ({ onBack }) => {
       )}
 
       <Suspense fallback={CHAT_MODAL_FALLBACK}>
+        {activeImage && (
+          <ImageModal
+            imageUrl={activeImage}
+            images={messages.filter(m => m.image && !m.isDeleted && !m.viewOnce).map(m => m.image)}
+            initialIndex={messages.filter(m => m.image && !m.isDeleted && !m.viewOnce).findIndex(m => m.image === activeImage)}
+            onClose={() => setActiveImage(null)}
+          />
+        )}
+        {isQuickNotesOpen !== null && (
+          <QuickNotesDrawer
+            isOpen={isQuickNotesOpen}
+            onClose={() => setIsQuickNotesOpen(false)}
+            onSendToChat={handleSendNoteToChat}
+          />
+        )}
         {forwardingMessage && <ForwardModal message={forwardingMessage} onClose={() => setForwardingMessage(null)} />}
         {bulkForwardMessages && (
           <ForwardModal
@@ -2017,12 +2077,6 @@ const ChatPane = ({ onBack }) => {
             </div>
         </MessageSheet>
       )}
-
-      <QuickNotesDrawer
-        isOpen={isQuickNotesOpen}
-        onClose={() => setIsQuickNotesOpen(false)}
-        onSendToChat={handleSendNoteToChat}
-      />
     </div>
   );
 };

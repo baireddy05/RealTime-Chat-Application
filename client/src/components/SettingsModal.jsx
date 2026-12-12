@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
   X,
-  Sparkles,
   Volume2,
   VolumeX,
   Palette,
@@ -273,7 +272,7 @@ const KeystrokePresetIcon = ({ styleId }) => (
 );
 
 
-const SettingsModal = ({ isOpen, onClose }) => {
+const SettingsModal = ({ isOpen, onClose, layerRef }) => {
   const {
     backgroundAnimationsEnabled,
     setBackgroundAnimationsEnabled,
@@ -401,7 +400,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
     return () => clearTimeout(timer);
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen && !layerRef) return null;
 
   const handleRequestNotification = async () => {
     if (Capacitor.isNativePlatform()) {
@@ -448,21 +447,22 @@ const SettingsModal = ({ isOpen, onClose }) => {
   };
 
   const isAppearance = activeTab === "appearance";
-  const showSidePreview = isAppearance && previewVisible;
+  const showSidePreview = isAppearance && previewVisible && isDesktopLg;
   const rootComputedStyle = isAppearance ? getRootComputedStyle() : null;
 
+  const previewName = (UI_THEMES.find(t => t.id === uiThemeId)?.name || "Theme") + (customCount ? " · Custom" : "");
   const previewPanel = (
-    <aside className="hidden lg:flex w-[380px] xl:w-[400px] shrink-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl overflow-hidden flex-col max-h-[90vh]">
+    <aside aria-label="Live preview" className="preview-panel hidden lg:flex w-[380px] xl:w-[400px] shrink-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl overflow-hidden flex-col max-h-[90vh]">
       <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
         <div className="min-w-0">
           <p className="text-xs font-bold text-zinc-900 dark:text-white leading-tight">Live preview</p>
-          <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Updates as you pick</p>
+          <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{previewName}</p>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setPreviewSide("left")}
-            title="Dock preview on the left"
+            aria-pressed={previewSide === "left"} title="Dock preview on the left"
             className={`p-1.5 rounded-lg transition-colors ${previewSide === "left" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10"}`}
           >
             <PanelLeft size={14} />
@@ -470,7 +470,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={() => setPreviewSide("right")}
-            title="Dock preview on the right"
+            aria-pressed={previewSide === "right"} title="Dock preview on the right"
             className={`p-1.5 rounded-lg transition-colors ${previewSide === "right" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10"}`}
           >
             <PanelRight size={14} />
@@ -492,7 +492,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
   );
 
   return (
-    <div className="panel-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn">
+    <div ref={layerRef} inert={!isOpen} className="panel-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn">
       {/* Backdrop */}
       <div className="fixed inset-0" onClick={handleClose} />
 
@@ -509,7 +509,6 @@ const SettingsModal = ({ isOpen, onClose }) => {
             </div>
             <div className="min-w-0">
               <h2 className="text-base font-bold text-zinc-900 dark:text-white leading-tight">Settings</h2>
-              <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 truncate">Make Pulse your own</p>
             </div>
           </div>
           <button
@@ -547,7 +546,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                 : "text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
             }`}
           >
-            <Sparkles size={14} className="shrink-0" />
+            <Palette size={14} className="shrink-0" />
             <span>Appearance</span>
           </button>
           <button
@@ -596,7 +595,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
           <div className={`min-w-0 space-y-5 sm:space-y-6 ${hasSwitchedTab ? "animate-tab-flow" : ""}`}>
           {activeTab === "appearance" && (
             <div className="min-w-0 space-y-5 sm:space-y-6">
-              {/* Standalone preview controls — the preview itself docks left / right */}
+              {!showSidePreview && (
               <div className="theme-preview flex items-center justify-between gap-2 rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] px-3 py-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Eye size={14} className="text-zinc-500 dark:text-zinc-400 shrink-0" />
@@ -625,7 +624,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                     <button
                       type="button"
                       onClick={() => { setPreviewSide("left"); setPreviewVisible(true); }}
-                      title="Dock preview on the left"
+                      aria-pressed={previewSide === "left"} title="Dock preview on the left"
                       className={`p-1.5 transition-colors ${previewSide === "left" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white"}`}
                     >
                       <PanelLeft size={13} />
@@ -633,7 +632,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                     <button
                       type="button"
                       onClick={() => { setPreviewSide("right"); setPreviewVisible(true); }}
-                      title="Dock preview on the right"
+                      aria-pressed={previewSide === "right"} title="Dock preview on the right"
                       className={`p-1.5 transition-colors ${previewSide === "right" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white"}`}
                     >
                       <PanelRight size={13} />
@@ -641,6 +640,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                   </div>
                 </div>
               </div>
+              )}
               {/* App themes */}
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
@@ -669,8 +669,10 @@ const SettingsModal = ({ isOpen, onClose }) => {
                           style={{ background: t.preview }}
                         />
                         <span aria-hidden="true" className="theme-sample" style={{
-                          background: t.swatches[0],
-                          color: t.id === "midnight" || t.id === "daylight" ? "#2963de" : t.swatches[1],
+                          backgroundColor: t.swatches[0],
+                          color: t.vars["--bubble-outgoing-bg"],
+                          "--sample-accent": t.swatches[2],
+                          "--sample-incoming": t.vars["--bubble-incoming-surface"],
                         }}
                         />
                         <span className="min-w-0 flex-1">
@@ -710,11 +712,11 @@ const SettingsModal = ({ isOpen, onClose }) => {
                 </div>
 
                 <div className="rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] p-3.5 sm:p-4 space-y-4">
-                  {/* Toggle: Ambient Home Pulse Shockwaves */}
+                  {/* Ambient motion is independent of typing effects. */}
                   <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4">
                     <div className="space-y-0.5 min-w-0 flex-1">
                       <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
-                        <span>Home screen pulse</span>
+                        <span>Ambient pulse</span>
                         {backgroundAnimationsEnabled && (
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                             Active
@@ -722,7 +724,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                         )}
                       </div>
                       <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                        Show expanding rings around the Pulse logo.
+                        Let light travel through the background waves in chats, calls and menus.
                       </p>
                     </div>
 
@@ -730,7 +732,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                     <button
                       type="button"
                       onClick={() => setBackgroundAnimationsEnabled(!backgroundAnimationsEnabled)}
-                      role="switch" aria-label="Home screen pulse" aria-checked={backgroundAnimationsEnabled}
+                      role="switch" aria-label="Ambient pulse" aria-checked={backgroundAnimationsEnabled}
                       className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                         backgroundAnimationsEnabled ? "bg-zinc-900 dark:bg-white" : "bg-zinc-300 dark:bg-zinc-700"
                       }`}
@@ -837,7 +839,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
                     </div>
 
                     {/* Inline live keystroke preview when side preview panel is hidden or on mobile */}
-                    {(!showSidePreview || !isDesktopLg) && (
+                    {!showSidePreview && (
                       <div className="pt-1">
                         <KeystrokePreview
                           styleId={typingAnimationStyle}
@@ -1074,7 +1076,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
             <div className="space-y-4">
               {/* Message privacy */}
               <div className="rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] p-4 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-accent-primary/10 text-accent-primary flex items-center justify-center shrink-0">
                   <Shield size={16} />
                 </div>
                 <div>
@@ -1285,11 +1287,11 @@ const SettingsModal = ({ isOpen, onClose }) => {
       {isAppearance && previewMobileOpen && (
         <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/60 animate-backdropIn lg:hidden">
           <div className="fixed inset-0" onClick={() => setPreviewMobileOpen(false)} />
-          <div className="relative w-full max-w-md bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl shadow-2xl z-10 overflow-hidden flex flex-col max-h-[85dvh] animate-scaleIn">
+          <div className="preview-panel relative w-full max-w-md bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl shadow-2xl z-10 overflow-hidden flex flex-col max-h-[85dvh] animate-scaleIn">
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
               <div className="min-w-0">
                 <p className="text-sm font-bold text-zinc-900 dark:text-white leading-tight">Live preview</p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Current theme and colors</p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{previewName}</p>
               </div>
               <button
                 onClick={() => setPreviewMobileOpen(false)}

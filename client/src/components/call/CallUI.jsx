@@ -1,3 +1,4 @@
+import PulseBackdrop from "../PulseBackdrop";
 import { useEffect, useRef, useState } from "react";
 import {
   AudioLines, Bluetooth, Check, Headphones, ChevronDown, Ellipsis, Expand, LoaderCircle, Mic, MicOff, MonitorUp,
@@ -78,6 +79,7 @@ export function CallIdentity({ name, src, status, stream, muted, ringing, childr
   const level = useAudioLevel(stream, !muted);
   return (
     <div className="pc-identity">
+      <PulseBackdrop />
       <div className="pc-orbit" data-ring={ringing} style={{ "--voice": level }} aria-hidden="true">
         <span className="pc-halo" />
         <CallAvatar name={name} src={src} className="pc-avatar" textSize="" />
