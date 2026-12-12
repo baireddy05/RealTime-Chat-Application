@@ -1818,7 +1818,7 @@ const ChatPane = ({ onBack }) => {
                 <div className="flex flex-col min-h-0 w-full pb-3.5">
                 {visibleMessages.map((message, index, currentList) => (
                   <MessageBubble
-                    key={message._id || message.tempId || `${message.createdAt || index}-${index}`}
+                    key={message.tempId || message._id || `${message.createdAt || index}-${index}`}
                     message={message}
                     index={index}
                     currentList={currentList}

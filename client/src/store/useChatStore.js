@@ -22,6 +22,7 @@ import {
   mergeLastMessage,
   haveConversationMessagesChanged,
   reconcileHistory,
+  confirmMessage,
   patchLastMessagesById,
 } from "../lib/messageSync";
 
@@ -1142,6 +1143,10 @@ export const useChatStore = create((set, get) => ({
     const sendKey = `sending:${selectedChat.type}:${selectedChat.id}`;
     if (get()[sendKey]) return { success: false, error: "Already sending" };
 
+    const tempId = "temp_" + Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, "0")
+    ).join("");
     set({ isSending: true, [sendKey]: true });
     // Snapshot last message + reply context for accurate rollback.
     const prevLastMessage = get().lastMessages?.[selectedChat.id] ?? null;
@@ -1153,7 +1158,6 @@ export const useChatStore = create((set, get) => ({
     }
     let textToSend = messageData.text || "";
     const originalText = textToSend;
-    const tempId = `temp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
     try {
       let isEncrypted = false;
@@ -1167,6 +1171,7 @@ export const useChatStore = create((set, get) => ({
 
       const payload = {
         ...messageData,
+        clientMessageId: tempId,
         text: textToSend,
         isEncrypted,
         expiresIn: messageData.expiresIn !== undefined
@@ -1211,14 +1216,15 @@ export const useChatStore = create((set, get) => ({
           reactions: [],
         };
 
-        set((state) => ({
-          messages: [...state.messages, optimisticMsg],
-          lastMessages: {
-            ...state.lastMessages,
-            [selectedChat.id]: optimisticMsg,
-          },
-          replyingTo: null,
-        }));
+        set((state) => {
+          // Encryption can finish after the user has switched conversations.
+          const sameChat = state.selectedChat?.id === selectedChat.id && state.selectedChat?.type === selectedChat.type;
+          return {
+            messages: sameChat ? [...state.messages, optimisticMsg] : state.messages,
+            lastMessages: { ...state.lastMessages, [selectedChat.id]: optimisticMsg },
+            replyingTo: sameChat ? null : state.replyingTo,
+          };
+        });
         soundManager.playSendSound();
         window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
       }
@@ -1249,23 +1255,15 @@ export const useChatStore = create((set, get) => ({
           const sameChat = state.selectedChat?.id?.toString() === selectedChat.id?.toString() && state.selectedChat?.type === selectedChat.type;
           const nextLast = {
             ...state.lastMessages,
-            [selectedChat.id]: msgDataWithDecrypted,
+            [selectedChat.id]: idStr(state.lastMessages[selectedChat.id]?._id) === tempId
+              ? msgDataWithDecrypted
+              : mergeLastMessage(state.lastMessages[selectedChat.id], msgDataWithDecrypted),
           };
           if (!sameChat) {
             return { lastMessages: nextLast };
           }
-          // Remove the optimistic message completely
-          const withoutOptimistic = state.messages.filter(
-            (m) => m._id !== tempId && m.tempId !== tempId
-          );
-          // Check if the socket already added the real message
-          const alreadyExists = withoutOptimistic.some(
-            (m) => m._id === msgDataWithDecrypted._id
-          );
           return {
-            messages: alreadyExists
-              ? withoutOptimistic
-              : [...withoutOptimistic, msgDataWithDecrypted],
+            messages: confirmMessage(state.messages, msgDataWithDecrypted, tempId),
             lastMessages: nextLast,
             replyingTo: null,
           };
@@ -1517,7 +1515,7 @@ export const useChatStore = create((set, get) => ({
       socket._chatReconnectHandler = handleReconnectResync;
     } catch {}
 
-    socket.on("newMessage", async (newMessage) => {
+    socket.on("newMessage", async (newMessage, clientMessageId) => {
       // Thread replies are delivered separately by threadUpdated and excluded from history.
       if (newMessage.parentMessageId) return;
       const myId = useAuthStore.getState().authUser?._id;
@@ -1554,7 +1552,9 @@ export const useChatStore = create((set, get) => ({
 
         const nextLast = {
           ...(state.lastMessages || {}),
-          [chatId]: mergeLastMessage(state.lastMessages?.[chatId], processedMessage),
+          [chatId]: isMyMessage && clientMessageId && state.lastMessages?.[chatId]?.tempId === clientMessageId && state.lastMessages[chatId].isOptimistic
+            ? processedMessage
+            : mergeLastMessage(state.lastMessages?.[chatId], processedMessage),
         };
 
         if (isMyMessage) {
@@ -1600,41 +1600,14 @@ export const useChatStore = create((set, get) => ({
         const msgId = idStr(processedMessage._id);
         let shouldPlaySendSound = false;
         set((state) => {
-          const exists = state.messages.some((m) => idStr(m._id) === msgId);
-          if (exists) {
-            shouldPlaySendSound = false;
-            return {
-              messages: state.messages.map((m) =>
-                idStr(m._id) === msgId
-                  ? {
-                      ...m,
-                      ...processedMessage,
-                      decryptedText: m.decryptedText || processedMessage.decryptedText,
-                      deliveries: mergeReceiptEntries(m.deliveries, processedMessage.deliveries),
-                      reads: mergeReceiptEntries(m.reads, processedMessage.reads),
-                      readBy: mergeIdList(m.readBy, processedMessage.readBy),
-                    }
-                  : m
-              ),
-              scheduledMessages: state.scheduledMessages.filter((m) => idStr(m._id) !== msgId),
-            };
-          }
-
-          let currentMessages = state.messages;
-          if (isMyMessage) {
-            const hadOptimistic = currentMessages.some((m) => m.isOptimistic);
-            // Local sends already played playSendSound() in sendMessage(); only play here
-            // when a message arrives without a prior local placeholder (e.g. from another device).
-            shouldPlaySendSound = !hadOptimistic;
-            if (hadOptimistic && processedMessage?._id) {
-              markMessageTickJustSent(processedMessage._id);
-            }
-            currentMessages = currentMessages.filter((m) => !m.isOptimistic);
-          }
-
+          const tag = isMyMessage ? clientMessageId : null;
+          const pending = tag && state.messages.some(m => m.isOptimistic && m.tempId === tag);
+          const exists = state.messages.some(m => idStr(m._id) === msgId);
+          shouldPlaySendSound = isMyMessage && !pending && !exists;
+          if (pending && !exists) markMessageTickJustSent(msgId);
           return {
-            messages: [...currentMessages, processedMessage],
-            scheduledMessages: state.scheduledMessages.filter((m) => idStr(m._id) !== msgId),
+            messages: confirmMessage(state.messages, processedMessage, tag),
+            scheduledMessages: state.scheduledMessages.filter(m => idStr(m._id) !== msgId),
           };
         });
 

@@ -1,6 +1,6 @@
 import { PulseBackground } from "../lib/backgroundSync";
 import ChatAvatar from "./ChatAvatar";
-import { memo, Fragment, useRef, useState, useEffect, useCallback } from "react";
+import { memo, useRef, useState, useEffect, useCallback } from "react";
 import MessageActions from "./MessageActions";
 import MessageSheet from "./MessageSheet";
 import { Loader, Ban, Clock, Reply, Check, Pin, Forward, Flame, MessageCircle, Copy, Languages, Volume2, VolumeX, X, MapPin, Navigation, SmilePlus, MoreHorizontal } from "lucide-react";
@@ -413,7 +413,7 @@ const MessageBubble = memo(({
   const myId = authUser?._id;
   const senderRaw = message.senderId?._id || message.senderId;
   const isMine = myId != null && senderRaw != null && String(senderRaw) === String(myId);
-  const isFreshlySent = Boolean(message.isOptimistic);
+  const [isFreshlySent] = useState(() => Boolean(msgProp.isOptimistic));
   const sender = message.senderId || {};
 
   // @mention highlight names for group chats (render-time only, E2EE-safe)
@@ -666,7 +666,7 @@ const MessageBubble = memo(({
   // System notices (missed calls, etc.) render as centered pills, not bubbles
   if (message.isSystemMessage) {
     return (
-      <Fragment key={message._id}>
+      <>
         {showDateDivider && (
           <div className="my-3.5 flex items-center justify-center select-none w-full">
             <span className="px-3.5 py-1 rounded-full chat-date-pill backdrop-blur-xl text-[11px] font-semibold tracking-wide">
@@ -686,12 +686,12 @@ const MessageBubble = memo(({
             </span>
           </span>
         </div>
-      </Fragment>
+      </>
     );
   }
 
   return (
-    <Fragment key={message._id}>
+    <>
       {/* Dynamic Date Divider */}
       {showDateDivider && (
         <div className="my-3.5 flex items-center justify-center select-none w-full">
@@ -1424,7 +1424,7 @@ const MessageBubble = memo(({
           </div>
         </div>
       </SwipeableMessage>
-    </Fragment>
+    </>
   );
 }, (prevProps, nextProps) => {
   return (

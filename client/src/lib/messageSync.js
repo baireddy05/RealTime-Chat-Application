@@ -106,6 +106,34 @@ export const mergeLastMessage = (existing, incoming) => {
   return incoming;
 };
 
+// HTTP and Socket.IO can confirm the same send in either order. Match a
+// pending row only by its local tag. Text and media may be identical across
+// devices. Older servers omit the tag and are reconciled by the POST result.
+export function confirmMessage(current, confirmed, tempId) {
+  const id = idStr(confirmed._id);
+  const existing = current.findIndex(m => idStr(m._id) === id);
+  const pending = tempId ? current.findIndex(m => m.isOptimistic && m.tempId === tempId) : -1;
+  const messages = current.slice();
+  const row = existing < 0 ? { ...confirmed } : mergeLastMessage(current[existing], confirmed);
+  if (pending >= 0) {
+    row.tempId = tempId;
+    if (!row.isDeleted && !row.isEdited && current[pending].decryptedText) {
+      row.decryptedText = current[pending].decryptedText;
+    }
+  }
+
+  if (existing >= 0) messages[existing] = row;
+  if (pending >= 0) messages.splice(pending, 1);
+  if (existing < 0) {
+    // A different device's send may have reached the server before ours.
+    let index = messages.length;
+    const timestamp = getMsgTimestamp(row);
+    while (index > 0 && timestamp && getMsgTimestamp(messages[index - 1]) > timestamp) index--;
+    messages.splice(index, 0, row);
+  }
+  return messages;
+}
+
 // Reconcile the HTTP snapshot with changes received while it was in flight.
 // Preserve newly arrived messages and local removals, but let a fresh fetch
 // remove older messages that have expired or been hidden on another device.
@@ -124,6 +152,7 @@ export function reconcileHistory(before, current, fetched) {
       continue;
     }
     const merged = { ...message };
+    if (local.tempId) merged.tempId = local.tempId;
     if (prev && prev !== local) {
       for (const key of Object.keys(local)) {
         if (local[key] !== prev[key]) merged[key] = local[key];

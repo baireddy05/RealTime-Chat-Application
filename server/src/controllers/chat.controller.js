@@ -588,6 +588,11 @@ export const sendMessage = async (req, res) => {
     const receiverId = req.params.id || req.body?.receiverId;
     const senderId = req.user._id;
 
+    // Tie the live echo to one pending send, even for identical attachments.
+    // The tag is transient. It is never used for authorization or saved.
+    const tag = req.body?.clientMessageId;
+    const clientMessageId = typeof tag === "string" && /^temp_[a-zA-Z0-9_-]{1,64}$/.test(tag) ? tag : null;
+
     // Payload limits: prevent unbounded docs (16MB Mongo cap) and malformed polls.
     if (text !== undefined && text !== null && typeof text !== "string") {
       return res.status(400).json({ error: "Invalid message text" });
@@ -782,7 +787,7 @@ export const sendMessage = async (req, res) => {
 
       // Broadcast to room immediately only if NOT scheduled
       if (!isScheduled) {
-        io.to(roomId.toString()).emit("newMessage", newMessage);
+        io.to(roomId.toString()).emit("newMessage", newMessage, clientMessageId);
         // Background push for members with no live socket (fire-and-forget)
         notifyNewMessage({
           message: newMessage,
@@ -825,8 +830,10 @@ export const sendMessage = async (req, res) => {
 
       // Send to receiver and sender immediately only if NOT scheduled
       if (!isScheduled && receiverId && senderId) {
-        io.to(receiverId.toString()).emit("newMessage", newMessage);
-        io.to(senderId.toString()).emit("newMessage", newMessage);
+        if (receiverId.toString() !== senderId.toString()) {
+          io.to(receiverId.toString()).emit("newMessage", newMessage);
+        }
+        io.to(senderId.toString()).emit("newMessage", newMessage, clientMessageId);
         // Background push when the recipient has no live socket (fire-and-forget)
         notifyNewMessage({
           message: newMessage,
