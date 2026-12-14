@@ -23,7 +23,7 @@ export const getPushConfig = async (req, res) => {
 const isValidSubscription = (sub, { allowInsecureLocalhost = false } = {}) =>
   sub &&
   typeof sub.endpoint === "string" &&
-  (/^https:\/\//.test(sub.endpoint) ||
+  (sub.endpoint.startsWith("https://") ||
     (allowInsecureLocalhost && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(sub.endpoint))) &&
   sub.keys &&
   typeof sub.keys.p256dh === "string" &&
@@ -50,7 +50,7 @@ export const subscribePush = async (req, res) => {
         keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
         userAgent: typeof userAgent === "string" ? userAgent.slice(0, 300) : "",
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     );
     res.status(201).json({ success: true });
   } catch (error) {
@@ -88,7 +88,7 @@ export const registerDeviceToken = async (req, res) => {
         platform: safePlatform,
         appVersion: typeof appVersion === "string" ? appVersion.slice(0, 50) : "",
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     );
     res.status(201).json({ success: true });
   } catch (error) {

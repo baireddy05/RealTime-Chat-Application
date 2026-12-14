@@ -1,29 +1,42 @@
-export default function PulseIllustration({ artworkRef }) {
+import { useId } from "react";
+
+// A glass waveform. Each bar catches the same light at a different height.
+export default function PulseIllustration() {
+  const id = useId();
+  const fills = name => "url(#" + id + name + ")";
   return (
-        <svg ref={artworkRef} className="welcome-art" viewBox="0 0 320 240" fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="pulse-blue" x1="0" y1="0" x2="0.85" y2="1">
-              <stop stopColor="#73dcff" /><stop offset="0.5" stopColor="#3689ff" /><stop offset="1" stopColor="#4056ed" />
-            </linearGradient>
-            <linearGradient id="pulse-sky" x2="0.8" y2="1">
-              <stop stopColor="white" /><stop offset="1" stopColor="#b7e3ff" />
-            </linearGradient>
-          </defs>
-          <g stroke="currentColor" opacity=".28">
-            <circle cx="160" cy="118" r="116" strokeDasharray="3 7" />
-            <circle cx="160" cy="118" r="96" />
+    <svg className="welcome-art" viewBox="0 0 320 208" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={id+"depth"} x1="0" y1="0" x2=".75" y2="1">
+          <stop stopColor="white" /><stop offset=".12" stopColor="var(--pearl)" />
+          <stop offset=".36" stopColor="var(--jewel)" /><stop offset=".72" stopColor="var(--spectrum)" />
+          <stop offset=".92" stopColor="var(--depth)" /><stop offset="1" stopColor="var(--pearl)" />
+        </linearGradient>
+        <linearGradient id={id+"shine"}>
+          <stop stopColor="var(--depth)" stopOpacity=".6" /><stop offset=".16" stopColor="white" stopOpacity=".42" />
+          <stop offset=".45" stopColor="white" stopOpacity="0" /><stop offset=".91" stopColor="var(--depth)" stopOpacity=".38" />
+          <stop offset="1" stopColor="var(--pearl)" />
+        </linearGradient>
+        <linearGradient id={id+"edge"} x2=".3" y2="1">
+          <stop stopColor="white" /><stop offset=".44" stopColor="var(--pearl)" stopOpacity=".12" />
+          <stop offset="1" stopColor="var(--spectrum)" />
+        </linearGradient>
+        <radialGradient id={id+"bead"} cx=".33" cy=".2" r=".85">
+          <stop stopColor="white" /><stop offset=".28" stopColor="var(--pearl)" /><stop offset=".78" stopColor="var(--depth)" /><stop offset="1" stopColor="var(--spectrum)" />
+        </radialGradient>
+      </defs>
+      <g transform="rotate(-10 160 104)">
+        {[28,62,126,100,175,117,66,89,35].map((h,i) => (
+          <g key={i} transform={"translate("+(38+i*27)+" "+(104-h/2)+")"}>
+            <rect width="27" height={h} rx="13.5" fill={fills("depth")} />
+            <rect width="27" height={h} rx="13.5" fill={fills("shine")} stroke={fills("edge")} />
+            <path d="M4 14Q4 5 13 4" stroke="white" strokeWidth="2.4" strokeLinecap="round" opacity=".82" />
           </g>
-          <g transform="rotate(-9 143 105)">
-            <path fill="url(#pulse-blue)" d="M101 39h84a43 43 0 0 1 43 43v42a43 43 0 0 1-43 43h-72l-34 20q-8 4-6-5l5-22a43 43 0 0 1-20-36V82a43 43 0 0 1 43-43Z"/>
-            <path stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" d="M88 103h25l12-26 15 55 16-62 13 33h26"/>
-          </g>
-          <g transform="rotate(10 215 164)">
-            <path fill="url(#pulse-sky)" d="M189 126h54a29 29 0 0 1 29 29v21a29 29 0 0 1-14 25l4 15q1 5-4 3l-23-14h-46a29 29 0 0 1-29-29v-21a29 29 0 0 1 29-29Z"/>
-            {[195,216,237].map(x => <circle key={x} cx={x} cy="165" r="6" fill="#315fec" />)}
-          </g>
-          <path fill="#50e4bf" d="M254 25q2 18 17 19-15 2-17 19-2-17-17-19 15-1 17-19Z" />
-          <path fill="#73bfff" d="M46 129q1 11 11 12-10 1-11 12-1-11-11-12 10-1 11-12Z" />
-          <circle cx="116" cy="210" r="4" fill="#62bea9" />
-        </svg>
+        ))}
+      </g>
+      {[[62,64,7],[249,153,11],[273,132,4],[216,24,4],[34,145,4]].map(([cx,cy,r]) =>
+        <circle key={cx} cx={cx} cy={cy} r={r} fill={fills("bead")} stroke={fills("edge")} />
+      )}
+    </svg>
   );
 }

@@ -35,7 +35,7 @@ export const getAdmin = async () => {
         if (decoded.trim().startsWith("{")) {
           serviceAccount = JSON.parse(decoded);
         }
-      } catch (ignored) {}
+      } catch {}
 
       // If not Base64 JSON, try resolving as file path
       if (!serviceAccount) {
@@ -113,6 +113,10 @@ export const sendFcm = async (userId, { title, body, data = {} }) => {
     data: stringData,
     android: {
       priority: "high",
+      ...(["call", "call_cancel"].includes(data.type) ? {
+        ttl: 45000,
+        collapseKey: "call-" + (data.callId || data.callerId),
+      } : {}),
     },
   };
 

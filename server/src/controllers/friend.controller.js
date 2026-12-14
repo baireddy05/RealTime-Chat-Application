@@ -3,7 +3,7 @@ import FriendRequest from "../models/FriendRequest.model.js";
 import Report from "../models/Report.model.js";
 import Message from "../models/Message.model.js";
 import mongoose from "mongoose";
-import { getReceiverSocketId, io } from "../lib/socket.js";
+import { io } from "../lib/socket.js";
 import { LAST_MESSAGE_SELECT, scrubViewOnce } from "./chat.controller.js";
 
 // True when either user blocked the other (checked before delivery)

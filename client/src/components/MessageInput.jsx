@@ -1,9 +1,10 @@
+import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { useExitMotion } from "../hooks/useExitMotion";
 import { prefersReducedMotion } from "../lib/motion";
-import { useState, useRef, useEffect, useLayoutEffect, Suspense } from "react";
+import { memo, useCallback, useState, useRef, useEffect, useLayoutEffect, Suspense } from "react";
 import { Capacitor } from "@capacitor/core";
 import { PulseBackground } from "../lib/backgroundSync";
-import { useChatStore } from "../store/useChatStore";
+import { isSendingToSelectedChat, useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
 import { 
@@ -32,7 +33,7 @@ import {
 } from "lucide-react";
 import { axiosInstance } from "../lib/axios";
 import { lazyWithRetry } from "../lib/lazyWithRetry";
-const ImageModal = lazyWithRetry(() => import("./ImageModal"));
+const MediaViewer = lazyWithRetry(() => import("./MediaViewer"));
 const GifPicker = lazyWithRetry(() => import("./GifPicker"));
 const EmojiPicker = lazyWithRetry(() => import("emoji-picker-react"));
 // Heavy composer modals are code-split: their chunks load only on first open,
@@ -63,19 +64,53 @@ const formatBytes = (bytes) => {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
 };
 
-function fitMessageField(input) {
-  const field = input.parentElement;
-  const scrollTop = input.scrollTop;
-  input.style.height = "0px";
-  const height = input.value ? Math.min(136, Math.max(38, input.scrollHeight)) : 38;
-  input.style.removeProperty("height");
-  field.style.setProperty("--field-height", height + "px");
-  if (scrollTop && input.value) input.scrollTop = scrollTop;
-}
+// A live location watch spans conversations. Drafts, picker state and capture
+// permissions belong to the individual composer that started them.
+const MessageInput = (props) => {
+  const chat = useChatStore(state => state.selectedChat);
+  const [liveShare, setLiveShare] = useState(null); // { messageId }
+  const liveWatchIdRef = useRef(null);
+  const liveLastPushRef = useRef(0);
+  const liveShareRef = useRef(null);
+  useLayoutEffect(() => {
+    liveShareRef.current = liveShare;
+  }, [liveShare]);
 
-const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false }) => {
-  const { theme } = useThemeStore();
-  const [text, setText] = useState("");
+  const clearLiveWatch = () => {
+    if (liveWatchIdRef.current !== null && navigator.geolocation?.clearWatch) {
+      try {
+        navigator.geolocation.clearWatch(liveWatchIdRef.current);
+      } catch {}
+    }
+    liveWatchIdRef.current = null;
+  };
+
+  // Stop pushing fixes on unmount; the share itself stays live server-side
+  // until it expires or is stopped explicitly.
+  useEffect(() => {
+    return () => {
+      if (liveWatchIdRef.current !== null && navigator.geolocation?.clearWatch) {
+        try {
+          navigator.geolocation.clearWatch(liveWatchIdRef.current);
+        } catch {}
+      }
+    };
+  }, []);
+
+  const watch = { liveShare, setLiveShare, liveWatchIdRef, liveLastPushRef, liveShareRef, clearLiveWatch };
+  return <ChatComposer key={chat?.type + ":" + chat?.id} {...props} watch={watch} />;
+};
+
+const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
+  const { isOpen: isKeyboardOpen } = useMobileKeyboard();
+  const { liveShare, setLiveShare, liveWatchIdRef, liveLastPushRef, liveShareRef, clearLiveWatch } = watch;
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const theme = useThemeStore(state => state.theme);
+  const [hasText, setHasText] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
   const [documentFile, setDocumentFile] = useState(null); // { file, name, size, type, dataUrl }
@@ -94,8 +129,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   const [isRecording, setIsRecording] = useState(false);
   const [isRecordingVideo, setIsRecordingVideo] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [isTypingPulse, setIsTypingPulse] = useState(false);
-  const [composerEchoes, setComposerEchoes] = useState([]);
+  const shellRef = useRef(null);
+  const echoRef = useRef(null);
   const [isWhisperMode, setIsWhisperMode] = useState(false);
   const [isAnnouncementMode, setIsAnnouncementMode] = useState(false);
   const [isHD, setIsHD] = useState(false);
@@ -105,9 +140,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   const [isDictating, setIsDictating] = useState(false);
   const speechRecognitionRef = useRef(null);
   const pulseTimeoutRef = useRef(null);
-  const echoIdRef = useRef(0);
   const lastEchoAtRef = useRef(0);
-  const echoTimeoutsRef = useRef(new Set());
 
   // Mobile Back Navigation handlers for input popups and previews
   useBackHandler(showLocationPickerModal, () => setShowLocationPickerModal(false), "input-location-modal");
@@ -119,7 +152,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   useBackHandler(showScheduleMenu, () => setShowScheduleMenu(false), "input-schedule-menu");
   useBackHandler(showDrawModal, () => setShowDrawModal(false), "input-draw-modal");
   useBackHandler(showCodeModal, () => setShowCodeModal(false), "input-code-modal");
-  useBackHandler(!!previewModalImage, () => setPreviewModalImage(null), "input-preview-modal");
   useBackHandler(!!imagePreview, () => setImagePreview(null), "input-image-preview");
   useBackHandler(!!documentFile, () => setDocumentFile(null), "input-doc-preview");
 
@@ -177,26 +209,22 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   const wasFocusedBeforeSendRef = useRef(false);
 
   const {
-    sendMessage,
-    editMessage,
-    isSending,
-    selectedChat,
-    replyingTo,
-    setReplyingTo,
-    editingMessage,
-    setEditingMessage,
-    disappearingTimer,
-    setDisappearingTimer,
-    setChatDisappearing,
-    drafts,
-    setDraft,
-    updateLiveLocation,
-    stopLiveLocation,
-    typingShockwavesEnabled,
-    typingAnimationStyle,
-    typingHapticsMode,
-  } = useChatStore();
-  const { authUser, socket } = useAuthStore();
+    sendMessage: sendToChat, editMessage, setReplyingTo, setEditingMessage,
+    setDisappearingTimer, setChatDisappearing, setDraft, updateLiveLocation, stopLiveLocation,
+  } = useChatStore.getState();
+  const selectedChat = useChatStore(state => state.selectedChat);
+  const replyingTo = useChatStore(state => state.replyingTo);
+  const editingMessage = useChatStore(state => state.editingMessage);
+  const disappearingTimer = useChatStore(state => state.disappearingTimer);
+  const typingShockwavesEnabled = useChatStore(state => state.typingShockwavesEnabled);
+  const typingAnimationStyle = useChatStore(state => state.typingAnimationStyle);
+  const typingHapticsMode = useChatStore(state => state.typingHapticsMode);
+  const authUser = useAuthStore(state => state.authUser);
+  const socket = useAuthStore(state => state.socket);
+  const isSending = useChatStore(isSendingToSelectedChat);
+  const sendMessage = data => sendToChat(data, {
+    selectedChat, replyingTo, disappearingTimer, senderId: authUser?._id,
+  });
   const socketRef = useRef(socket);
   useEffect(() => {
     socketRef.current = socket;
@@ -205,7 +233,11 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   useEffect(() => {
     selectedChatRef.current = selectedChat;
   }, [selectedChat]);
+  const chatKey = selectedChat?.id || selectedChat?._id;
+  const remoteDraftForChat = useChatStore(state => state.drafts[chatKey] || "");
   const draftTextRef = useRef("");
+  const measureRef = useRef(null);
+  const draftTimer = useRef(null);
   const isEditingRef = useRef(false);
   const hydratedDraftChatRef = useRef(null);
   const isComposingRef = useRef(false);
@@ -218,34 +250,27 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   const renderTimerMenu = useExitMotion(showTimerMenu, timerMenuRef);
   const renderScheduleMenu = useExitMotion(showScheduleMenu, scheduleMenuRef);
   const renderLiveMenu = useExitMotion(showLiveMenu, liveMenuRef);
-  const [liveShare, setLiveShare] = useState(null); // { messageId }
-  const liveWatchIdRef = useRef(null);
-  const liveLastPushRef = useRef(0);
-  const liveShareRef = useRef(null);
-  liveShareRef.current = liveShare;
-
-  const clearLiveWatch = () => {
-    if (liveWatchIdRef.current !== null && navigator.geolocation?.clearWatch) {
-      try {
-        navigator.geolocation.clearWatch(liveWatchIdRef.current);
-      } catch {}
-    }
-    liveWatchIdRef.current = null;
-  };
-
-  // Stop pushing fixes on unmount; the share itself stays live server-side
-  // until it expires or is stopped explicitly.
-  useEffect(() => {
-    return () => {
-      if (liveWatchIdRef.current !== null && navigator.geolocation?.clearWatch) {
-        try {
-          navigator.geolocation.clearWatch(liveWatchIdRef.current);
-        } catch {}
-      }
-    };
-  }, []);
-
   useBackHandler(showLiveMenu, () => setShowLiveMenu(false), "input-live-menu");
+
+  // The native input owns the caret and IME composition. React only needs
+  // to change controls when the draft crosses the empty/non-empty boundary.
+  const setText = useCallback(update => {
+    const value = typeof update === "function" ? update(draftTextRef.current) : update;
+    draftTextRef.current = value;
+    const input = inputRef.current;
+    if (input && input.value !== value) input.value = value;
+    if (measureRef.current) measureRef.current.dataset.value = value;
+    setHasText(Boolean(value.trim()));
+    clearTimeout(draftTimer.current);
+    if (chatKey && !isEditingRef.current && hydratedDraftChatRef.current === chatKey) {
+      draftTimer.current = setTimeout(() => setDraft(chatKey, value), 500);
+    }
+  }, [chatKey, setDraft]);
+
+  useLayoutEffect(() => {
+    isEditingRef.current = Boolean(editingMessage);
+    return () => clearTimeout(draftTimer.current);
+  }, [editingMessage]);
 
   // Populate text when editing a message
   useEffect(() => {
@@ -255,7 +280,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
         setReplyingTo(null);
       });
     }
-  }, [editingMessage, setReplyingTo]);
+  }, [editingMessage, setReplyingTo, setText]);
 
   // Auto-focus input when replying to a message or on swipe-reply
   useEffect(() => {
@@ -271,15 +296,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     window.addEventListener("pulse:focus-input", handleFocus);
     return () => window.removeEventListener("pulse:focus-input", handleFocus);
   }, []);
-
-  // Close popup menus, reset attachments, and load draft when switching chats
-  // NOTE: deps intentionally exclude `drafts` — including it would clobber
-  // in-flight typing on every keystroke (setDraft -> drafts change -> reset text).
-  const chatKey = selectedChat?.id || selectedChat?._id;
-  useEffect(() => {
-    draftTextRef.current = text;
-    isEditingRef.current = Boolean(editingMessage);
-  }, [text, editingMessage]);
 
   // Flush the active chat's unsent text as a draft immediately when switching
   // to another chat or leaving on mobile (even if switched faster than 500ms).
@@ -304,8 +320,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       setIsViewOnce(false);
 
       if (chatKey && !editingMessage) {
-        const savedDraft = drafts[chatKey] || "";
-        draftTextRef.current = savedDraft;
+        const savedDraft = useChatStore.getState().drafts[chatKey] || "";
         hydratedDraftChatRef.current = chatKey;
         setText(savedDraft);
       }
@@ -316,21 +331,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatKey, editingMessage]);
 
-  // Save draft on text change
-  useEffect(() => {
-    if (selectedChat?.id && !editingMessage && !isSending) {
-      const timeout = setTimeout(() => {
-        setDraft(selectedChat.id, text);
-      }, 500);
-      return () => clearTimeout(timeout);
-    }
-  }, [text, selectedChat?.id, editingMessage, setDraft, isSending]);
-
   // A draft mirrored from my other device (phone <-> laptop): fill the empty
   // composer so I can continue there. Never clobbers in-flight typing.
-  const remoteDraftForChat = (chatKey && drafts[chatKey]) || "";
   useEffect(() => {
-    if (!editingMessage && remoteDraftForChat && text === "") {
+    if (!editingMessage && remoteDraftForChat && draftTextRef.current === "") {
       setText(remoteDraftForChat);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -413,66 +417,55 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     };
   }, []);
 
-  // Measure the text at its intrinsic height. Only the surrounding field
-  // animates, so a transition in progress can never become the next target.
+  // The hidden copy wraps at the field's actual width. Measure only on
+  // line-count/width changes, without collapsing or reading the live input.
   useLayoutEffect(() => {
-    if (inputRef.current) fitMessageField(inputRef.current);
-  }, [text, isRecording, selectedChat?.id]);
-
-  useLayoutEffect(() => {
+    const measure = measureRef.current;
     const input = inputRef.current;
-    if (!input || typeof ResizeObserver === "undefined") return;
-    let width = input.clientWidth;
+    if (!measure || !input) return;
+    input.value = draftTextRef.current;
+    measure.dataset.value = input.value;
+    const field = measure.parentElement;
     let frame;
-    const observer = new ResizeObserver(() => {
-      if (width === input.clientWidth) return;
-      width = input.clientWidth;
-      // A width change can alter wrapping. Defer the height write until
-      // after this resize delivery so WebKit never re-enters the observer.
+    let lastHeight = 38;
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height + 16;
+      if (height === lastHeight) return;
+      lastHeight = height;
+      // Resizing the composer changes another observed element (the thread).
+      // Apply once outside this observer delivery, including in reduced motion.
       cancelAnimationFrame(frame);
-      if (input.value) frame = requestAnimationFrame(() => fitMessageField(input));
+      frame = requestAnimationFrame(() => field.style.setProperty("--field-height", height + "px"));
     });
-    observer.observe(input);
+    observer.observe(measure, { box: "border-box" });
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
   }, [isRecording]);
 
-  useEffect(() => {
-    const echoTimeouts = echoTimeoutsRef.current;
-    return () => {
-      if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
-      echoTimeouts.forEach((t) => clearTimeout(t));
-      echoTimeouts.clear();
-    };
-  }, []);
-
   const triggerComposerEcho = () => {
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const now = performance.now();
     if (now - lastEchoAtRef.current < 250) return;
     lastEchoAtRef.current = now;
-    const id = ++echoIdRef.current;
-    setComposerEchoes((prev) => [...prev.slice(-1), id]);
-    const t = setTimeout(() => {
-      echoTimeoutsRef.current.delete(t);
-      setComposerEchoes((prev) => prev.filter((item) => item !== id));
-    }, 470);
-    echoTimeoutsRef.current.add(t);
+    echoRef.current?.animate([
+      { opacity: .52, transform: "scale(.998,1)" },
+      { opacity: 0, transform: "translateY(-3px) scale(1.014,1.17)" },
+    ], { duration: 440, easing: "cubic-bezier(.16,1,.3,1)" });
   };
 
   const handleTextChange = (e) => {
     const val = e.target.value;
-    const prevText = text;
+    const prevText = draftTextRef.current;
     const isAddingChar = val.length > prevText.length;
     setText(val);
 
     if (typingShockwavesEnabled && !prefersReducedMotion()) {
       // Satisfying, localized tactile keystroke pulse
-      setIsTypingPulse(true);
+      shellRef.current?.classList.add("active");
       if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
       pulseTimeoutRef.current = setTimeout(() => {
-        setIsTypingPulse(false);
+        shellRef.current?.classList.remove("active");
       }, 260);
 
       if (
@@ -737,6 +730,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     try {
       audioChunksRef.current = [];
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mounted.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
@@ -755,6 +752,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
         setRecordingSeconds((prev) => prev + 1);
       }, 1000);
     } catch (err) {
+      stopPreviousCapture();
+      if (!mounted.current) return;
       console.error("Failed to access microphone", err);
       alert("Microphone permission was denied or is not available.");
     }
@@ -765,6 +764,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     try {
       audioChunksRef.current = [];
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } });
+      if (!mounted.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
@@ -784,6 +787,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
         setRecordingSeconds((prev) => prev + 1);
       }, 1000);
     } catch (err) {
+      stopPreviousCapture();
+      if (!mounted.current) return;
       console.error("Failed to access camera/microphone", err);
       alert("Camera/Microphone permission was denied or is not available.");
     }
@@ -844,13 +849,11 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
           }
         } catch {}
 
-        window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
         const res = await sendMessage({
           text: "",
           location: { lat: latitude, lng: longitude, name: placeName, address: placeAddress },
           liveUntil,
         });
-        window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
         const messageId = res?.data?._id;
         if (!res.success || !messageId) return;
         setLiveShare({ messageId });
@@ -889,15 +892,11 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   };
 
   const handleSendSketch = async (dataUrl) => {
-    window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
     await sendMessage({ text: "", image: dataUrl });
-    window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
   };
 
   const handleSendCodeSnippet = async (formattedCode) => {
-    window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
     await sendMessage({ text: formattedCode });
-    window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
   };
 
   const toggleDictation = async () => {
@@ -990,7 +989,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
             setIsUploading(true);
             const mediaUrl = await uploadAudioToCloudinary(audioBlob);
             if (mediaUrl) {
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
               const payload = { text: "" };
               if (isVideo) {
                 payload.videoNote = mediaUrl;
@@ -998,7 +996,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 payload.audio = mediaUrl;
               }
               await sendMessage(payload);
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
             } else {
               alert("Failed to upload recording. Please try again.");
             }
@@ -1035,6 +1032,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     e?.preventDefault();
     if (isSending || isUploading) return;
 
+    const text = draftTextRef.current;
     // If editing existing message
     if (editingMessage) {
       if (!text.trim()) return;
@@ -1092,7 +1090,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     }
     triggerHaptic("confirm");
     
-    draftTextRef.current = "";
     setText("");
     if (selectedChat?.id) {
       setDraft(selectedChat.id, "");
@@ -1105,11 +1102,27 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
     setReplyingTo(null);
     setScheduledFor(null);
 
-    // Keep mobile virtual keyboard open and input field focused
-    inputRef.current?.focus({ preventScroll: true });
-    requestAnimationFrame(() => {
+    if (document.activeElement !== inputRef.current) {
       inputRef.current?.focus({ preventScroll: true });
-    });
+    }
+
+    const restoreFailedSend = () => {
+      if (useAuthStore.getState().authUser?._id !== authUser?._id) return;
+      const state = useChatStore.getState();
+      if (!mounted.current) {
+        if (currentText && !state.drafts[chatKey]) setDraft(chatKey, currentText);
+        return;
+      }
+      // A second draft may already be in progress by the time the request fails.
+      if (draftTextRef.current || state.editingMessage) return;
+      setText(currentText);
+      setDraft(chatKey, currentText);
+      setImagePreview(currentImage);
+      setDocumentFile(currentDoc);
+      setIsViewOnce(currentViewOnce);
+      setScheduledFor(currentSchedule);
+      if (currentReply && !state.replyingTo) setReplyingTo(currentReply);
+    };
 
     if (currentImage) {
       setIsUploading(true);
@@ -1117,9 +1130,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       imageUrl = await uploadToCloudinary(finalFile);
       setIsUploading(false);
       if (!imageUrl) {
-        if (currentText) setText(currentText);
-        setImagePreview(currentImage);
-        if (currentReply) setReplyingTo(currentReply);
+        restoreFailedSend();
         alert("Couldn't upload the photo. Please check your connection and retry.");
         return;
       }
@@ -1141,16 +1152,14 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
         };
       } catch (err) {
         setIsUploading(false);
-        if (currentText) setText(currentText);
-        setDocumentFile(currentDoc);
-        if (currentReply) setReplyingTo(currentReply);
+        restoreFailedSend();
         alert(`Couldn't send "${currentDoc.name || "document"}": ${err?.message || "upload failed"}`);
         return;
       }
       setIsUploading(false);
     }
 
-    await sendMessage({
+    const result = await sendMessage({
       text: currentText,
       image: imageUrl,
       viewOnce: currentViewOnce,
@@ -1167,13 +1176,18 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
       isAnnouncement: isAnnouncementMode,
     });
 
+    if (!result.success) {
+      restoreFailedSend();
+      return;
+    }
+
     // Reset whisper mode
     if (isWhisperMode) setIsWhisperMode(false);
     // Reset announcement mode
     if (isAnnouncementMode) setIsAnnouncementMode(false);
   };
 
-  const hasContent = Boolean(text.trim().length > 0 || imagePreview || documentFile);
+  const hasContent = Boolean(hasText || imagePreview || documentFile);
   const isComposerActive = isFocused || isKeyboardOpen;
   const canSend = hasContent || Boolean(editingMessage);
 
@@ -1291,6 +1305,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
             <img
               src={imagePreview.preview}
               alt="Preview"
+              role="button" tabIndex={0} aria-label="Expand preview"
+              onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
               onClick={() => setPreviewModalImage(imagePreview.preview)}
               className="w-14 h-14 object-cover rounded-xl border border-[var(--glass-border)] cursor-pointer hover:opacity-80 transition-opacity"
               title="Click to expand"
@@ -1477,9 +1493,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                   onGifSelect={async (gifUrl) => {
                     const isSticker = mediaTab === "stickers" || (gifUrl && (gifUrl.includes("/stickers/") || gifUrl.includes("sticker")));
                     setShowMediaPicker(false);
-                    window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
                     await sendMessage({ text: "", image: gifUrl, isSticker });
-                    window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
                   }}
                 />
               </Suspense>
@@ -1806,8 +1820,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
 
       {previewModalImage && (
         <Suspense fallback={null}>
-          <ImageModal
-            imageUrl={previewModalImage}
+          <MediaViewer
+            selected={{ image: previewModalImage, viewOnce: isViewOnce, isWhisper: isWhisperMode }}
             onClose={() => setPreviewModalImage(null)}
           />
         </Suspense>
@@ -1819,9 +1833,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
             isOpen={showContactModal}
             onClose={() => setShowContactModal(false)}
             onSendContact={async (contact) => {
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
               await sendMessage({ contact, text: "" });
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
             }}
           />
         </Suspense>
@@ -1833,9 +1845,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
             isOpen={showPollModal}
             onClose={() => setShowPollModal(false)}
             onSubmit={async (pollData) => {
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
               const res = await sendMessage({ text: "", poll: pollData });
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
               return res;
             }}
           />
@@ -1849,7 +1859,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
             onClose={() => setShowLocationPickerModal(false)}
             isLiveSharingAlready={Boolean(liveShare)}
             onSendLocation={async (data) => {
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
               await sendMessage({
                 text: data.caption || "",
                 location: {
@@ -1859,10 +1868,8 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                   address: data.address,
                 },
               });
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
             }}
             onStartLiveShare={async (data) => {
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
               const liveUntil = new Date(Date.now() + data.minutes * 60 * 1000).toISOString();
               const res = await sendMessage({
                 text: data.caption || "",
@@ -1874,7 +1881,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 },
                 liveUntil,
               });
-              window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
               const messageId = res?.data?._id;
               if (!res.success || !messageId) return;
               setLiveShare({ messageId });
@@ -1940,11 +1946,10 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
           <div
             data-focused={isComposerActive}
             data-ready={canSend}
-            className={`composer-shell relative flex items-end min-h-[48px] capsule-typing-pulse ${isTypingPulse && typingShockwavesEnabled ? "active" : ""}`}
+            ref={shellRef}
+            className="composer-shell relative flex items-end min-h-[48px] capsule-typing-pulse"
           >
-            {typingShockwavesEnabled && composerEchoes.map(id => (
-              <span key={id} aria-hidden="true" className="composer-echo animate-composer-echo" />
-            ))}
+            {typingShockwavesEnabled && <span ref={echoRef} aria-hidden="true" className="composer-echo opacity-0" />}
             {/* Rotating + Attachment Button */}
             <button
               ref={attachBtnRef}
@@ -2011,6 +2016,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
             />
 
             <div className="composer-field">
+              <div ref={measureRef} aria-hidden="true" className="composer-measure py-2 px-1" />
               <textarea
                 aria-label="Message"
                 ref={inputRef}
@@ -2034,7 +2040,6 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                     ? "Edit message..."
                     : "Message..."
                 }
-                value={text}
                 onChange={handleTextChange}
                 onCompositionStart={() => {
                   isComposingRef.current = true;
@@ -2045,7 +2050,7 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !isComposingRef.current && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    if (text.trim() || imagePreview || documentFile) {
+                    if (draftTextRef.current.trim() || imagePreview || documentFile) {
                       handleSendMessage(e);
                     }
                   }
@@ -2197,4 +2202,4 @@ const MessageInput = ({ droppedFile, onClearDroppedFile, isKeyboardOpen = false 
   );
 };
 
-export default MessageInput;
+export default memo(MessageInput);

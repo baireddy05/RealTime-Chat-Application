@@ -1,4 +1,3 @@
-import { getUserSocketIds } from "./socket.js";
 import { sendWebPush } from "./push.js";
 import { sendFcm } from "./fcm.js";
 import { sendSsePush } from "../controllers/push.controller.js";
@@ -33,7 +32,7 @@ const decryptMessageText = (ciphertextStr, { senderId, receiverId, roomId }) => 
     const decipher = crypto.createDecipheriv("aes-256-gcm", keyHash, iv);
     decipher.setAuthTag(authTag);
     return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
-  } catch (err) {
+  } catch {
     return null;
   }
 };
@@ -64,14 +63,6 @@ export const previewForMessage = (msg, context = {}) => {
   if (msg.location && (msg.location.lat != null || msg.location.name)) return msg.location.name ? `📍 ${msg.location.name}` : "📍 Shared location";
   if (msg.isSticker) return "⭐ Sticker";
   return "New message";
-};
-
-const hasLiveSocket = (userId) => {
-  try {
-    return getUserSocketIds(userId).length > 0;
-  } catch {
-    return false; // fail closed: transient errors must not suppress push
-  }
 };
 
 // Fan out to every transport a user has. Fire-and-forget safe: every
@@ -154,21 +145,21 @@ export const notifyNewMessage = async ({ message, senderName, room = null, recei
   }
 };
 
-export const notifyIncomingCall = async ({ callerId, callerName, receiverId, callType = "video" }) => {
+export const notifyIncomingCall = async ({ callerId, callerName, receiverId, callId, callType = "video" }) => {
   try {
     const rid = receiverId?.toString?.() || receiverId;
     const label = callType === "audio" ? "Voice" : "Video";
     await notifyUser(rid, {
       title: `Incoming ${label} call`,
       body: `${callerName || "Someone"} is calling you`,
-      data: { type: "call", callType, callerId: callerId?.toString?.() || callerId, callerName: callerName || "" },
+      data: { type: "call", callType, callId, callerId: callerId?.toString?.() || callerId, callerName: callerName || "" },
     });
   } catch (err) {
     console.error("[Notify] notifyIncomingCall failed:", err.message);
   }
 };
 
-export const cancelIncomingCallNotification = async ({ callerId, receiverId }) => {
+export const cancelIncomingCallNotification = async ({ callerId, receiverId, logId }) => {
   try {
     const rid = receiverId?.toString?.() || receiverId;
     if (!rid) return;
@@ -177,6 +168,7 @@ export const cancelIncomingCallNotification = async ({ callerId, receiverId }) =
       body: "",
       data: {
         type: "call_cancel",
+        callId: String(logId),
         callerId: callerId?.toString?.() || callerId || "",
       },
     }).catch(() => null);

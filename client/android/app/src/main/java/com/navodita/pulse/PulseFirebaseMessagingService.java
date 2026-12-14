@@ -141,7 +141,6 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
     @Override
     public void onNewToken(@NonNull String token) {
         super.onNewToken(token);
-        Log.i(TAG, "New FCM token received: " + token);
         SharedPreferences prefs = getSharedPreferences("pulse_prefs", Context.MODE_PRIVATE);
         prefs.edit().putString("fcm_token", token).apply();
         PushNotificationsPlugin.onNewToken(token);
@@ -179,13 +178,20 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
         String type = data != null ? data.get("type") : "message";
 
         if ("call".equals(type)) {
-            handleCallNotification(data);
+            long remaining = ringTimeLeft(remoteMessage.getSentTime(), System.currentTimeMillis());
+            String callId = data.get("callId");
+            if (remaining > 0 && !MainActivity.isAppInForeground &&
+                    (callId == null || !processedMessageCache.containsKey("cancel:" + callId))) {
+                handleCallNotification(data, remaining);
+            }
             return;
         }
 
         if ("call_cancel".equals(type)) {
             try {
-                String callerId = data != null ? data.get("callerId") : "";
+                String callId = data.get("callId");
+                if (callId != null) processedMessageCache.put("cancel:" + callId, System.currentTimeMillis());
+                String callerId = data.get("callerId");
                 int notifId = safeNotifId("call_" + (callerId != null ? callerId.trim() : ""));
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                 if (nm != null) {
@@ -295,13 +301,12 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
             launchIntent.putExtra("senderName", safeSenderName);
             launchIntent.putExtra("title", notifTitle);
             launchIntent.putExtra("type", "message");
-            launchIntent.putExtra("google.message_id", String.valueOf(notifId));
 
             PendingIntent pendingIntent = PendingIntent.getActivity(
                 this,
                 notifId,
                 launchIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0)
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
             );
 
             NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_MESSAGE_ID)
@@ -332,7 +337,11 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
         }
     }
 
-    private void handleCallNotification(Map<String, String> data) {
+    static long ringTimeLeft(long sentAt, long now) {
+        return sentAt <= 0 ? 45000L : Math.max(0L, 45000L - Math.max(0L, now - sentAt));
+    }
+
+    private void handleCallNotification(Map<String, String> data, long remaining) {
         try {
             ensureNotificationChannel(this);
 
@@ -355,13 +364,12 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
             callIntent.putExtra("callerName", callerName);
             callIntent.putExtra("callType", callType);
             callIntent.putExtra("type", "call");
-            callIntent.putExtra("google.message_id", String.valueOf(notifId));
 
             PendingIntent pi = PendingIntent.getActivity(
                 this,
                 notifId,
                 callIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0)
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
             );
 
             NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_CALL_ID)
@@ -374,6 +382,7 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
                 .setFullScreenIntent(pi, true)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setTimeoutAfter(remaining)
                 .setDefaults(NotificationCompat.DEFAULT_ALL);
 
             Bitmap largeIcon = getNotificationLargeIcon();

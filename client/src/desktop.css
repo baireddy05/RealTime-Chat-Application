@@ -25,7 +25,7 @@
   .pulse-workspace nav > div:first-child > button { background: var(--mobile-action); border-radius: 17px; }
   .pulse-workspace nav > div:first-child > button img { filter: brightness(0) invert(1); }
   .pulse-workspace nav [data-rail-items] { gap: 12px; width: 48px; }
-  .pulse-workspace nav button[data-rail-tab], .pulse-workspace nav button[title="Settings"] {
+  .pulse-workspace nav button[data-rail-tab], .pulse-workspace nav button[aria-label="Settings"] {
     width: 48px; height: 48px; border-radius: 16px; color: var(--mobile-soft);
   }
   .pulse-workspace nav .material-symbols-outlined { font-size: 24px; }
@@ -52,7 +52,7 @@
   .inbox-filters { gap: 3px; }
   .inbox-filters button { padding-inline: 12px; }
   .inbox-stream { padding: 9px; }
-  .inbox .inbox-row { padding: 12px; gap: 12px; border-radius: 18px; }
+  .inbox .inbox-row { padding: 12px; gap: 12px; border-radius: 18px; contain-intrinsic-block-size: auto 46px; }
   .inbox .inbox-row:hover, .thread-head button:hover, .inbox-head button:hover,
   :is([data-chat-menu],.composer-shell) button:not([data-primary]):hover { background: var(--mobile-tonal); }
   .inbox .inbox-row[data-current=true] { background: var(--mobile-tint); box-shadow: none; }
@@ -73,7 +73,7 @@
   [data-quick-actions] button { width: 32px; height: 32px; }
   .composer-dock-wrapper { padding: 10px 20px 18px; width: min(100%,1040px); margin-inline: auto; }
   .composer-dock-wrapper .composer-shell { --control-size: 44px; }
-  .composer-shell textarea { font-size: 15px; }
+  .composer-shell :is(textarea, .composer-measure) { font-size: 15px; }
   #attach-menu-popover { width: min(368px,calc(100% - 26px)); }
   #media-picker-popover { max-width: calc(100% - 24px); }
 

@@ -67,3 +67,34 @@ test("same-size reaction, poll and location changes trigger a refresh", () => {
     [{ location: { lat: 1 } }, { location: { lat: 2 } }],
   ]) assert.equal(haveConversationMessagesChanged([a], [b]), true);
 });
+
+test("refresh never restores deleted content or opened view-once media", () => {
+  const deleted = { _id: "a", isDeleted: true, text: "This message was deleted", file: null };
+  const opened = { _id: "b", viewOnceOpened: true, audio: null };
+  const [a, b] = reconcileHistory([deleted, opened], [deleted, opened], [
+    { _id: "a", text: "original", file: { url: "private" } },
+    { _id: "b", viewOnce: true, audio: "private", viewOnceType: "audio" },
+  ]);
+  assert.equal(a.isDeleted, true);
+  assert.equal(a.text, "This message was deleted");
+  assert.equal(a.file, null);
+  assert.equal(b.viewOnceOpened, true);
+  assert.equal(b.audio, null);
+  assert.equal(b.viewOnceType, null);
+});
+
+test("deletion wins over a local edit that arrived during a history refresh", () => {
+  const [row] = reconcileHistory(
+    [{ _id: "a", text: "original" }],
+    [{ _id: "a", text: "edited", decryptedText: "edited", isEdited: true }],
+    [{ _id: "a", isDeleted: true, text: "This message was deleted" }]
+  );
+  assert.equal(row.text, "This message was deleted");
+  assert.equal(row.decryptedText, "This message was deleted");
+});
+
+test("response order cannot replace a newer sidebar preview, even within 50ms", () => {
+  const older = { _id: "a", createdAt: 100 };
+  const newer = { _id: "b", createdAt: 101 };
+  assert.equal(mergeLastMessage(newer, older), newer);
+});

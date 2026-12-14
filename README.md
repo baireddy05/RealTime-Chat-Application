@@ -5,7 +5,7 @@ A fully functional, feature-complete Real-Time Instant Messaging Application bui
 ## Features
 - **Secure Authentication:** JWT in `HttpOnly` cookies (`Secure` + `SameSite=None` in production, `Lax` locally) with Bearer-token fallback for WebView/cross-domain contexts. Passwords hashed with `bcryptjs` (12 salt rounds). Auth endpoints rate-limited (50/15min, 1000 in test env).
 - **Real-Time Communication:** Cookie/token-authenticated Socket.io. 1-to-1 Direct Messages and Groups with membership-checked joins, throttled typing indicators, and delivery/read receipts.
-- **Client-Side E2EE:** AES-GCM 256-bit message encryption via Web Crypto API; deterministic per-conversation keys, wrong-key flash and silent-downgrade bugs fixed.
+- **Message privacy** — The client can encrypt message text with AES-GCM. Conversation IDs determine the keys, so the server can decrypt text for notification previews. This is not end-to-end encryption. Text may be sent in plaintext when client encryption is unavailable.
 - **Quoted Message Replies (Threading):** Quote and reply directly to any message with clickable jump-to navigation and highlight pulse, plus a dedicated thread drawer.
 - **Message Editing / Deletion:** Edit with `(edited)` badges; delete-for-everyone (tombstone) and delete-for-me.
 - **On-Device Translation (unlimited, free):** Chrome/Edge built-in Translator + LanguageDetector APIs first (`client/src/lib/onDeviceTranslate.js`, `on-device` badge) — no quota, offline-capable. Server `POST /api/chat/message/:id/translate` is fallback only (Google `gtx` endpoint + cache, MyMemory last resort; quota warnings never render as translations).

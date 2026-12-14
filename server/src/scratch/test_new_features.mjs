@@ -21,7 +21,7 @@ const api = async (method, path, token, body) => {
   const res = await fetch(BASE + path, {
     method,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+    ...(body && method !== "GET" ? { body: JSON.stringify(body) } : {}),
   });
   let data = null;
   try { data = await res.json(); } catch {}

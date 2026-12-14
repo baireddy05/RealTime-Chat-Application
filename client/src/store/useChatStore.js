@@ -57,6 +57,10 @@ const decryptMessageDoc = async (m, authUserId) => {
   }
 };
 
+const sendKeyFor = chat => `sending:${chat.type}:${chat.id}`;
+export const isSendingToSelectedChat = state =>
+  Boolean(state.selectedChat && state[sendKeyFor(state.selectedChat)]);
+
 export const useChatStore = create((set, get) => ({
   messages: [],
   users: [],
@@ -67,7 +71,6 @@ export const useChatStore = create((set, get) => ({
   isUsersLoading: false,
   isRoomsLoading: false,
   isMessagesLoading: false,
-  isSending: false,
   soundMuted: soundManager.isMuted(),
   toggleSound: () => {
     const next = soundManager.toggleMuted();
@@ -859,8 +862,8 @@ export const useChatStore = create((set, get) => ({
   },
 
   resyncCurrentChat: async () => {
-    const { selectedChat, isSending, messages: before } = get();
-    if (!selectedChat || isSending) return;
+    const { selectedChat, messages: before } = get();
+    if (!selectedChat || isSendingToSelectedChat(get())) return;
     const targetId = idStr(selectedChat.id);
     const targetType = selectedChat.type;
     if (!targetId) return;
@@ -1138,25 +1141,25 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
-  sendMessage: async (messageData) => {
-    const { selectedChat, replyingTo, disappearingTimer } = get();
+  sendMessage: async (messageData, context = get()) => {
+    // Uploads and location lookups may finish in a different conversation.
+    const { selectedChat, replyingTo, disappearingTimer, senderId } = context;
     if (!selectedChat) return { success: false, error: "No chat selected" };
-    const sendKey = `sending:${selectedChat.type}:${selectedChat.id}`;
+    const authUser = useAuthStore.getState().authUser;
+    if (!authUser?._id || (senderId && senderId !== authUser._id)) {
+      return { success: false, error: "Not authenticated" };
+    }
+    const sendKey = sendKeyFor(selectedChat);
     if (get()[sendKey]) return { success: false, error: "Already sending" };
 
     const tempId = "temp_" + Array.from(
       crypto.getRandomValues(new Uint8Array(16)),
       byte => byte.toString(16).padStart(2, "0")
     ).join("");
-    set({ isSending: true, [sendKey]: true });
+    set({ [sendKey]: { tempId } });
     // Snapshot last message + reply context for accurate rollback.
     const prevLastMessage = get().lastMessages?.[selectedChat.id] ?? null;
-    const prevReplyingTo = get().replyingTo ?? null;
-    const authUser = useAuthStore.getState().authUser;
-    if (!authUser?._id) {
-      set({ isSending: false, [sendKey]: false });
-      return { success: false, error: "Not authenticated" };
-    }
+    const prevReplyingTo = replyingTo ?? null;
     let textToSend = messageData.text || "";
     const originalText = textToSend;
 
@@ -1170,6 +1173,9 @@ export const useChatStore = create((set, get) => ({
         isEncrypted = isEncryptedMessage(textToSend);
       }
 
+      if (useAuthStore.getState().authUser?._id !== authUser._id) {
+        return { success: false, error: "Account changed" };
+      }
       const payload = {
         ...messageData,
         clientMessageId: tempId,
@@ -1208,6 +1214,7 @@ export const useChatStore = create((set, get) => ({
           image: messageData.image || null,
           file: messageData.file || null,
           audio: messageData.audio || null,
+          videoNote: messageData.videoNote || null,
           contact: messageData.contact || null,
           isSticker: Boolean(messageData.isSticker),
           createdAt: new Date().toISOString(),
@@ -1223,7 +1230,7 @@ export const useChatStore = create((set, get) => ({
           return {
             messages: sameChat ? [...state.messages, optimisticMsg] : state.messages,
             lastMessages: { ...state.lastMessages, [selectedChat.id]: optimisticMsg },
-            replyingTo: sameChat ? null : state.replyingTo,
+            replyingTo: sameChat && state.replyingTo === replyingTo ? null : state.replyingTo,
           };
         });
         soundManager.playSendSound();
@@ -1232,6 +1239,7 @@ export const useChatStore = create((set, get) => ({
       const targetId = selectedChat.id || selectedChat._id;
       const endpoint = selectedChat.type === "user" ? `/chat/send/${targetId}` : "/chat/send";
       const res = await axiosInstance.post(endpoint, payload);
+      if (useAuthStore.getState().authUser?._id !== authUser._id) return { success: true };
 
       const msgDataWithDecrypted = {
         ...res.data,
@@ -1244,7 +1252,7 @@ export const useChatStore = create((set, get) => ({
           return {
             messages: sameChat ? state.messages.filter((m) => m._id !== tempId) : state.messages,
             scheduledMessages: sameChat ? [...state.scheduledMessages, msgDataWithDecrypted] : state.scheduledMessages,
-            replyingTo: sameChat ? null : state.replyingTo,
+            replyingTo: sameChat && state.replyingTo === replyingTo ? null : state.replyingTo,
           };
         });
       } else {
@@ -1265,12 +1273,18 @@ export const useChatStore = create((set, get) => ({
           return {
             messages: confirmMessage(state.messages, msgDataWithDecrypted, tempId),
             lastMessages: nextLast,
-            replyingTo: null,
           };
         });
       }
       return { success: true, data: msgDataWithDecrypted };
     } catch (error) {
+      if (useAuthStore.getState().authUser?._id !== authUser._id) return { success: false };
+      // The server may have persisted and broadcast the message even when
+      // the POST response was lost. Offering a retry would send it twice.
+      const pending = get()[sendKey];
+      if (pending?.tempId === tempId && pending.confirmed) {
+        return { success: true, data: { ...pending.confirmed, decryptedText: originalText } };
+      }
       console.error("Error sending message:", error);
       // Remove optimistic placeholder, restore snapshotted last message AND
       // the reply context (a failed send must not eat the user's reply).
@@ -1279,7 +1293,7 @@ export const useChatStore = create((set, get) => ({
         const remaining = sameChat ? state.messages.filter((m) => m._id !== tempId) : state.messages;
         const restoredLast = { ...(state.lastMessages || {}) };
         if (idStr(restoredLast[selectedChat.id]?._id) !== tempId) {
-          return { messages: remaining, replyingTo: sameChat ? prevReplyingTo : state.replyingTo };
+          return { messages: remaining, replyingTo: sameChat ? state.replyingTo ?? prevReplyingTo : state.replyingTo };
         }
         if (prevLastMessage) {
           restoredLast[selectedChat.id] = prevLastMessage;
@@ -1289,12 +1303,12 @@ export const useChatStore = create((set, get) => ({
         return {
           messages: remaining,
           lastMessages: restoredLast,
-          replyingTo: sameChat ? prevReplyingTo : state.replyingTo,
+          replyingTo: sameChat ? state.replyingTo ?? prevReplyingTo : state.replyingTo,
         };
       });
       return { success: false, error: error.message };
     } finally {
-      set({ isSending: false, [sendKey]: false });
+      if (get()[sendKey]?.tempId === tempId) set({ [sendKey]: false });
     }
   },
 
@@ -1527,6 +1541,13 @@ export const useChatStore = create((set, get) => ({
       const chatId = roomIdStr || (isMyMessage ? receiverIdStr : senderIdStr);
       if (!chatId) return;
 
+      if (isMyMessage && clientMessageId && newMessage._id) {
+        const sendKey = sendKeyFor({ type: roomIdStr ? "room" : "user", id: chatId });
+        if (get()[sendKey]?.tempId === clientMessageId) {
+          set({ [sendKey]: { tempId: clientMessageId, confirmed: newMessage } });
+        }
+      }
+
       let processedMessage = newMessage;
       if (processedMessage.isEncrypted || isEncryptedMessage(processedMessage.text)) {
         const key = getConversationKey(
@@ -1662,12 +1683,10 @@ export const useChatStore = create((set, get) => ({
               },
             });
           }
-          window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
         } else {
           if (shouldPlaySendSound) {
             soundManager.playSendSound();
           }
-          window.dispatchEvent(new CustomEvent("pulse:scroll-to-bottom"));
         }
       } else {
         // Increment unread count for the non-active chat (e.g. mobile chats list view)
@@ -3222,13 +3241,16 @@ export const useChatStore = create((set, get) => ({
       const viewOnceBlocked = message.viewOnce && !message.viewOnceOpened;
       const fwdImage = viewOnceBlocked ? null : message.image || null;
       const fwdAudio = viewOnceBlocked ? null : message.audio || null;
-      if (!plainText && !fwdImage && !fwdAudio && !message.file && !message.contact && !message.poll) {
+      const fwdVideo = viewOnceBlocked ? null : message.videoNote || null;
+      if (!plainText && !fwdImage && !fwdAudio && !fwdVideo && !message.file && !message.contact && !message.poll) {
         return { success: false, error: "View-once media can't be forwarded" };
       }
 
       const payload = {
         text: textToSend,
         image: fwdImage,
+        isSticker: Boolean(fwdImage && message.isSticker),
+        videoNote: fwdVideo,
         audio: fwdAudio,
         file: message.file || null,
         contact: message.contact || null,

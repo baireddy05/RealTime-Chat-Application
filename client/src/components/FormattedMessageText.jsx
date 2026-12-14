@@ -26,74 +26,26 @@ export const CodeSnippetBlock = memo(({ code, language }) => {
   const detectedLang = language?.trim() || "code";
 
   return (
-    <div 
-      data-code-block="true" 
-      data-no-swipe="true"
-      className="my-2 rounded-2xl overflow-hidden border border-[var(--glass-border)] bg-slate-950/90 shadow-glass text-left w-full font-mono text-[12px] select-text"
-      style={{ touchAction: "pan-x pan-y" }}
-    >
-      {/* Code Header Bar */}
-      <div
-        className="px-3.5 py-1.5 border-b border-[var(--glass-border)] flex items-center justify-between select-none"
-        style={{ backgroundColor: "color-mix(in srgb, var(--glass-surface) 70%, transparent)" }}
-      >
-        <div className="flex items-center gap-2 text-theme-muted min-w-0">
-          <Terminal size={12} className="text-accent-primary shrink-0" />
-          <span className="text-[11px] font-semibold tracking-wider uppercase text-accent-primary/90 truncate">
-            {detectedLang}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsWrapped((prev) => !prev)}
-            className={`flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-lg transition-all active:scale-95 ${
-              isWrapped 
-                ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" 
-                : "bg-[var(--glass-hover)] hover:bg-white/10 text-theme-muted hover:text-white"
-            }`}
-            title={isWrapped ? "Scroll mode: Keep original formatting" : "Wrap mode: Wrap lines to screen"}
-          >
-            <TextWrap size={11} />
-            <span>{isWrapped ? "Wrapped" : "Wrap"}</span>
+    <div className="not-prose code-snippet-block" data-code-block="true" data-no-swipe="true">
+      <div className="snippet-toolbar">
+        <span className="snippet-language">
+          <Terminal size={14} aria-hidden="true" />
+          <span className="truncate">{detectedLang}</span>
+        </span>
+        <div className="snippet-actions">
+          <button type="button" aria-pressed={isWrapped} onClick={() => setIsWrapped(prev => !prev)}
+            title={isWrapped ? "Scroll long lines" : "Wrap long lines"}>
+            <TextWrap size={14} aria-hidden="true" />
+            Wrap
           </button>
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[var(--glass-hover)] hover:bg-white/10 text-theme-muted hover:text-white transition-all active:scale-95"
-            title="Copy Code"
-          >
-            {copied ? (
-              <>
-                <Check size={11} className="text-white" />
-                <span className="text-white font-semibold">Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy size={11} />
-                <span>Copy</span>
-              </>
-            )}
+          <button type="button" onClick={handleCopy} title="Copy code">
+            {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
           </button>
         </div>
       </div>
-
-      {/* Code Content */}
-      <pre 
-        data-code-block="true"
-        className={`p-3.5 code-scroll-chain text-zinc-200 font-mono text-[12px] leading-relaxed select-text ${
-          isWrapped 
-            ? "whitespace-pre-wrap break-words overflow-x-hidden" 
-            : "overflow-x-auto whitespace-pre"
-        }`}
-        style={{
-          touchAction: "pan-x pan-y",
-          WebkitOverflowScrolling: "touch",
-          overscrollBehaviorX: "contain",
-          overscrollBehaviorY: "auto",
-        }}
-      >
-        <code className="select-text">{code}</code>
+      <pre className="code-scroll-chain" data-wrapped={isWrapped}>
+        <code>{code}</code>
       </pre>
     </div>
   );
@@ -242,7 +194,7 @@ export const FormattedMessageText = memo(({ text, isMine, searchQuery, highlight
   if (!text) return null;
 
   const proseClass =
-    "space-y-1 select-text break-words [overflow-wrap:anywhere] [word-break:break-word] min-w-0 max-w-full prose prose-sm text-inherit [--tw-prose-body:currentColor] [--tw-prose-headings:currentColor] [--tw-prose-lead:currentColor] [--tw-prose-links:currentColor] [--tw-prose-bold:currentColor] [--tw-prose-counters:currentColor] [--tw-prose-bullets:currentColor] [--tw-prose-hr:currentColor] [--tw-prose-quotes:currentColor] [--tw-prose-quote-borders:currentColor] [--tw-prose-captions:currentColor] [--tw-prose-code:currentColor] [--tw-prose-th-borders:currentColor] [--tw-prose-td-borders:currentColor] prose-p:my-1 prose-a:text-current prose-a:underline hover:prose-a:opacity-80 prose-pre:bg-transparent prose-pre:p-0 prose-pre:m-0";
+    "space-y-1 select-text break-words [overflow-wrap:anywhere] [word-break:break-word] min-w-0 max-w-full prose prose-sm text-inherit [--tw-prose-body:currentColor] [--tw-prose-headings:currentColor] [--tw-prose-lead:currentColor] [--tw-prose-links:currentColor] [--tw-prose-bold:currentColor] [--tw-prose-counters:currentColor] [--tw-prose-bullets:currentColor] [--tw-prose-hr:currentColor] [--tw-prose-quotes:currentColor] [--tw-prose-quote-borders:currentColor] [--tw-prose-captions:currentColor] [--tw-prose-code:currentColor] [--tw-prose-th-borders:currentColor] [--tw-prose-td-borders:currentColor] prose-p:my-1 prose-a:text-current prose-a:underline hover:prose-a:opacity-80";
 
   if (plain) {
     return (
@@ -260,7 +212,7 @@ export const FormattedMessageText = memo(({ text, isMine, searchQuery, highlight
         remarkPlugins={[remarkGfm]}
         components={{
           code({_node, className, children, ...props}) {
-            const match = /language-(\w+)/.exec(className || '');
+            const match = /language-(\S+)/.exec(className || '');
             // In react-markdown v10, block code is wrapped in <pre> or has newlines/language class
             const isMultiLine = String(children).includes('\n');
             const hasLang = Boolean(match);

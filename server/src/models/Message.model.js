@@ -151,6 +151,7 @@ const messageSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    scheduleFailed: { type: Boolean, default: false },
     isScheduled: {
       type: Boolean,
       default: false,

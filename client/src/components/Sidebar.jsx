@@ -23,7 +23,7 @@ const SIDEBAR_SUSPENSE_FALLBACK = (
 import ChatAvatar from "./ChatAvatar";
 import MessageTicks from "./MessageTicks";
 import { soundManager, CHAT_TONES } from "../lib/sound";
-import { isChatLocked, isChatLockedAnywhere, setChatLocked, hasChatPin } from "../lib/chatLock";
+import { getLockedChats, isChatLocked, isChatLockedAnywhere, setChatLocked, hasChatPin } from "../lib/chatLock";
 import { isStickerUrl, imageSnippet } from "../lib/attachments";
 import { isEncryptedMessage } from "../lib/crypto";
 import { useBackHandler } from "../lib/backNavigation";
@@ -149,6 +149,290 @@ const InboxEmpty = ({ icon, title, children }) => (
   </div>
 );
 
+const InboxCard = memo(function InboxCard({
+  item, isRoom, id, index, isSelected, locked, unread, lastMsg, authUser, online, story, actions,
+}) {
+  const { selectChat, guardCardClick, openChatMenuAtCursor, startCardLongPress, cancelCardLongPress, openChatMenu } = actions;
+  const typing = useChatStore(state => state.typingUsers[id]);
+  const draftText = useChatStore(state => locked || isSelected ? null : state.drafts[id]);
+  const typers = (typing || []).filter(name => name && name !== authUser?.username);
+  const isTyping = typers.length > 0;
+  const previewText = locked ? "🔒 Locked chat" : getMessageSnippet(lastMsg);
+  const authUserId = authUser?._id?.toString();
+  const msgSenderId = (lastMsg?.senderId?._id || lastMsg?.senderId)?.toString();
+  const timeStr = lastMsg?.createdAt ? formatTimeRelative(lastMsg.createdAt) : "";
+  if (isRoom) {
+    const roomId = id;
+    const room = item;
+    const isOutgoing = msgSenderId === authUserId;
+    const senderUsername = isOutgoing ? "You" : lastMsg?.senderId?.username || "";
+    const menuChat = { id: roomId, chatType: "room", name: room.name?.replace(/^#/, ""), room };
+
+    return (
+      <div
+        onClick={() =>
+          selectChat({
+            id: roomId,
+            _id: room._id || roomId,
+            name: room.name,
+            type: "room",
+            description: room.description,
+            members: room.members,
+            createdBy: room.createdBy,
+            admins: room.admins,
+            avatar: room.avatar,
+            profilePic: room.profilePic,
+            isChannel: !!room.isChannel,
+          })
+        }
+        onClickCapture={guardCardClick}
+        onContextMenu={(e) => openChatMenuAtCursor(e, menuChat)}
+        onTouchStart={(e) => startCardLongPress(e, menuChat)}
+        onTouchMove={cancelCardLongPress}
+        onTouchEnd={cancelCardLongPress}
+        onTouchCancel={cancelCardLongPress}
+        data-current={isSelected} data-unread={unread > 0}
+        className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${index < 10 ? "animate-card-enter" : ""} ${
+          isSelected
+            ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
+            : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
+        }`}
+        style={index < 10 ? { animationDelay: `${index * 24}ms` } : undefined}
+      >
+        <button
+          type="button"
+          title="Chat options"
+          onClick={(e) => {
+            e.stopPropagation();
+            const rect = e.currentTarget.getBoundingClientRect();
+            openChatMenu(menuChat, { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
+          }}
+          className="hidden md:flex focus:opacity-100 absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
+        >
+          <span className="material-symbols-outlined text-lg">more_vert</span>
+        </button>
+        <div className="inbox-avatar relative shrink-0 w-10 h-10">
+          <ChatAvatar name={room.name} src={room.avatar} icon={room.isChannel ? "campaign" : "groups"} />
+        </div>
+
+        <div role="button" tabIndex={0} onKeyDown={activateChatRow} className="inbox-copy flex-1 min-w-0 flex items-center justify-between gap-2">
+          <div className="flex-1 min-w-0 flex flex-col">
+            <div className="flex items-center gap-1 min-w-0">
+              <span
+                className={`text-xs font-semibold truncate ${
+                  isSelected ? "text-white dark:text-[#0d0c11] font-bold" : "text-zinc-900 dark:text-zinc-200 group-hover:text-black dark:group-hover:text-white"
+                }`}
+              >
+                {(room.name || "Group").replace(/^#/, "")}
+              </span>
+              <ChatLabelDots chatId={roomId} />
+            </div>
+
+            <div className={`flex items-center gap-1 text-[11px] truncate mt-0.5 ${isSelected ? "text-zinc-300 dark:text-zinc-600" : "text-zinc-500 dark:text-zinc-400"}`}>
+              {isTyping ? (
+                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold animate-fadeIn min-w-0">
+                  <span className="truncate">{typers.join(", ")} {typers.length === 1 ? "is" : "are"} typing</span>
+                  <span className="inline-flex items-center gap-0.5 shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-1" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-2" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-3" />
+                  </span>
+                </div>
+              ) : draftText ? (
+                <div className="flex items-center gap-1 min-w-0 truncate">
+                  <span className="text-red-500 font-bold shrink-0">[Draft]</span>
+                  <span className="truncate text-zinc-900 dark:text-white font-medium">{draftText}</span>
+                </div>
+              ) : previewText ? (
+                <>
+                  {isOutgoing && !lastMsg?.isDeleted && !lastMsg?.isSystemMessage && (
+                    <MessageTicks
+                      messageId={lastMsg?._id}
+                      scope="sidebar"
+                      status="sent"
+                      size={13}
+                      className={isSelected ? "text-white dark:text-black" : "text-zinc-400"}
+                    />
+                  )}
+                  {senderUsername && (
+                    <span className={`font-medium shrink-0 ${isSelected ? "text-white dark:text-black" : "text-zinc-700 dark:text-zinc-300"}`}>
+                      {senderUsername}:
+                    </span>
+                  )}
+                  <span className="truncate">{previewText}</span>
+                </>
+              ) : (
+                <span className="truncate opacity-75">{room.description || (room.isChannel ? "Channel" : "Group chat")}</span>
+              )}
+            </div>
+          </div>
+
+          <div className="inbox-meta shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
+            <span className={`text-[10px] font-mono leading-none flex items-center gap-1 ${isSelected ? "text-zinc-300 dark:text-zinc-600 font-medium" : "text-zinc-400 dark:text-zinc-500"}`}>
+              {(authUser?.pinnedChats || []).some((id) => id?.toString() === roomId) && (
+                <span className="material-symbols-outlined text-[11px]">push_pin</span>
+              )}
+              {timeStr}
+            </span>
+            {unread > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-sm animate-badge-pop ${
+                  isSelected ? "bg-white text-zinc-900 dark:bg-black dark:text-white" : "bg-zinc-900 text-white dark:bg-white dark:text-black"
+                }`}
+              >
+                {unread}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const friend = item;
+  const friendId = id;
+  const isSelfChat = friend.isSelfChat || friendId === authUserId;
+  const isOnline = isSelfChat || online;
+  const isOutgoing = Boolean(msgSenderId && authUserId && msgSenderId === authUserId);
+  const isRead = Boolean(
+    lastMsg &&
+    !lastMsg.isDeleted &&
+    !lastMsg.isSystemMessage &&
+    authUser?.readReceipts !== false &&
+    ((lastMsg.reads || []).some((r) => (r.userId?._id || r.userId)?.toString() === friendId) ||
+      (lastMsg.readBy || []).some((id) => (id?._id || id)?.toString() === friendId))
+  );
+  const isDelivered = Boolean(
+    lastMsg &&
+    !lastMsg.isDeleted &&
+    !lastMsg.isSystemMessage &&
+    (lastMsg.deliveries || []).some((d) => (d.userId?._id || d.userId)?.toString() === friendId)
+  );
+  const menuChat = {
+    id: friendId,
+    chatType: "user",
+    name: isSelfChat ? "Saved Messages" : friend.username,
+  };
+
+  return (
+    <div
+      onClick={() =>
+        selectChat({
+          id: friendId,
+          name: isSelfChat ? "Saved Messages" : friend.username,
+          type: "user",
+          profilePic: friend.profilePic,
+        })
+      }
+      onClickCapture={guardCardClick}
+      onContextMenu={(e) => openChatMenuAtCursor(e, menuChat)}
+      onTouchStart={(e) => startCardLongPress(e, menuChat)}
+      onTouchMove={cancelCardLongPress}
+      onTouchEnd={cancelCardLongPress}
+      onTouchCancel={cancelCardLongPress}
+      data-saved={isSelfChat || undefined} data-current={isSelected} data-unread={unread > 0}
+      className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${index < 10 ? "animate-card-enter" : ""} ${
+        isSelected
+          ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
+          : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
+      }`}
+      style={index < 10 ? { animationDelay: `${index * 24}ms` } : undefined}
+    >
+      <button
+        type="button"
+        title="Chat options"
+        onClick={(e) => {
+          e.stopPropagation();
+          const rect = e.currentTarget.getBoundingClientRect();
+          openChatMenu(menuChat, { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
+        }}
+        className="hidden md:flex focus:opacity-100 absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
+      >
+        <span className="material-symbols-outlined text-lg">more_vert</span>
+      </button>
+      <div className="inbox-avatar relative shrink-0 w-10 h-10">
+        <ChatAvatar name={friend.username} src={isSelfChat ? null : friend.profilePic}
+          icon={isSelfChat ? "bookmark" : undefined} story={story} />
+        {isOnline && !isSelfChat && (
+          <span
+            className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ring-2 ring-white dark:ring-[#121117] z-10 bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]"
+          />
+        )}
+      </div>
+
+      <div role="button" tabIndex={0} onKeyDown={activateChatRow} className="inbox-copy flex-1 min-w-0 flex items-center justify-between gap-2">
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="flex items-center gap-1 min-w-0">
+            <span
+              className={`text-xs font-semibold truncate ${
+                isSelected ? "text-white dark:text-[#0d0c11] font-bold" : "text-zinc-900 dark:text-zinc-200 group-hover:text-black dark:group-hover:text-white"
+              }`}
+            >
+              {isSelfChat ? (
+                "Saved Messages"
+              ) : (
+                friend.username
+              )}
+            </span>
+            <ChatLabelDots chatId={friendId} />
+          </div>
+
+          <div className={`flex items-center gap-1 text-[11px] truncate mt-0.5 ${isSelected ? "text-zinc-300 dark:text-zinc-600" : "text-zinc-500 dark:text-zinc-400"}`}>
+            {isTyping ? (
+              <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold animate-fadeIn min-w-0">
+                <span>typing</span>
+                <span className="inline-flex items-center gap-0.5 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-1" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-2" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-3" />
+                </span>
+              </div>
+            ) : draftText ? (
+              <div className="flex items-center gap-1 min-w-0 truncate">
+                <span className="text-red-500 font-bold shrink-0">[Draft]</span>
+                <span className="truncate text-zinc-900 dark:text-white font-medium">{draftText}</span>
+              </div>
+            ) : previewText ? (
+              <>
+                {isOutgoing && !lastMsg?.isDeleted && !lastMsg?.isSystemMessage && (
+                  <MessageTicks
+                    messageId={lastMsg?._id}
+                    scope="sidebar"
+                    status={isRead ? "read" : isDelivered ? "delivered" : "sent"}
+                    size={13}
+                    className={isSelected ? "text-white dark:text-black" : "text-zinc-400"}
+                  />
+                )}
+                <span className="truncate">{previewText}</span>
+              </>
+            ) : (
+              <span className="truncate opacity-75">{isSelfChat ? "Your private notes" : isOnline ? "Online" : "Offline"}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="inbox-meta shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
+          <span className={`text-[10px] font-mono leading-none flex items-center gap-1 ${isSelected ? "text-zinc-300 dark:text-zinc-600 font-medium" : "text-zinc-400 dark:text-zinc-500"}`}>
+            {(authUser?.pinnedChats || []).some((id) => id?.toString() === friendId) && (
+              <span className="material-symbols-outlined text-[11px]">push_pin</span>
+            )}
+            {timeStr}
+          </span>
+          {unread > 0 && (
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-sm animate-badge-pop ${
+                isSelected ? "bg-white text-zinc-900 dark:bg-black dark:text-white" : "bg-zinc-900 text-white dark:bg-white dark:text-black"
+              }`}
+            >
+              {unread}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
+
 const Sidebar = ({
   onChatSelect,
   onOpenProfile,
@@ -177,8 +461,6 @@ const Sidebar = ({
   const unreadCounts = useChatStore((s) => s.unreadCounts);
   const lastMessages = useChatStore((s) => s.lastMessages);
   const setIsSettingsOpen = useChatStore((s) => s.setIsSettingsOpen);
-  const typingUsers = useChatStore((s) => s.typingUsers);
-  const drafts = useChatStore((s) => s.drafts);
   const archivedChats = useChatStore((s) => s.archivedChats);
   const labels = useChatStore((s) => s.labels);
   const chatLabels = useChatStore((s) => s.chatLabels);
@@ -353,6 +635,13 @@ const Sidebar = ({
     []
   );
 
+  const cancelCardLongPress = useCallback(() => {
+    if (cardLongPressTimerRef.current) {
+      clearTimeout(cardLongPressTimerRef.current);
+      cardLongPressTimerRef.current = null;
+    }
+  }, []);
+
   const handlePagerTouchMove = useCallback(
     (e) => {
       const g = gestureRef.current;
@@ -381,7 +670,7 @@ const Sidebar = ({
       g.dx = rdx;
       movePager(mobileTabIndex - rdx / g.width, true);
     },
-    [mobileTabIndex, movePager]
+    [mobileTabIndex, movePager, cancelCardLongPress]
   );
 
   const handlePagerTouchEnd = useCallback(
@@ -555,7 +844,7 @@ const Sidebar = ({
     };
   };
 
-  const startCardLongPress = (e, chat) => {
+  const startCardLongPress = useCallback((e, chat) => {
     if (e.target.closest("button, a, input, textarea, select")) return;
     const touch = e.touches[0];
     const x = touch.clientX;
@@ -567,16 +856,9 @@ const Sidebar = ({
       triggerHaptic("context", { webDuration: 20 });
       openChatMenu(chat, { left: x, right: x, top: y, bottom: y });
     }, 500);
-  };
+  }, [openChatMenu]);
 
-  const cancelCardLongPress = () => {
-    if (cardLongPressTimerRef.current) {
-      clearTimeout(cardLongPressTimerRef.current);
-      cardLongPressTimerRef.current = null;
-    }
-  };
-
-  const guardCardClick = (e) => {
+  const guardCardClick = useCallback((e) => {
     if (cardLongPressFiredRef.current) {
       e.preventDefault();
       e.stopPropagation();
@@ -584,9 +866,9 @@ const Sidebar = ({
         cardLongPressFiredRef.current = false;
       }, 300);
     }
-  };
+  }, []);
 
-  const openChatMenuAtCursor = (e, chat) => {
+  const openChatMenuAtCursor = useCallback((e, chat) => {
     e.preventDefault();
     e.stopPropagation();
     openChatMenu(chat, {
@@ -595,7 +877,7 @@ const Sidebar = ({
       top: e.clientY,
       bottom: e.clientY,
     });
-  };
+  }, [openChatMenu]);
 
   const toggleMenuLabel = async (labelId) => {
     if (!openMenuChat) return;
@@ -790,10 +1072,10 @@ const Sidebar = ({
     setActionLoadingId(null);
   };
 
-  const selectChat = (chat) => {
+  const selectChat = useCallback((chat) => {
     setSelectedChat(chat);
     onChatSelect?.();
-  };
+  }, [setSelectedChat, onChatSelect]);
 
   const openChannelChat = (room) => {
     const rid = (room._id || room.id)?.toString();
@@ -927,19 +1209,6 @@ const Sidebar = ({
     return [...selfItems, ...pinnedItems, ...regularItems];
   }, [authUser?._id, authUser?.pinnedChats]);
 
-  // Sorted lists by recent activity with pre-calculated timestamps
-  const sortedRooms = useMemo(() => {
-    const decorated = filteredRooms.map((r) => ({ r, ts: getChatTimestamp(r) }));
-    decorated.sort((a, b) => b.ts - a.ts);
-    return pinFirst(decorated.map((x) => x.r));
-  }, [filteredRooms, getChatTimestamp, pinFirst]);
-
-  const sortedFriends = useMemo(() => {
-    const decorated = filteredFriends.map((f) => ({ f, ts: getChatTimestamp(f) }));
-    decorated.sort((a, b) => b.ts - a.ts);
-    return pinFirst(decorated.map((x) => x.f));
-  }, [filteredFriends, getChatTimestamp, pinFirst]);
-
   const filteredChannels = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     const list = channels || [];
@@ -947,32 +1216,25 @@ const Sidebar = ({
     return list.filter((r) => (r.name || "").toLowerCase().includes(q));
   }, [channels, searchQuery]);
 
-  const sortedChannels = useMemo(() => {
-    const decorated = filteredChannels.map((c) => ({ c, ts: getChatTimestamp(c) }));
-    decorated.sort((a, b) => b.ts - a.ts);
-    return pinFirst(decorated.map((x) => x.c));
-  }, [filteredChannels, getChatTimestamp, pinFirst]);
-
-  // Unified all chats stream (Groups + Direct combined, sorted by recent messages)
-  const allChats = useMemo(() => {
-    const roomItems = filteredRooms.map((r) => ({ ...r, chatType: "room", _ts: getChatTimestamp(r) }));
-    const channelItems = filteredChannels.map((r) => ({ ...r, chatType: "room", _ts: getChatTimestamp(r) }));
-    const friendItems = filteredFriends.map((f) => ({ ...f, chatType: "user", _ts: getChatTimestamp(f) }));
-
-    // Add Saved Messages (Self Chat)
-    if (authUser && "saved messages".includes(searchQuery.trim().toLowerCase()) && !friendItems.some((f) => f._id?.toString() === authUser._id?.toString())) {
-      friendItems.push({
-        ...authUser,
-        chatType: "user",
-        isSelfChat: true,
-        _ts: getChatTimestamp(authUser),
-      });
-    }
-
-    const combined = [...roomItems, ...channelItems, ...friendItems];
-    combined.sort((a, b) => b._ts - a._ts);
-    return pinFirst(combined);
-  }, [filteredRooms, filteredChannels, filteredFriends, authUser, getChatTimestamp, pinFirst, searchQuery]);
+  // Sort once and keep the original row objects. A receipt for one chat
+  // should not invalidate every other card in the inbox.
+  const roomSet = useMemo(() => new Set([...filteredRooms, ...filteredChannels]), [filteredRooms, filteredChannels]);
+  const { allChats, sortedRooms, sortedFriends, sortedChannels } = useMemo(() => {
+    const items = [...filteredRooms, ...filteredChannels, ...filteredFriends];
+    const self = authUser && "saved messages".includes(searchQuery.trim().toLowerCase())
+      && !filteredFriends.some(f => String(f._id) === String(authUser._id)) ? authUser : null;
+    if (self) items.push(self);
+    const sorted = items.map(item => ({ item, time: getChatTimestamp(item) }));
+    sorted.sort((a, b) => b.time - a.time);
+    const allChats = pinFirst(sorted.map(row => row.item));
+    const channelSet = new Set(filteredChannels);
+    return {
+      allChats,
+      sortedRooms: allChats.filter(item => roomSet.has(item) && !channelSet.has(item)),
+      sortedChannels: allChats.filter(item => channelSet.has(item)),
+      sortedFriends: allChats.filter(item => item !== self && !roomSet.has(item)),
+    };
+  }, [filteredRooms, filteredChannels, filteredFriends, authUser, getChatTimestamp, pinFirst, searchQuery, roomSet]);
 
   // Compute Unread lists
   const unreadChats = useMemo(() => {
@@ -1024,313 +1286,24 @@ const Sidebar = ({
     }
   };
 
-  const renderRoomCard = (room, idx = 0) => {
-    const roomId = (room._id || room.id)?.toString();
-    const isSelected = (selectedChat?.id || selectedChat?._id)?.toString() === roomId;
-    const unread = unreadCounts[roomId] !== undefined ? unreadCounts[roomId] : (room.unreadCount || 0);
-    const lastMsg = lastMessages[roomId] || room.lastMessage;
-    const timeStr = lastMsg?.createdAt ? formatTimeRelative(lastMsg.createdAt) : "";
-    // Locked chats hide their contents until unlocked (PIN gate)
-    const roomLocked = isChatLockedAnywhere(roomId, authUser?.chatPreferences, unlockedChats);
-    const previewText = roomLocked ? "🔒 Locked chat" : getMessageSnippet(lastMsg);
-    const authUserId = authUser?._id?.toString();
-    const msgSenderId = (lastMsg?.senderId?._id || lastMsg?.senderId)?.toString();
-    const isOutgoing = msgSenderId === authUserId;
-    const senderUsername = isOutgoing ? "You" : lastMsg?.senderId?.username || "";
-    const typers = (typingUsers[roomId] || []).filter((u) => u && u !== authUser?.username);
-    const isTyping = typers.length > 0;
-    const draftText = roomLocked || isSelected ? null : drafts[roomId];
-
-    const menuChat = { id: roomId, chatType: "room", name: room.name?.replace(/^#/, ""), room };
-
+  const actions = useMemo(() => ({
+    selectChat, guardCardClick, openChatMenuAtCursor, startCardLongPress, cancelCardLongPress, openChatMenu,
+  }), [selectChat, guardCardClick, openChatMenuAtCursor, startCardLongPress, cancelCardLongPress, openChatMenu]);
+  const localLocks = new Set(getLockedChats());
+  const blockedIds = useMemo(() => new Set((blockedUsers || []).map(b => String(b._id || b))), [blockedUsers]);
+  const renderChatCard = (item, idx) => {
+    const id = (item._id || item.id)?.toString();
+    const isRoom = roomSet.has(item);
     return (
-      <div
-        key={`room-${roomId}`}
-        onClick={() =>
-          selectChat({
-            id: roomId,
-            _id: room._id || roomId,
-            name: room.name,
-            type: "room",
-            description: room.description,
-            members: room.members,
-            createdBy: room.createdBy,
-            admins: room.admins,
-            avatar: room.avatar,
-            profilePic: room.profilePic,
-            isChannel: !!room.isChannel,
-          })
-        }
-        onClickCapture={guardCardClick}
-        onContextMenu={(e) => openChatMenuAtCursor(e, menuChat)}
-        onTouchStart={(e) => startCardLongPress(e, menuChat)}
-        onTouchMove={cancelCardLongPress}
-        onTouchEnd={cancelCardLongPress}
-        onTouchCancel={cancelCardLongPress}
-        data-current={isSelected} data-unread={unread > 0}
-        className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card animate-card-enter ${
-          isSelected
-            ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
-            : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
-        }`}
-        style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
-      >
-        <button
-          type="button"
-          title="Chat options"
-          onClick={(e) => {
-            e.stopPropagation();
-            const rect = e.currentTarget.getBoundingClientRect();
-            openChatMenu(menuChat, { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
-          }}
-          className="hidden md:flex focus:opacity-100 absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
-        >
-          <span className="material-symbols-outlined text-lg">more_vert</span>
-        </button>
-        <div className="inbox-avatar relative shrink-0 w-10 h-10">
-          <ChatAvatar name={room.name} src={room.avatar} icon={room.isChannel ? "campaign" : "groups"} />
-        </div>
-
-        <div role="button" tabIndex={0} onKeyDown={activateChatRow} className="inbox-copy flex-1 min-w-0 flex items-center justify-between gap-2">
-          <div className="flex-1 min-w-0 flex flex-col">
-            <div className="flex items-center gap-1 min-w-0">
-              <span
-                className={`text-xs font-semibold truncate ${
-                  isSelected ? "text-white dark:text-[#0d0c11] font-bold" : "text-zinc-900 dark:text-zinc-200 group-hover:text-black dark:group-hover:text-white"
-                }`}
-              >
-                {(room.name || "Group").replace(/^#/, "")}
-              </span>
-              <ChatLabelDots chatId={roomId} />
-            </div>
-
-            <div className={`flex items-center gap-1 text-[11px] truncate mt-0.5 ${isSelected ? "text-zinc-300 dark:text-zinc-600" : "text-zinc-500 dark:text-zinc-400"}`}>
-              {isTyping ? (
-                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold animate-fadeIn min-w-0">
-                  <span className="truncate">{typers.join(", ")} {typers.length === 1 ? "is" : "are"} typing</span>
-                  <span className="inline-flex items-center gap-0.5 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-1" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-2" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-3" />
-                  </span>
-                </div>
-              ) : draftText ? (
-                <div className="flex items-center gap-1 min-w-0 truncate">
-                  <span className="text-red-500 font-bold shrink-0">[Draft]</span>
-                  <span className="truncate text-zinc-900 dark:text-white font-medium">{draftText}</span>
-                </div>
-              ) : previewText ? (
-                <>
-                  {isOutgoing && !lastMsg?.isDeleted && !lastMsg?.isSystemMessage && (
-                    <MessageTicks
-                      messageId={lastMsg?._id}
-                      scope="sidebar"
-                      status="sent"
-                      size={13}
-                      className={isSelected ? "text-white dark:text-black" : "text-zinc-400"}
-                    />
-                  )}
-                  {senderUsername && (
-                    <span className={`font-medium shrink-0 ${isSelected ? "text-white dark:text-black" : "text-zinc-700 dark:text-zinc-300"}`}>
-                      {senderUsername}:
-                    </span>
-                  )}
-                  <span className="truncate">{previewText}</span>
-                </>
-              ) : (
-                <span className="truncate opacity-75">{room.description || (room.isChannel ? "Channel" : "Group chat")}</span>
-              )}
-            </div>
-          </div>
-
-          <div className="inbox-meta shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
-            <span className={`text-[10px] font-mono leading-none flex items-center gap-1 ${isSelected ? "text-zinc-300 dark:text-zinc-600 font-medium" : "text-zinc-400 dark:text-zinc-500"}`}>
-              {(authUser?.pinnedChats || []).some((id) => id?.toString() === roomId) && (
-                <span className="material-symbols-outlined text-[11px]">push_pin</span>
-              )}
-              {timeStr}
-            </span>
-            {unread > 0 && (
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-sm animate-badge-pop ${
-                  isSelected ? "bg-white text-zinc-900 dark:bg-black dark:text-white" : "bg-zinc-900 text-white dark:bg-white dark:text-black"
-                }`}
-              >
-                {unread}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+      <InboxCard key={(isRoom ? "room-" : "friend-") + id} item={item} id={id} isRoom={isRoom}
+        index={Math.min(idx, 10)} authUser={authUser} actions={actions}
+        isSelected={(selectedChat?.id || selectedChat?._id)?.toString() === id}
+        locked={isChatLockedAnywhere(id, authUser?.chatPreferences, unlockedChats, localLocks)}
+        unread={unreadCounts[id] ?? item.unreadCount ?? 0}
+        lastMsg={lastMessages[id] || item.lastMessage}
+        online={!isRoom && onlineUsersSet.has(id) && !blockedIds.has(id)}
+        story={!isRoom && unviewedStoryUsers.has(id)} />
     );
-  };
-
-  const renderFriendCard = (friend, idx = 0) => {
-    const friendId = (friend._id || friend.id)?.toString();
-    const authUserId = authUser?._id?.toString();
-    const isSelfChat = friend.isSelfChat || friendId === authUserId;
-    const isSelected = (selectedChat?.id || selectedChat?._id)?.toString() === friendId;
-    const isOnline = isSelfChat
-      ? true
-      : onlineUsersSet.has(friendId) &&
-        !(blockedUsers || []).some((b) => (b._id || b)?.toString() === friendId);
-    const unread = unreadCounts[friendId] !== undefined ? unreadCounts[friendId] : (friend.unreadCount || 0);
-    const lastMsg = lastMessages[friendId] || friend.lastMessage;
-    const timeStr = lastMsg?.createdAt ? formatTimeRelative(lastMsg.createdAt) : "";
-    // Locked chats hide their contents until unlocked (PIN gate)
-    const friendLocked = isChatLockedAnywhere(friendId, authUser?.chatPreferences, unlockedChats);
-    const previewText = friendLocked ? "🔒 Locked chat" : getMessageSnippet(lastMsg);
-    const msgSenderId = (lastMsg?.senderId?._id || lastMsg?.senderId)?.toString();
-    const isOutgoing = Boolean(msgSenderId && authUserId && msgSenderId === authUserId);
-    const isRead = Boolean(
-      lastMsg &&
-      !lastMsg.isDeleted &&
-      !lastMsg.isSystemMessage &&
-      authUser?.readReceipts !== false &&
-      ((lastMsg.reads || []).some((r) => (r.userId?._id || r.userId)?.toString() === friendId) ||
-        (lastMsg.readBy || []).some((id) => (id?._id || id)?.toString() === friendId))
-    );
-    const isDelivered = Boolean(
-      lastMsg &&
-      !lastMsg.isDeleted &&
-      !lastMsg.isSystemMessage &&
-      (lastMsg.deliveries || []).some((d) => (d.userId?._id || d.userId)?.toString() === friendId)
-    );
-    const typers = (typingUsers[friendId] || []).filter((u) => u && u !== authUser?.username);
-    const isTyping = typers.length > 0;
-    const draftText = friendLocked || isSelected ? null : drafts[friendId];
-
-    const menuChat = {
-      id: friendId,
-      chatType: "user",
-      name: isSelfChat ? "Saved Messages" : friend.username,
-    };
-
-    return (
-      <div
-        key={`friend-${friendId}`}
-        onClick={() =>
-          selectChat({
-            id: friendId,
-            name: isSelfChat ? "Saved Messages" : friend.username,
-            type: "user",
-            profilePic: friend.profilePic,
-          })
-        }
-        onClickCapture={guardCardClick}
-        onContextMenu={(e) => openChatMenuAtCursor(e, menuChat)}
-        onTouchStart={(e) => startCardLongPress(e, menuChat)}
-        onTouchMove={cancelCardLongPress}
-        onTouchEnd={cancelCardLongPress}
-        onTouchCancel={cancelCardLongPress}
-        data-saved={isSelfChat || undefined} data-current={isSelected} data-unread={unread > 0}
-        className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card animate-card-enter ${
-          isSelected
-            ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
-            : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
-        }`}
-        style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
-      >
-        <button
-          type="button"
-          title="Chat options"
-          onClick={(e) => {
-            e.stopPropagation();
-            const rect = e.currentTarget.getBoundingClientRect();
-            openChatMenu(menuChat, { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
-          }}
-          className="hidden md:flex focus:opacity-100 absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
-        >
-          <span className="material-symbols-outlined text-lg">more_vert</span>
-        </button>
-        <div className="inbox-avatar relative shrink-0 w-10 h-10">
-          <ChatAvatar name={friend.username} src={isSelfChat ? null : friend.profilePic}
-            icon={isSelfChat ? "bookmark" : undefined} story={unviewedStoryUsers.has(friendId)} />
-          {isOnline && !isSelfChat && (
-            <span
-              className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ring-2 ring-white dark:ring-[#121117] z-10 bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]"
-            />
-          )}
-        </div>
-
-        <div role="button" tabIndex={0} onKeyDown={activateChatRow} className="inbox-copy flex-1 min-w-0 flex items-center justify-between gap-2">
-          <div className="flex-1 min-w-0 flex flex-col">
-            <div className="flex items-center gap-1 min-w-0">
-              <span
-                className={`text-xs font-semibold truncate ${
-                  isSelected ? "text-white dark:text-[#0d0c11] font-bold" : "text-zinc-900 dark:text-zinc-200 group-hover:text-black dark:group-hover:text-white"
-                }`}
-              >
-                {isSelfChat ? (
-                  "Saved Messages"
-                ) : (
-                  friend.username
-                )}
-              </span>
-              <ChatLabelDots chatId={friendId} />
-            </div>
-
-            <div className={`flex items-center gap-1 text-[11px] truncate mt-0.5 ${isSelected ? "text-zinc-300 dark:text-zinc-600" : "text-zinc-500 dark:text-zinc-400"}`}>
-              {isTyping ? (
-                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold animate-fadeIn min-w-0">
-                  <span>typing</span>
-                  <span className="inline-flex items-center gap-0.5 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-1" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-2" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-3" />
-                  </span>
-                </div>
-              ) : draftText ? (
-                <div className="flex items-center gap-1 min-w-0 truncate">
-                  <span className="text-red-500 font-bold shrink-0">[Draft]</span>
-                  <span className="truncate text-zinc-900 dark:text-white font-medium">{draftText}</span>
-                </div>
-              ) : previewText ? (
-                <>
-                  {isOutgoing && !lastMsg?.isDeleted && !lastMsg?.isSystemMessage && (
-                    <MessageTicks
-                      messageId={lastMsg?._id}
-                      scope="sidebar"
-                      status={isRead ? "read" : isDelivered ? "delivered" : "sent"}
-                      size={13}
-                      className={isSelected ? "text-white dark:text-black" : "text-zinc-400"}
-                    />
-                  )}
-                  <span className="truncate">{previewText}</span>
-                </>
-              ) : (
-                <span className="truncate opacity-75">{isSelfChat ? "Your private notes" : isOnline ? "Online" : "Offline"}</span>
-              )}
-            </div>
-          </div>
-
-          <div className="inbox-meta shrink-0 flex flex-col items-end justify-center self-stretch gap-1 text-right">
-            <span className={`text-[10px] font-mono leading-none flex items-center gap-1 ${isSelected ? "text-zinc-300 dark:text-zinc-600 font-medium" : "text-zinc-400 dark:text-zinc-500"}`}>
-              {(authUser?.pinnedChats || []).some((id) => id?.toString() === friendId) && (
-                <span className="material-symbols-outlined text-[11px]">push_pin</span>
-              )}
-              {timeStr}
-            </span>
-            {unread > 0 && (
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shadow-sm animate-badge-pop ${
-                  isSelected ? "bg-white text-zinc-900 dark:bg-black dark:text-white" : "bg-zinc-900 text-white dark:bg-white dark:text-black"
-                }`}
-              >
-                {unread}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const renderChatCard = (item, idx = 0) => {
-    if (item.chatType === "room") {
-      return renderRoomCard(item, idx);
-    }
-    return renderFriendCard(item, idx);
   };
 
   const renderUpdatesTabContent = () => (
@@ -1564,7 +1537,7 @@ const Sidebar = ({
       {sortedRooms.length === 0 ? (
         <InboxEmpty icon="groups" title="No groups yet">Create a group above or join one with a code.</InboxEmpty>
       ) : (
-        sortedRooms.map(renderRoomCard)
+        sortedRooms.map(renderChatCard)
       )}
     </div>
   );
@@ -2345,7 +2318,7 @@ const Sidebar = ({
         )}
 
         {activeFilter === "all" && !activeLabelFilter && !searchQuery.trim() &&
-          allChats.length === 1 && allChats[0].isSelfChat && onOpenAddFriend && (
+          allChats.length === 1 && allChats[0] === authUser && onOpenAddFriend && (
             <div className="md:hidden">
               <InboxEmpty icon="chat" title="Start a conversation">
                 <p>Add a contact to send your first message.</p>
@@ -2379,7 +2352,7 @@ const Sidebar = ({
               No groups found.
             </div>
           ) : (
-            sortedRooms.map(renderRoomCard)
+            sortedRooms.map(renderChatCard)
           )
         )}
 
@@ -2390,7 +2363,7 @@ const Sidebar = ({
               No direct chats found.
             </div>
           ) : (
-            sortedFriends.map(renderFriendCard)
+            sortedFriends.map(renderChatCard)
           )
         )}
 
@@ -2410,7 +2383,7 @@ const Sidebar = ({
                 No followed channels yet.
               </div>
             ) : (
-              sortedChannels.map(renderRoomCard)
+              sortedChannels.map(renderChatCard)
             )}
           </>
         )}

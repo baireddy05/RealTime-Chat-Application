@@ -101,6 +101,8 @@ body, #root, #root .font-sans, input, textarea, button {
 .inbox-stream { padding: 2px 0 12px; }
 [data-inbox-pages] > div { padding-inline: 0; }
 .inbox .inbox-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 52px;
   margin: 0;
   gap: 14px;
   padding: 12px 18px;
@@ -219,8 +221,15 @@ body, #root, #root .font-sans, input, textarea, button {
   height: var(--field-height, 38px);
   transition: height 165ms var(--ease-surface);
 }
-.composer-field textarea { display: block; height: 100%; line-height: 22px; }
-.composer-shell textarea { font-size: 16px; }
+.composer-field textarea { display: block; height: 100%; }
+.composer-shell :is(textarea, .composer-measure) { font-size: 16px; line-height: 22px; }
+.composer-measure {
+  position: absolute; inset: 0 0 auto; min-height: 38px; max-height: 136px;
+  visibility: hidden; pointer-events: none; overflow: hidden;
+  white-space: pre-wrap; overflow-wrap: break-word;
+}
+/* Reserve the final empty line when the draft ends in a newline. */
+.composer-measure::before { content: attr(data-value) "\200b"; }
 .composer-shell[data-focused=true] textarea:focus-visible { outline: none; }
 .composer-actions { gap: 0; }
 .composer-actions > button[data-timer] { flex-direction: column; gap: 0; padding: 0; color: var(--mobile-ink); }
@@ -539,7 +548,6 @@ body, #root, #root .font-sans, input, textarea, button {
 .lock-screen button { background: var(--mobile-page); border-color: var(--mobile-line); }
 .lock-screen .text-sm { font-size: 18px; }
 .lock-screen .text-xs { font-size: 14px; }
-:is(.story-stage,.media-stage) button[title] { min-width: 44px; min-height: 44px; }
 .account-panel input[inputmode=numeric] { min-width: 0; }
 @media (max-width: 359px) {
   [data-panel=GroupInfo] .group-member { padding-inline: 4px; }
@@ -551,5 +559,5 @@ body, #root, #root .font-sans, input, textarea, button {
   .panel-overlay .panel-actions { position: sticky; bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .panel-overlay *, .media-stage *, .story-stage * { transition-duration: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+  .panel-overlay *, .media-viewer *, .story-stage * { transition-duration: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }

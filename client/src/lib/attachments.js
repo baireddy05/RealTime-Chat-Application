@@ -4,6 +4,7 @@
 
 export const isGifUrl = (url) => {
   if (typeof url !== "string" || !url) return false;
+  if (/^data:/i.test(url)) return /^data:image\/gif[;,]/i.test(url);
   const u = url.toLowerCase();
   // Covers Giphy (.gif, /media/ page-style URLs with or without extension),
   // Tenor (page + direct media URLs), and plain .gif files.

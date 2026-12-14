@@ -15,6 +15,7 @@ import LocationModal from "./LocationModal";
 import { reverseGeocode, formatCoordinatesPair, getGoogleDirectionsUrl } from "../utils/location";
 import { isOnlyEmojis } from "../lib/emoji";
 import EmojiSpan from "./EmojiSpan";
+import { fileKind } from "../lib/mediaViewer";
 import { isGifUrl, isStickerUrl, imageSnippet } from "../lib/attachments";
 import { useChatStore } from "../store/useChatStore";
 import { triggerHaptic } from "../lib/haptics";
@@ -61,6 +62,12 @@ const formatFileSize = (bytes) => {
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
 };
+
+const messageClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+function formatClock(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : messageClock.format(date);
+}
 
 const isDifferentDay = (d1, d2) => {
   if (!d1 || !d2) return true;
@@ -249,8 +256,8 @@ const LiveLocationCard = memo(({ message, isMine }) => {
 
 const MessageBubble = memo(({
   message: msgProp,
-  index,
-  currentList,
+  prevMessage,
+  nextMessage,
   authUser,
   selectedChat,
   searchQuery,
@@ -267,7 +274,7 @@ const MessageBubble = memo(({
   setRemindMessage,
   onCreateTask,
   openMessageInfo,
-  setActiveImage,
+  setActiveMedia,
   setDownloadingFileId,
   downloadingFileId,
   downloadFile,
@@ -446,7 +453,7 @@ const MessageBubble = memo(({
           ),
         }));
         if (res.type === "image") {
-          setActiveImage(res.url);
+          setActiveMedia({ ...message, image: res.url, viewOnce: true });
         } else {
           setOpenedAudioUrl(res.url);
         }
@@ -589,7 +596,6 @@ const MessageBubble = memo(({
       isLongPressTriggeredRef.current = false;
     }, 400);
   };
-  const prevMessage = index > 0 ? currentList[index - 1] : null;
   const showDateDivider = !prevMessage || isDifferentDay(prevMessage.createdAt, message.createdAt);
   const prevSenderId = prevMessage ? (prevMessage.senderId?._id || prevMessage.senderId) : null;
   const currentSenderId = message.senderId?._id || message.senderId;
@@ -600,7 +606,6 @@ const MessageBubble = memo(({
     currentSenderId != null &&
     String(prevSenderId) === String(currentSenderId);
 
-  const nextMessage = index < currentList.length - 1 ? currentList[index + 1] : null;
   const nextIsDifferentDay = !nextMessage || isDifferentDay(message.createdAt, nextMessage.createdAt);
   const nextSenderId = nextMessage ? (nextMessage.senderId?._id || nextMessage.senderId) : null;
   const isSameSenderAsNext =
@@ -636,15 +641,26 @@ const MessageBubble = memo(({
   const deliveryObj = (message.deliveries || []).find((d) => chatTargetIdStr && String(d?.userId?._id || d?.userId) === chatTargetIdStr);
   const isDeliveredToRecipient = selectedChat?.type === "user" && !!deliveryObj;
   
-  let statusTitle = `Sent: ${new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const sentTime = formatClock(message.createdAt);
+  let statusTitle = `Sent: ${sentTime}`;
   if (isDeliveredToRecipient && deliveryObj?.at) {
-    statusTitle += `\nDelivered: ${new Date(deliveryObj.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    statusTitle += `\nDelivered: ${formatClock(deliveryObj.at)}`;
   }
   if (isReadByRecipient && readObj?.at) {
-    statusTitle += `\nSeen: ${new Date(readObj.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    statusTitle += `\nSeen: ${formatClock(readObj.at)}`;
   }
   const isStarred = (message.starredBy || []).some((id) => myId != null && String(id?._id || id) === String(myId));
   const isJustEmoji = !message.isDeleted && !message.image && !message.file && !message.audio && !message.videoNote && !message.location && !message.contact && !message.replyTo && !message.isForwarded && !message.isPinned && isOnlyEmojis(message.decryptedText || message.text);
+  const fileMedia = fileKind(message.file);
+  const openMedia = () => {
+    if (!isSelectionMode) setActiveMedia(message);
+  };
+  const mediaKeys = event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.currentTarget.click();
+    }
+  };
   const isSticker = message.isSticker || isStickerUrl(message.image);
   const isStickerOnly = !message.isDeleted && isSticker && (!message.text || !message.text.trim()) && !message.file && !message.audio && !message.videoNote && !message.location && !message.contact && !message.replyTo && !message.isForwarded && !message.isPinned;
   const isTransparentBubble = isJustEmoji || isStickerOnly;
@@ -682,7 +698,7 @@ const MessageBubble = memo(({
             <span className="material-symbols-outlined text-[13px] text-red-400">call_missed</span>
             <span>{message.decryptedText || message.text || "Missed call"}</span>
             <span className="opacity-60 font-mono text-[10px]">
-              {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              {sentTime}
             </span>
           </span>
         </div>
@@ -706,7 +722,7 @@ const MessageBubble = memo(({
       >
         <div
           id={`msg-${message._id}`}
-          className={`msg-row group/row flex max-w-full relative transition-all px-2.5 sm:px-5 md:px-7 ${
+          className={`msg-row group/row flex max-w-full relative px-2.5 sm:px-5 md:px-7 ${
             isSameSenderAsPrev ? "mt-[2px]" : "mt-3"
           } mb-0.5 ${isMine ? "justify-end" : "justify-start"}`}
         >
@@ -928,15 +944,12 @@ const MessageBubble = memo(({
                               src={message.image}
                               alt="Sticker"
                               loading="lazy"
-                              onClick={() => setActiveImage(message.image)}
+                              role="button" tabIndex={0} aria-label="Expand sticker" onKeyDown={mediaKeys} onClick={openMedia}
                               className="w-32 h-32 xs:w-36 xs:h-36 sm:w-44 sm:h-44 object-contain bg-transparent select-none cursor-pointer hover:scale-105 transition-transform duration-200 drop-shadow-md"
                             />
                             <div className="flex items-center gap-1 text-[9.5px] px-2 py-0.5 rounded-full bg-black/40 backdrop-blur-md text-white/90 shadow-sm mt-1 select-none">
                               <span>
-                                {new Date(message.createdAt).toLocaleTimeString([], {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
+                                {sentTime}
                               </span>
                               {isMine && !message.isDeleted && (
                                 message.isOptimistic ? (
@@ -962,7 +975,7 @@ const MessageBubble = memo(({
                                   src={message.image}
                                   alt={isGif ? "GIF" : "Attachment"}
                                   loading="lazy"
-                                  onClick={() => setActiveImage(message.image)}
+                                  role="button" tabIndex={0} aria-label={isSticker ? "Expand sticker" : isGif ? "Expand GIF" : "Expand photo"} onKeyDown={mediaKeys} onClick={openMedia}
                                   className={`w-auto h-auto max-w-full ${isGif ? 'max-h-[240px] sm:max-h-[280px]' : 'max-h-[380px] sm:max-h-[460px]'} object-contain ${isCleanPhotoCard ? "rounded-[15px]" : "rounded-2xl"} cursor-pointer hover:opacity-95 transition-all active:scale-[0.99] shadow-sm block bg-black/5 dark:bg-white/5`}
                                 />
                                 {isGif && (
@@ -973,7 +986,7 @@ const MessageBubble = memo(({
                                 {isCleanPhotoCard && (
                                   <div className="absolute bottom-2 right-2 flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md text-white/95 shadow-sm select-none tabular-nums">
                                     {message.isEdited && <span className="italic text-[9px] opacity-80">(edited)</span>}
-                                    <span>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                                    <span>{sentTime}</span>
                                     {isMine && !message.isDeleted && (
                                       message.isOptimistic ? (
                                         <Clock size={10} className="opacity-80 animate-pulse text-white" title="Sending..." />
@@ -996,20 +1009,22 @@ const MessageBubble = memo(({
                       )}
                       {message.file && (
                         <div
-                          onClick={handleDownloadFile}
+                          onClick={fileMedia ? openMedia : handleDownloadFile}
                           className="flex items-center justify-between p-2.5 rounded-xl transition-all border my-1 max-w-sm bg-current/5 border-current/10 hover:bg-current/10 cursor-pointer active:scale-[0.99] group/doc"
-                          title="Click to download / view document"
+                          title={fileMedia ? "Expand " + fileMedia : "Click to download / view document"}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-red-500/20 text-red-500 dark:text-red-400 shrink-0 group-hover/doc:scale-105 transition-transform">
-                              <span className="material-symbols-outlined text-xl">picture_as_pdf</span>
+                          <div className="flex items-center gap-2.5 min-w-0"
+                            role={fileMedia ? "button" : undefined} tabIndex={fileMedia ? 0 : undefined}
+                            aria-label={fileMedia ? "Expand " + fileMedia : undefined} onKeyDown={fileMedia ? mediaKeys : undefined}>
+                            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-current/10 shrink-0 group-hover/doc:scale-105 transition-transform">
+                              <span className="material-symbols-outlined text-xl">{fileMedia === "video" ? "play_circle" : fileMedia ? "image" : "description"}</span>
                             </div>
                             <div className="flex flex-col min-w-0">
                               <span className="text-xs font-semibold truncate opacity-95 group-hover/doc:text-accent-primary transition-colors">
                                 {message.file.name}
                               </span>
                               <span className="text-[11px] font-mono opacity-70">
-                                {formatFileSize(message.file.size)} • Document
+                                {formatFileSize(message.file.size)} • {fileMedia || "Document"}
                               </span>
                             </div>
                           </div>
@@ -1018,7 +1033,7 @@ const MessageBubble = memo(({
                             onClick={handleDownloadFile}
                             disabled={downloadingFileId === message._id}
                             className="p-2 rounded-lg transition-all ml-2 shrink-0 bg-current/10 hover:bg-current/20 text-current cursor-pointer active:scale-95 disabled:opacity-50 flex items-center justify-center"
-                            title="Download Document"
+                            title={fileMedia ? "Download " + fileMedia : "Download Document"}
                           >
                             {downloadingFileId === message._id ? (
                               <Loader size={16} className="animate-spin" />
@@ -1062,8 +1077,17 @@ const MessageBubble = memo(({
                         </div>
                       )}
                       {message.videoNote && (
-                        <div className="mb-1 overflow-hidden rounded-full w-48 h-48 sm:w-60 sm:h-60 flex items-center justify-center bg-black/10 dark:bg-black/40 border-[3px] border-accent-primary/20 shadow-md">
-                          <video src={message.videoNote} controls playsInline loop className="w-full h-full object-cover rounded-full" />
+                        <div className="relative mb-1 w-48 h-48 sm:w-60 sm:h-60">
+                          <video src={message.videoNote} controls playsInline loop preload="metadata" className="w-full h-full object-cover rounded-full bg-black/20 border-[3px] border-accent-primary/20 shadow-md" />
+                          <button type="button" aria-label="Expand video note" title="Expand video note"
+                            className="absolute top-0 right-0 w-11 h-11 grid place-items-center bg-black/65 text-white border border-white/20 rounded-full backdrop-blur-md"
+                            onClick={event => {
+                              const video = event.currentTarget.previousElementSibling;
+                              video.pause();
+                              setActiveMedia({ ...message, startTime: video.currentTime });
+                            }}>
+                            <span className="material-symbols-outlined">open_in_full</span>
+                          </button>
                         </div>
                       )}
                       {message.location && (
@@ -1147,7 +1171,7 @@ const MessageBubble = memo(({
                       )}
                       {message.text && (
                         <div className="flex flex-col max-w-full min-w-0">
-                          <div className="flex flex-wrap items-end gap-x-2.5 gap-y-1 max-w-full min-w-0">
+                          <div className="bubble-text-row flex flex-wrap items-end gap-x-2.5 gap-y-1 max-w-full min-w-0">
                             <div className={`${isJustEmoji ? "text-[42px] leading-tight emoji-text drop-shadow-md" : "text-[15.5px] leading-relaxed break-words [overflow-wrap:anywhere] [word-break:break-word] whitespace-pre-wrap font-normal min-w-0 max-w-full"}`}>
                               <FormattedMessageText text={message.decryptedText || message.text} isMine={isMine} searchQuery={searchQuery} highlightNames={mentionNames} />
                             </div>
@@ -1160,7 +1184,7 @@ const MessageBubble = memo(({
                               }
                             >
                               {message.isEdited && <span className="italic text-[9px] opacity-85">(edited)</span>}
-                              <span className={isJustEmoji ? "text-theme-muted drop-shadow-sm font-semibold" : ""}>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                              <span className={isJustEmoji ? "text-theme-muted drop-shadow-sm font-semibold" : ""}>{sentTime}</span>
                               {isMine && !message.isDeleted && (
                                 message.isOptimistic ? (
                                   <Clock
@@ -1280,7 +1304,7 @@ const MessageBubble = memo(({
                         >
                           {message.isEdited && <span className="text-[9px] italic opacity-85">(edited)</span>}
                           <span className="text-[10px] font-medium">
-                            {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            {sentTime}
                           </span>
                           {isMine && !message.isDeleted && (
                             message.isOptimistic ? (
@@ -1417,9 +1441,10 @@ const MessageBubble = memo(({
 }, (prevProps, nextProps) => {
   return (
     prevProps.message === nextProps.message &&
-    prevProps.index === nextProps.index &&
-    prevProps.currentList?.[prevProps.index - 1] === nextProps.currentList?.[nextProps.index - 1] &&
-    prevProps.currentList?.[prevProps.index + 1] === nextProps.currentList?.[nextProps.index + 1] &&
+    prevProps.prevMessage === nextProps.prevMessage &&
+    prevProps.nextMessage === nextProps.nextMessage &&
+    prevProps.authUser === nextProps.authUser &&
+    prevProps.selectedChat === nextProps.selectedChat &&
     prevProps.isMenuOpen === nextProps.isMenuOpen &&
     prevProps.searchQuery === nextProps.searchQuery &&
     prevProps.downloadingFileId === nextProps.downloadingFileId &&

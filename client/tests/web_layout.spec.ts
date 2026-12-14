@@ -30,7 +30,7 @@ test('desktop rail, theme switching and compact tablet conversation',async({page
  const box=page.getByRole('textbox',{name:'Message',exact:true});
  for(const msg of ['Weekend ideas','Try the new bakery on Lake Road and take a walk by the park.']){await box.fill(msg);await page.getByRole('button',{name:'Send message',exact:true}).click()}
  await shot('chat');
- await page.getByTitle('Settings',{exact:true}).first().click();
+ await rail.getByRole('button',{name:'Settings',exact:true}).click();
  const settings=page.getByRole('dialog',{name:'Settings'});
  await settings.waitFor(); await shot('settings');
  await settings.getByRole('button',{name:/Arctic Daylight/}).click();

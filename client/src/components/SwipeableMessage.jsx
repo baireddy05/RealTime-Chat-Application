@@ -142,12 +142,14 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     return false;
   };
 
-  // --- Touch Event Handlers (Attached natively with { passive: false }) ---
+  // touch-pan-y reserves horizontal swipes for reply. Keep vertical scrolling
+  // on the browser compositor even while JavaScript is busy.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
     const onTouchStart = (e) => {
+      onScrollableRef.current = true;
       if (disabled || e.touches.length > 1) return;
 
       const targetEl = e.target instanceof Element ? e.target : e.target?.parentElement;
@@ -159,10 +161,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
 
       // Gestures starting in horizontally scrollable content (code blocks)
       // scroll that content natively — never hijack them as reply.
-      if (startsInHorizontalScroller(e.target)) {
-        onScrollableRef.current = true;
-        return;
-      }
+      if (startsInHorizontalScroller(e.target)) return;
       onScrollableRef.current = false;
 
       const touch = e.touches[0];
@@ -180,10 +179,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     const onTouchMove = (e) => {
       if (disabled || e.touches.length > 1) return;
       // Scrollable content (code blocks) handles its own gestures natively.
-      if (onScrollableRef.current || startsInHorizontalScroller(e.target)) {
-        onScrollableRef.current = true;
-        return;
-      }
+      if (onScrollableRef.current || isHorizontalRef.current === false) return;
       const touch = e.touches[0];
       const deltaX = touch.clientX - startXRef.current;
       const deltaY = touch.clientY - startYRef.current;
@@ -203,11 +199,6 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       }
 
       if (isHorizontalRef.current === true) {
-        // Crucial: non-passive listener allows preventing browser gesture cancellations
-        if (e.cancelable) {
-          e.preventDefault();
-        }
-
         const clampedX = Math.max(0, deltaX);
         const damped = clampedX > THRESHOLD 
           ? THRESHOLD + (clampedX - THRESHOLD) * 0.35 
@@ -227,12 +218,12 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       }
     };
 
-    const onTouchEnd = () => {
+    const onTouchEnd = (event) => {
       if (onScrollableRef.current) {
         onScrollableRef.current = false;
         return;
       }
-      const didTrigger = isHorizontalRef.current === true && currentOffsetRef.current >= THRESHOLD;
+      const didTrigger = event.type !== "touchcancel" && isHorizontalRef.current === true && currentOffsetRef.current >= THRESHOLD;
       if (didTrigger) {
         onReply?.();
         if (typeof window !== "undefined") {
@@ -249,7 +240,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     };
 
     el.addEventListener("touchstart", onTouchStart, { passive: true });
-    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchmove", onTouchMove, { passive: true });
     el.addEventListener("touchend", onTouchEnd, { passive: true });
     el.addEventListener("touchcancel", onTouchEnd, { passive: true });
 

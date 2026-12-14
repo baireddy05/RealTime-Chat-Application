@@ -46,6 +46,7 @@ export default function TypingPulseBackground({
       pending.add(t);
     };
 
+    let frame;
     const handleInput = (e) => {
       const target = e.target;
       if (!target || e.isComposing || target.type === "password" || target.dataset?.noGlobalRipple === "true") return;
@@ -57,8 +58,11 @@ export default function TypingPulseBackground({
         target.isContentEditable ||
         target.getAttribute?.("contenteditable") === "true";
 
-      if (isInput) {
-        spawnPulse(target);
+      if (isInput && !frame) {
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          if (target.isConnected) spawnPulse(target);
+        });
       }
     };
 
@@ -73,6 +77,7 @@ export default function TypingPulseBackground({
     window.addEventListener("pulse-shockwave", handleCustomPulse);
 
     return () => {
+      cancelAnimationFrame(frame);
       pending.forEach((t) => clearTimeout(t));
       pending.clear();
       setPulses([]);

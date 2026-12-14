@@ -4,6 +4,8 @@ import multer from "multer";
 import mongoose from "mongoose";
 import { protectRoute } from "../middleware/auth.middleware.js";
 import cloudinary from "../lib/cloudinary.js";
+import Room from "../models/Room.model.js";
+import { availableNow } from "../lib/messageVisibility.js";
 import Message from "../models/Message.model.js";
 
 const router = express.Router();
@@ -187,37 +189,19 @@ router.get("/file/:id", protectRoute, async (req, res) => {
       .findOne({ _id: new mongoose.Types.ObjectId(id) });
     if (!files) return res.status(404).json({ error: "File not found" });
 
-    // Match by stable file id, NOT by exact URL: stored URLs may carry an
-    // older host/protocol (redeploys, LAN vs public URL) while the id never
-    // changes. New messages carry file.fileId; older ones match by URL suffix.
-    // Query all matching messages so forwarded copies stay downloadable by new recipients.
-    let msgs = await Message.find({ "file.fileId": id })
-      .select("senderId receiverId roomId")
-      .limit(50)
-      .lean();
-    if (msgs.length === 0) {
-      msgs = await Message.find({ "file.url": { $regex: `/${id}$` } })
-        .select("senderId receiverId roomId")
-        .limit(50)
-        .lean();
-    }
-    // Orphan uploads (never sent) are downloadable by their owner
+    // Check every forwarded copy, including legacy URL-only references.
     let allowed = files.metadata?.owner === myId;
-    if (!allowed && msgs.length > 0) {
-      const Room = (await import("../models/Room.model.js")).default;
-      const roomIds = [...new Set(msgs.filter((m) => m.roomId).map((m) => m.roomId.toString()))];
-      const memberRoomIds = new Set();
-      if (roomIds.length > 0) {
-        const rooms = await Room.find({ _id: { $in: roomIds }, members: myId })
-          .select("_id")
-          .lean();
-        rooms.forEach((r) => memberRoomIds.add(r._id.toString()));
-      }
-      allowed = msgs.some((msg) =>
-        msg.roomId
-          ? memberRoomIds.has(msg.roomId.toString())
-          : [msg.senderId?.toString(), msg.receiverId?.toString()].includes(myId)
-      );
+    if (!allowed) {
+      const rooms = await Room.distinct("_id", { members: myId });
+      allowed = await Message.exists({
+        ...availableNow(),
+        isDeleted: { $ne: true },
+        hiddenFor: { $ne: myId },
+        $and: [
+          { $or: [{ "file.fileId": id }, { "file.url": { $regex: "/" + id + "$" } }] },
+          { $or: [{ roomId: { $in: rooms } }, { roomId: null, senderId: myId }, { roomId: null, receiverId: myId }] },
+        ],
+      });
     }
     if (!allowed) {
       return res.status(403).json({ error: "You don't have access to this file" });

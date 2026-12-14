@@ -2,17 +2,21 @@ import { test, expect } from "@playwright/test";
 
 test.use({ serviceWorkers: "block" });
 
-async function openInbox(page: import("@playwright/test").Page, history: string[] = []) {
+async function openInbox(page: import("@playwright/test").Page, history: string[] = [], extraFriends = 0) {
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  const user = { _id: "000000000000000000000001", username: "Maya Joshi" };
+  const user = { _id: "000000000000000000000001", username: "Maya Joshi", status: "⚡ Quick replies: Rapid response on weekdays" };
   const friend = { _id: "aaaaaaaaaaaaaaaaaaaaa501", username: "Ava Roy" };
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => localStorage.setItem("pulse_custom_server_url", location.origin));
   await page.route("**/api/**", route => route.fulfill({ json: [] }));
   await page.route("**/api/auth/check", route => route.fulfill({ json: user }));
-  await page.route("**/api/friends", route => route.fulfill({ json: [friend] }));
+  const others = Array.from({ length: extraFriends }, (_, i) => ({
+    _id: String(i + 1).padStart(24, "b"), username: "Contact " + i,
+    lastMessage: { text: "Preview " + i, createdAt: new Date(Date.now() - 3600000).toISOString() },
+  }));
+  await page.route("**/api/friends", route => route.fulfill({ json: [friend, ...others] }));
   await page.route("**/api/chat/" + friend._id + "?type=user", route => route.fulfill({
     json: [...history, "The lake trail is open again.", "Want to catch the sunrise?", "Yes! Meet at the bridge?"].map((text, i) => ({
       _id: String(i + 10).padStart(24, "f"), text, createdAt: new Date().toISOString(),
@@ -24,6 +28,151 @@ async function openInbox(page: import("@playwright/test").Page, history: string[
   await expect(contact).toBeVisible();
   return { user, friend, contact, errors };
 }
+
+test("a draft update in a large inbox leaves unrelated rows alone", async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.addInitScript(() => {
+    localStorage.setItem("pulse-locked-chats", JSON.stringify(["1".padStart(24, "b")]));
+    const get = Storage.prototype.getItem;
+    let reads = 0;
+    Storage.prototype.getItem = function(key) {
+      if (key === "pulse-locked-chats") reads++;
+      return get.call(this, key);
+    };
+    Object.defineProperty(window, "lockReads", { get: () => reads });
+  });
+  const { contact } = await openInbox(page, [], 64);
+  const rows = page.locator(".inbox-row");
+  await expect(rows).toHaveCount(66);
+  await expect(rows.filter({ hasText: "Contact 0" })).toContainText("Locked chat");
+  await contact.click();
+  await expect(page.locator("[data-thread-scroll]")).toBeVisible();
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  await field.hover();
+  await field.focus();
+  const hiddenBlurs = await rows.locator('button[title="Chat options"]').evaluateAll(buttons =>
+    buttons.filter(button => getComputedStyle(button).backdropFilter !== "none").length);
+  expect(hiddenBlurs).toBe(0);
+  const before = await page.evaluate(() => Reflect.get(window, "lockReads"));
+  await field.fill("Weekend plans");
+  await expect.poll(() => page.evaluate(() =>
+    localStorage.getItem("pulse-chat-drafts:000000000000000000000001"))).toContain("Weekend plans");
+  expect(await page.evaluate(() => Reflect.get(window, "lockReads")) - before).toBeLessThan(5);
+  await rows.filter({ hasText: "Contact 1" }).first().click();
+  await expect(rows.filter({ hasText: "Ava Roy" })).toContainText("Weekend plans");
+  await expect(rows.filter({ hasText: "Contact 0" })).not.toContainText("Preview 0");
+});
+
+test("vertical and cancelled gestures leave reply closed, a right swipe opens it", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const { contact } = await openInbox(page);
+  await contact.click();
+  const message = page.locator("[data-thread-scroll]").getByText("Yes! Meet at the bridge?");
+  await expect(message).toBeVisible();
+  const gesture = async (x: number, y: number, end: string) => {
+    for (const type of ["touchstart", "touchmove", end]) {
+      const touch = { identifier: 1, clientX: type === "touchstart" ? 10 : x, clientY: type === "touchstart" ? 150 : y };
+      await message.dispatchEvent(type, { touches: type === end ? [] : [touch], changedTouches: [touch] });
+    }
+  };
+  const reply = page.getByText(/^Replying to /);
+  await gesture(20, 250, "touchend");
+  await expect(reply).toHaveCount(0);
+  await gesture(100, 150, "touchcancel");
+  await expect(reply).toHaveCount(0);
+  await gesture(100, 150, "touchend");
+  await expect(reply).toBeVisible();
+});
+
+test("rail labels follow hover and keyboard focus without clipping profile status", async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  const { user } = await openInbox(page);
+  const rail = page.getByRole("navigation", { name: "Activity Rail" });
+  const tip = page.getByRole("tooltip");
+  for (const name of ["Pulse Home", "Chats", "Status updates", "Groups", "Calls", "Settings", "My Profile"]) {
+    const button = rail.getByRole("button", { name, exact: true });
+    await button.hover();
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText(name === "My Profile" ? user.username : name);
+    expect(await tip.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+    if (name === "My Profile") await expect(tip).toContainText(user.status);
+  }
+  if (process.env.PULSE_UI_SHOTS) await page.screenshot({ path: "node_modules/rail-profile.png", clip: { x: 0, y: 525, width: 420, height: 195 } });
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await page.mouse.move(400, 400);
+  await rail.getByRole("button", { name: "Groups" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(tip).toHaveText("Calls");
+});
+
+test("portrait caller photo remains centered and circular inside the call rings", async ({ page }) => {
+  await openInbox(page);
+  await page.evaluate(async () => {
+    const { useCallStore } = await import("/src/store/useCallStore.js");
+    const photo = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="520"><rect width="300" height="520" fill="teal"/></svg>';
+    useCallStore.setState({ callState: "connected", callType: "audio", callDuration: 7,
+      peerUser: { name: "Ava Roy", profilePic: "data:image/svg+xml," + encodeURIComponent(photo) } });
+  });
+  const avatar = page.locator(".pc-orbit img.pc-avatar");
+  await expect(avatar).toBeVisible();
+  await avatar.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    await Promise.allSettled(img.parentElement!.getAnimations().map(a => a.finished));
+  });
+  const orbit = (await page.locator(".pc-orbit").boundingBox())!;
+  const image = (await avatar.boundingBox())!;
+  expect(image.height).toBeCloseTo(image.width, 0);
+  expect(image.y + image.height / 2).toBeCloseTo(orbit.y + orbit.height / 2, 0);
+  expect(image.x + image.width / 2).toBeCloseTo(orbit.x + orbit.width / 2, 0);
+  expect(image.width).toBeCloseTo(orbit.width - 5, 0);
+  await expect(avatar).toHaveCSS("object-fit", "cover");
+});
+
+test("code messages keep the first character visible and wrap within the bubble", async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 700 });
+  const short = 'print("Hello")';
+  const long = '    print("' + "abcdef".repeat(20) + '")';
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      async writeText(text: string) { sessionStorage.setItem("copiedSnippet", text); },
+    } });
+  });
+  const { contact } = await openInbox(page, [
+    "Example:",
+    "```python\n" + short + "\n```",
+    "```python\n" + long + "\n```",
+  ]);
+  await contact.click();
+  const blocks = page.locator("[data-thread-scroll] div[data-code-block]");
+  await expect(blocks).toHaveCount(2);
+  const first = blocks.first();
+  await expect(first.locator("code")).toHaveText(short);
+  await first.scrollIntoViewIfNeeded();
+  const outgoing = page.locator('[data-bubble="out"]').filter({ has: page.locator("pre") });
+  await expect(outgoing).toContainText(short);
+  if (process.env.PULSE_UI_SHOTS) await outgoing.screenshot({
+    path: test.info().outputPath("python-message.png"), animations: "disabled", scale: "css",
+  });
+  for (const block of await blocks.all()) {
+    const inset = await block.locator("pre").evaluate(pre => {
+      const code = pre.querySelector("code")!.getBoundingClientRect();
+      const box = pre.getBoundingClientRect();
+      return Math.min(code.left - box.left, box.bottom - code.bottom);
+    });
+    expect(inset).toBeGreaterThanOrEqual(10);
+    await expect(block.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+  }
+  await first.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("copiedSnippet"))).toBe(short);
+  const second = blocks.last();
+  const pre = second.locator("pre");
+  expect(await pre.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  await second.getByRole("button", { name: "Wrap", exact: true }).click();
+  await expect.poll(() => pre.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await pre.textContent()).toBe(long);
+  expect(await second.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
 
 test("navigation, interruptions and reduced motion", async ({ page, isMobile }) => {
   const { contact, errors } = await openInbox(page);
@@ -90,8 +239,65 @@ test("navigation, interruptions and reduced motion", async ({ page, isMobile }) 
 });
 
 
+test("typing and keyboard frames avoid redundant layout and scrolling", async ({ page }) => {
+  const { contact, errors } = await openInbox(page, Array.from({ length: 64 }, (_, i) => "History " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  await field.focus();
+  await field.evaluate(el => {
+    const getHeight = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!.get!;
+    let reads = 0;
+    Object.defineProperty(el, "scrollHeight", { get() { reads++; return getHeight.call(this); } });
+    Object.defineProperty(el, "heightReads", { get: () => reads });
+  });
+  await field.pressSequentially("Smooth typing");
+  await expect(field).toHaveValue("Smooth typing");
+  expect.soft(await field.evaluate(el => Reflect.get(el, "heightReads"))).toBe(0);
+  const writes = await thread.evaluate(async el => {
+    let writes = 0;
+    const scroll = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    Object.defineProperty(el, "scrollTop", {
+      get: scroll.get,
+      set(value) { writes++; scroll.set!.call(this, value); },
+    });
+    for (let i = 1; i <= 12; ++i) {
+      window.dispatchEvent(new CustomEvent("pulse:ime", {
+        detail: { open: true, height: i * 20, animating: i !== 12 },
+      }));
+      await new Promise(requestAnimationFrame);
+    }
+    return writes;
+  });
+  expect.soft(writes).toBe(0);
+  const viewport = page.viewportSize()!;
+  const bottomGap = () => thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+  await page.setViewportSize({ ...viewport, height: viewport.height - 240 });
+  await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+  await expect(field).toBeFocused();
+  await thread.evaluate(el => { el.scrollTop = 0; });
+  await expect(page.getByTitle("Scroll to bottom")).toBeVisible();
+  await page.setViewportSize(viewport);
+  await expect.poll(() => thread.evaluate(el => el.scrollTop)).toBe(0);
+  const firstRow = thread.locator('[id^="msg-"]').first();
+  const readingId = await firstRow.getAttribute("id");
+  await page.evaluate(async () => {
+    const { useChatStore } = await import("/src/store/useChatStore.js");
+    const rows = useChatStore.getState().messages;
+    useChatStore.setState({ messages: [...rows, {
+      ...rows.at(-1), _id: "aaaaaaaaaaaaaaaaaaaaa701", text: "New arrival",
+      createdAt: new Date().toISOString(),
+    }] });
+  });
+  await expect(thread.getByText("New arrival")).toBeAttached();
+  await expect(firstRow).toHaveAttribute("id", readingId!);
+  expect(await thread.evaluate(el => el.scrollTop)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test("composer grows and shrinks, and keeps one bubble through send confirmation", async ({ page }) => {
-  const history = Array.from({ length: 24 }, (_, i) => "Earlier message " + i);
+  const history = Array.from({ length: 64 }, (_, i) => "Earlier message " + i);
   const { contact, errors, friend, user } = await openInbox(page, history);
   await contact.click();
   await expect(page.locator("[data-thread-scroll]").getByText("Yes! Meet at the bridge?")).toBeVisible();
@@ -107,6 +313,8 @@ test("composer grows and shrinks, and keeps one bubble through send confirmation
     await Promise.allSettled((route?.getAnimations() ?? []).map(animation => animation.finished));
   });
   const initial = await primary.boundingBox();
+  await field.fill("First line\n");
+  await expect.poll(inputHeight).toBe(60);
   await field.fill("First line\nNext line\nLast line");
   await expect.poll(inputHeight).toBe(82);
   await expect(record).toHaveCount(0);
@@ -136,9 +344,16 @@ test("composer grows and shrinks, and keeps one bubble through send confirmation
   await expect(bubble).toContainText("Meet at six");
   await expect(bubble).toHaveCSS("animation-name", "bubbleGlide");
   const optimistic = await bubble.elementHandle();
+  await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
+  await expect.poll(() => page.locator("[data-thread-scroll]").evaluate(el =>
+    el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2);
+  await field.pressSequentially("Next draft");
   acknowledge();
   await expect(page.locator("#msg-" + id)).toBeVisible();
   expect(await optimistic!.evaluate(el => el.isConnected)).toBe(true);
+  await expect(field).toHaveValue("Next draft");
+  await field.clear();
   await expect(record).toBeVisible();
   await expect(field).toHaveValue("");
   await page.emulateMedia({ reducedMotion: "reduce" });

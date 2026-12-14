@@ -10,7 +10,9 @@ test.describe('Settings & Profile', () => {
 
   test('opens profile and switches settings categories', async ({ page, isMobile }) => {
     await expect(page.getByPlaceholder('Search or start new chat...')).toBeVisible();
-    await page.getByTitle(isMobile ? 'Open Profile & Status' : 'My Profile', { exact: true }).click();
+    const profileButton = isMobile ? page.getByTitle('Open Profile & Status', { exact: true })
+      : page.getByRole('navigation', { name: 'Activity Rail' }).getByRole('button', { name: 'My Profile' });
+    await profileButton.click();
     const profile = page.getByRole('dialog', { name: 'Profile' });
     await expect(profile.getByLabel('Display name')).toHaveValue(/^testuser_/);
     await profile.getByRole('button', { name: 'Cancel' }).click();
@@ -27,7 +29,9 @@ test.describe('Settings & Profile', () => {
     await expect(settings).toBeHidden();
   });
 
-  test('inbox menu and interactive theme preview', async ({ page, isMobile }) => {
+  test('inbox menu and interactive theme preview', async ({ page, isMobile, browserName }) => {
+    // Optional full-page captures can take tens of seconds each on Windows WebKit.
+    if (browserName === 'webkit' && process.env.PULSE_UI_SHOTS) test.slow();
     const capture = async (name: string) => {
       if (!process.env.PULSE_UI_SHOTS) return;
       await page.waitForTimeout(400);

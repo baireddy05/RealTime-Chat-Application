@@ -245,7 +245,7 @@ export const updateProfile = async (req, res) => {
         ...(readReceipts !== undefined && { readReceipts }),
         ...(chatPreferences !== undefined && { chatPreferences }),
       },
-      { new: true }
+      { returnDocument: "after" }
     ).select("-password").lean();
 
     if (io) {

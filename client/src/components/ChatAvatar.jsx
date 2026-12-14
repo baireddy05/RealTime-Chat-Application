@@ -11,7 +11,7 @@ export default function ChatAvatar({ name = "", src, icon, story }) {
     <span className="chat-avatar" data-story={story || undefined} aria-hidden="true"
       style={{ background: icon === "bookmark" ? "var(--mobile-action)" : colors[index] }}>
       {src && failed !== src ? (
-        <img alt="" src={src} onError={() => setFailed(src)} className="w-full h-full object-cover" />
+        <img alt="" loading="lazy" decoding="async" src={src} onError={() => setFailed(src)} className="w-full h-full object-cover" />
       ) : icon ? (
         <span className="material-symbols-outlined" style={{ color: icon === "bookmark" ? "white" : "inherit" }}>{icon}</span>
       ) : initials.toUpperCase() || "?"}

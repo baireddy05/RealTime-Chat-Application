@@ -1128,10 +1128,12 @@ img.emoji {
 }
 
 /* ── Render-performance helpers ── */
-/* Skip layout/paint for off-screen chat bubbles; the browser renders them
-   lazily as they approach the viewport. intrinsic-size reserves space so the
-   scrollbar doesn't jump while rows are skipped. */
+/* The mounted page is bounded. Use real row heights so scrolling doesn't
+   replace estimates and move the scroll anchor during a fling. */
 .msg-row {
+  contain: layout style;
+}
+[data-extended-history] .msg-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 84px;
 }
@@ -1165,6 +1167,72 @@ img.emoji {
   -webkit-user-select: none !important;
   user-select: none !important;
   -webkit-user-drag: none !important;
+}
+
+/* Fenced snippets own their typography and scrolling, including inside prose. */
+.bubble-text-row > :first-child:has(.code-snippet-block) { flex-basis: 100%; }
+.code-snippet-block {
+  max-width: 100%;
+  margin-block: 3px;
+  overflow: hidden;
+  border-radius: 12px;
+  color: #f7f3ec;
+  background: #201f1e;
+  box-shadow: inset 0 0 0 1px #ffffff17;
+  text-align: left;
+  white-space: normal;
+}
+.snippet-toolbar, .snippet-language, .snippet-actions, .snippet-actions button {
+  display: flex;
+  align-items: center;
+}
+.snippet-toolbar {
+  justify-content: space-between;
+  gap: 4px 14px;
+  padding: 5px 6px 5px 12px;
+  background: #ffffff0a;
+  border-bottom: 1px solid #ffffff17;
+  font: 500 12px/1.25 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.snippet-language {
+  gap: 6px;
+  min-width: 0;
+  color: #e8c79a;
+  font: 600 11px/1.3 ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.snippet-toolbar svg { flex: none; }
+.snippet-actions { flex: none; gap: 2px; }
+.snippet-actions button {
+  gap: 5px;
+  min-height: 30px;
+  padding-inline: 7px;
+  border-radius: 7px;
+  color: #dedbd6;
+}
+.snippet-actions button:hover, .snippet-actions button:focus-visible { background: #ffffff12; color: white; }
+.snippet-actions button[aria-pressed=true] { background: #e8c79a24; color: #f4d6af; }
+.code-snippet-block pre.code-scroll-chain {
+  margin: 0;
+  padding: 12px 14px;
+  font: 400 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+  overflow-x: auto;
+  tab-size: 4;
+  scrollbar-width: thin;
+}
+.code-snippet-block pre[data-wrapped=true] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.code-snippet-block code { font: inherit; }
+@media (max-width: 420px) {
+  .snippet-toolbar { gap: 6px; padding-left: 10px; }
+  .snippet-actions button { min-height: 34px; padding-inline: 5px; }
+  .snippet-language svg { display: none; }
 }
 
 /* Allow text selection specifically within code snippet pre/code blocks */

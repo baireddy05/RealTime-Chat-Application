@@ -100,7 +100,7 @@ export const mergeLastMessage = (existing, incoming) => {
   // Different IDs: prefer whichever has the newer createdAt timestamp
   const existingTs = getMsgTimestamp(existing);
   const incomingTs = getMsgTimestamp(incoming);
-  if (existingTs > incomingTs + 50) {
+  if (existingTs > incomingTs) {
     return existing;
   }
   return incoming;
@@ -157,6 +157,12 @@ export function reconcileHistory(before, current, fetched) {
       for (const key of Object.keys(local)) {
         if (local[key] !== prev[key]) merged[key] = local[key];
       }
+    }
+    // These transitions are irreversible. Apply the same redaction as the
+    // sidebar after replaying live edits so neither source can restore media.
+    if (local.isDeleted || merged.isDeleted || local.viewOnceOpened || merged.viewOnceOpened) {
+      result.push(mergeLastMessage(local, merged));
+      continue;
     }
     merged.deliveries = mergeReceiptEntries(local.deliveries, message.deliveries);
     merged.reads = mergeReceiptEntries(local.reads, message.reads);

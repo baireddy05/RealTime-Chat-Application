@@ -6,7 +6,8 @@ import Event from "../models/Event.model.js";
 import Task from "../models/Task.model.js";
 import mongoose from "mongoose";
 import crypto from "crypto";
-import { getReceiverSocketId, io } from "../lib/socket.js";
+import { availableNow, visibleMessage, visibleReminders } from "../lib/messageVisibility.js";
+import { io } from "../lib/socket.js";
 import { notifyNewMessage } from "../lib/notify.js";
 
 export const LAST_MESSAGE_SELECT =
@@ -58,7 +59,7 @@ const emitRoomUpdated = (room, extraUserIds = []) => {
 
 // Participant check: DM must involve requester; room requires membership.
 const canAccessMessage = async (message, userId) => {
-  if (!message || !userId) return false;
+  if (!message || !userId || message.isScheduled || (message.expiresAt && message.expiresAt <= new Date())) return false;
   const uid = userId.toString();
   if (message.roomId) {
     const { isMember } = await getRoomRole(message.roomId, uid);
@@ -679,7 +680,7 @@ export const sendMessage = async (req, res) => {
       if (!mongoose.Types.ObjectId.isValid(parentMessageId)) {
         return res.status(400).json({ error: "Invalid parent message id" });
       }
-      const parentMsg = await Message.findById(parentMessageId)
+      const parentMsg = await Message.findOne({ _id: parentMessageId, ...availableNow() })
         .select("roomId senderId receiverId isDeleted")
         .lean();
       if (!parentMsg || parentMsg.isDeleted) {
@@ -695,21 +696,26 @@ export const sendMessage = async (req, res) => {
       }
     }
 
-    // Calculate expiresAt if expiresIn seconds provided
-    let computedExpiresAt = null;
-    if (expiresIn && !isNaN(expiresIn) && Number(expiresIn) > 0) {
-      computedExpiresAt = new Date(Date.now() + Number(expiresIn) * 1000);
-    }
-
-    // Check if scheduled
-    let isScheduled = false;
     let scheduledDate = null;
     if (scheduledFor) {
-      const parsedDate = new Date(scheduledFor);
-      if (parsedDate > new Date()) {
-        isScheduled = true;
-        scheduledDate = parsedDate;
+      scheduledDate = new Date(scheduledFor);
+      if (!(scheduledDate > new Date())) {
+        return res.status(400).json({ error: "Schedule must be a valid future time" });
       }
+    }
+    const isScheduled = !!scheduledDate;
+    const lifetime = Number(expiresIn || 0);
+    const computedExpiresAt = lifetime > 0
+      ? new Date((scheduledDate?.getTime() ?? Date.now()) + lifetime * 1000)
+      : null;
+    if (!Number.isFinite(lifetime) || lifetime < 0 || (computedExpiresAt && isNaN(computedExpiresAt.getTime()))) {
+      return res.status(400).json({ error: "Invalid expiration time" });
+    }
+
+    // Older clients may quote the sender's original view-once URL.
+    if (replyTo?.image && mongoose.Types.ObjectId.isValid(replyTo.messageId) &&
+        await Message.exists({ _id: replyTo.messageId, viewOnce: true })) {
+      replyTo.image = null;
     }
 
     // Link previews are resolved on demand via GET /chat/preview-link when a
@@ -787,7 +793,7 @@ export const sendMessage = async (req, res) => {
 
       // Broadcast to room immediately only if NOT scheduled
       if (!isScheduled) {
-        io.to(roomId.toString()).emit("newMessage", newMessage, clientMessageId);
+        io.to(roomId.toString()).emit("newMessage", visibleMessage(newMessage), clientMessageId);
         // Background push for members with no live socket (fire-and-forget)
         notifyNewMessage({
           message: newMessage,
@@ -831,9 +837,9 @@ export const sendMessage = async (req, res) => {
       // Send to receiver and sender immediately only if NOT scheduled
       if (!isScheduled && receiverId && senderId) {
         if (receiverId.toString() !== senderId.toString()) {
-          io.to(receiverId.toString()).emit("newMessage", newMessage);
+          io.to(receiverId.toString()).emit("newMessage", visibleMessage(newMessage));
         }
-        io.to(senderId.toString()).emit("newMessage", newMessage, clientMessageId);
+        io.to(senderId.toString()).emit("newMessage", visibleMessage(newMessage), clientMessageId);
         // Background push when the recipient has no live socket (fire-and-forget)
         notifyNewMessage({
           message: newMessage,
@@ -843,6 +849,7 @@ export const sendMessage = async (req, res) => {
       }
     }
 
+    let parentThreadCount;
     // If this is a live (non-scheduled) thread reply, update parent message thread count & last reply time
     if (parentMessageId && !isScheduled) {
       const parent = await Message.findByIdAndUpdate(
@@ -851,14 +858,15 @@ export const sendMessage = async (req, res) => {
           $inc: { threadCount: 1 },
           threadLastReply: new Date(),
         },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (parent) {
+        parentThreadCount = parent.threadCount;
         const threadPayload = {
           parentMessageId,
           threadCount: parent.threadCount,
           threadLastReply: parent.threadLastReply,
-          newReply: newMessage,
+          newReply: visibleMessage(newMessage),
         };
         if (roomId) {
           io.to(roomId.toString()).emit("threadUpdated", threadPayload);
@@ -869,7 +877,7 @@ export const sendMessage = async (req, res) => {
       }
     }
 
-    res.status(201).json(newMessage);
+    res.status(201).json({ ...newMessage.toObject(), parentThreadCount });
   } catch (error) {
     console.log("Error in sendMessage controller: ", error.message);
     res.status(500).json({ error: "Internal server error" });
@@ -1339,10 +1347,10 @@ export const viewOnceMedia = async (req, res) => {
     }
 
     const message = await Message.findById(messageId);
-    if (!message || !message.viewOnce) {
+    if (!message || !message.viewOnce || message.isScheduled) {
       return res.status(404).json({ error: "View-once media not found" });
     }
-    if (message.isDeleted) {
+    if (message.isDeleted || (message.expiresAt && message.expiresAt <= new Date())) {
       return res.status(410).json({ error: "This view-once media is gone" });
     }
 
@@ -1382,15 +1390,32 @@ export const viewOnceMedia = async (req, res) => {
       return res.status(410).json({ error: "This view-once media is gone" });
     }
 
-    message.viewedOnceBy = [...(message.viewedOnceBy || []), userId];
-    const viewedSet = new Set(message.viewedOnceBy.map((id) => id.toString()));
-    const fullyViewed = audience.length === 0 || audience.every((id) => viewedSet.has(id));
-
-    if (fullyViewed) {
-      message.image = null;
-      message.audio = null;
+    // Claim this viewer and erase the last copy in one database operation.
+    // Simultaneous opens from different devices must never both succeed.
+    const everyoneOpened = {
+      $setIsSubset: [audience.map((id) => new mongoose.Types.ObjectId(id)), "$viewedOnceBy"],
+    };
+    const claimed = await Message.findOneAndUpdate(
+      {
+        _id: messageId, viewOnce: true, isDeleted: false, ...availableNow(),
+        viewedOnceBy: { $ne: userId }, [mediaType]: mediaUrl,
+      },
+      [
+        { $set: { viewedOnceBy: { $setUnion: [{ $ifNull: ["$viewedOnceBy", []] }, [userId]] } } },
+        { $set: {
+          image: { $cond: [everyoneOpened, null, "$image"] },
+          audio: { $cond: [everyoneOpened, null, "$audio"] },
+        } },
+      ],
+      { updatePipeline: true, returnDocument: "after" }
+    ).select("image audio").lean();
+    if (!claimed) {
+      return res.status(410).json({ error: "This view-once media is gone" });
     }
-    await message.save();
+    const fullyViewed = !(claimed.image || claimed.audio);
+    if (!fullyViewed) {
+      io.to(userId.toString()).emit("viewOnceConsumed", { messageId: message._id });
+    }
 
     if (fullyViewed) {
       const payload = { messageId: message._id };
@@ -1414,20 +1439,8 @@ export const viewOnceMedia = async (req, res) => {
   }
 };
 
-// Strip view-once payloads the requesting viewer may no longer see:
-// already-opened by them, or fully consumed by everyone.
-export const scrubViewOnce = (docs, viewerId) => {
-  const vid = viewerId?.toString();
-  return (docs || []).map((m) => {
-    if (!m?.viewOnce) return m;
-    const viewedByMe = (m.viewedOnceBy || []).some((id) => (id?._id || id)?.toString() === vid);
-    const hasMedia = !!(m.image || m.audio);
-    if (!hasMedia || viewedByMe) {
-      return { ...m, image: null, audio: null, viewedOnceBy: [], viewOnceOpened: true };
-    }
-    return { ...m, viewedOnceBy: [] };
-  });
-};
+export const scrubViewOnce = (docs, viewerId) =>
+  (docs || []).map((message) => visibleMessage(message, viewerId));
 
 export const editMessage = async (req, res) => {
   try {
@@ -1454,6 +1467,7 @@ export const editMessage = async (req, res) => {
       return res.status(403).json({ error: "You can only edit your own messages" });
     }
 
+    if (message.isScheduled) return res.status(400).json({ error: "Cannot edit a scheduled message" });
     if (message.isDeleted) {
       return res.status(400).json({ error: "Cannot edit a deleted message" });
     }
@@ -1548,6 +1562,12 @@ export const getStarredMessages = async (req, res) => {
 
     let filter = {
       starredBy: myId,
+      ...availableNow(),
+      $and: [{ $or: [
+        { roomId: { $in: await Room.distinct("_id", { members: myId }) } },
+        { roomId: null, senderId: myId },
+        { roomId: null, receiverId: myId },
+      ] }],
       isDeleted: false,
       hiddenFor: { $ne: myId },
     };
@@ -1559,10 +1579,10 @@ export const getStarredMessages = async (req, res) => {
       if (type === "room") {
         filter.roomId = id;
       } else {
-        filter.$or = [
+        filter.$and.push({ $or: [
           { senderId: myId, receiverId: id },
           { senderId: id, receiverId: myId },
-        ];
+        ] });
       }
     }
 
@@ -1658,7 +1678,7 @@ export const getScheduledMessages = async (req, res) => {
     let filter = {
       senderId: myId,
       isScheduled: true,
-      scheduledFor: { $gt: new Date() },
+      isDeleted: { $ne: true },
     };
 
     if (type === "room") {
@@ -1683,7 +1703,7 @@ export const cancelScheduledMessage = async (req, res) => {
       return res.status(400).json({ error: "Invalid message id" });
     }
 
-    const message = await Message.findOne({
+    const message = await Message.findOneAndDelete({
       _id: messageId,
       senderId: myId,
       isScheduled: true,
@@ -1693,7 +1713,6 @@ export const cancelScheduledMessage = async (req, res) => {
       return res.status(404).json({ error: "Scheduled message not found" });
     }
 
-    await Message.findByIdAndDelete(messageId);
     res.status(200).json({ success: true, messageId });
   } catch (error) {
     console.error("Error in cancelScheduledMessage:", error.message);
@@ -1945,7 +1964,7 @@ export const getOrCreateInvite = async (req, res) => {
           const updated = await Room.findByIdAndUpdate(
             roomId,
             { $set: { inviteCode: generateInviteCode() } },
-            { new: true }
+            { returnDocument: "after" }
           )
             .select("inviteCode")
             .lean();
@@ -1996,13 +2015,13 @@ export const joinRoomByCode = async (req, res) => {
       await room.populate("members", "username profilePic status");
       await room.populate("createdBy", "username profilePic");
       await room.populate("admins", "username profilePic");
-      return res.status(200).json(room.toObject());
+      return res.status(200).json(serializePublicRoom(room));
     }
 
     // Groups with approval enabled queue a request instead of instant join
     if (room.requireApproval && !room.isChannel) {
       await Room.updateOne({ _id: room._id }, { $addToSet: { joinRequests: myId } });
-      const admins = [...(room.admins || []).map((a) => a.toString())];
+      const admins = (room.admins || []).map((a) => a.toString());
       if (room.createdBy) admins.push(room.createdBy.toString());
       [...new Set(admins)].forEach((adminId) => {
         io.to(adminId).emit("joinRequestReceived", { roomId: room._id, userId: myId });
@@ -2076,7 +2095,7 @@ export const leaveRoom = async (req, res) => {
     } else {
       update = { $pull: { members: myId, admins: myId, followers: myId } };
     }
-    const updated = await Room.findByIdAndUpdate(roomId, update, { new: true });
+    const updated = await Room.findByIdAndUpdate(roomId, update, { returnDocument: "after" });
     await updated.populate("members", "username profilePic status");
     await updated.populate("createdBy", "username profilePic");
     await updated.populate("admins", "username profilePic");
@@ -2084,7 +2103,7 @@ export const leaveRoom = async (req, res) => {
     io.in(myId.toString()).socketsLeave(roomId.toString());
     emitRoomUpdated(updated, [myId]);
 
-    res.status(200).json({ success: true, room: updated, transferredTo: newCreator });
+    res.status(200).json({ success: true, room: serializePublicRoom(updated), transferredTo: newCreator });
   } catch (error) {
     console.error("Error in leaveRoom:", error.message);
     res.status(500).json({ error: "Internal server error" });
@@ -2226,10 +2245,10 @@ export const followChannel = async (req, res) => {
       .lean();
 
     io.in(myId.toString()).socketsJoin(roomId.toString());
-    io.to(myId.toString()).emit("newRoom", updated);
+    io.to(myId.toString()).emit("newRoom", serializePublicRoom(updated));
     emitRoomUpdated(updated);
 
-    res.status(200).json(updated);
+    res.status(200).json(serializePublicRoom(updated));
   } catch (error) {
     console.error("Error in followChannel:", error.message);
     res.status(500).json({ error: "Internal server error" });
@@ -2291,7 +2310,7 @@ export const toggleJoinApproval = async (req, res) => {
     const updated = await Room.findByIdAndUpdate(
       roomId,
       { $set: { requireApproval: !room.requireApproval } },
-      { new: true }
+      { returnDocument: "after" }
     )
       .populate("members", "username profilePic status")
       .populate("createdBy", "username profilePic")
@@ -2363,7 +2382,7 @@ export const resolveJoinRequest = async (req, res) => {
         .populate("admins", "username profilePic")
         .lean();
       io.in(userId.toString()).socketsJoin(roomId.toString());
-      io.to(userId.toString()).emit("newRoom", updated);
+      io.to(userId.toString()).emit("newRoom", serializePublicRoom(updated));
       emitRoomUpdated(updated);
       return res.status(200).json({ success: true, approved: true, room: updated });
     }
@@ -2469,7 +2488,7 @@ export const getThreadReplies = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(messageId)) {
       return res.status(400).json({ error: "Invalid message id" });
     }
-    const parent = await Message.findById(messageId).select("senderId receiverId roomId");
+    const parent = await Message.findOne({ _id: messageId, ...availableNow() }).select("senderId receiverId roomId");
     if (!parent) {
       return res.status(404).json({ error: "Message not found" });
     }
@@ -2478,6 +2497,7 @@ export const getThreadReplies = async (req, res) => {
     }
     const replies = await Message.find({
       parentMessageId: messageId,
+      ...availableNow(),
       isDeleted: false,
       hiddenFor: { $ne: req.user._id },
     })
@@ -2823,7 +2843,7 @@ export const createReminder = async (req, res) => {
       return res.status(400).json({ error: "Reminder time is too far in the future" });
     }
 
-    const message = await Message.findById(messageId)
+    const message = await Message.findOne({ _id: messageId, ...availableNow() })
       .select("roomId senderId receiverId isDeleted")
       .lean();
     if (!message || message.isDeleted) {
@@ -2869,7 +2889,7 @@ export const getReminders = async (req, res) => {
       .sort({ remindAt: 1 })
       .limit(100)
       .lean();
-    res.status(200).json(reminders);
+    res.status(200).json(await visibleReminders(reminders));
   } catch (error) {
     console.error("Error in getReminders: ", error.message);
     res.status(500).json({ error: "Internal server error" });
@@ -3051,6 +3071,7 @@ export const getAnnouncements = async (req, res) => {
     const announcements = await Message.find({
       roomId,
       isAnnouncement: true,
+      isScheduled: { $ne: true },
       isDeleted: false,
       hiddenFor: { $ne: myId },
       $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
@@ -3059,7 +3080,7 @@ export const getAnnouncements = async (req, res) => {
       .sort({ createdAt: -1 })
       .limit(50)
       .lean();
-    res.status(200).json(announcements);
+    res.status(200).json(scrubViewOnce(announcements, myId));
   } catch (error) {
     console.error("Error in getAnnouncements: ", error.message);
     res.status(500).json({ error: "Internal server error" });
@@ -3612,8 +3633,8 @@ export const searchMessages = async (req, res) => {
     const myRoomIds = myRooms.map((r) => r._id);
     const scopeOr = [
       { roomId: { $in: myRoomIds } },
-      { senderId: myId },
-      { receiverId: myId },
+      { roomId: null, senderId: myId },
+      { roomId: null, receiverId: myId },
     ];
 
     const and = [
@@ -3661,7 +3682,7 @@ export const searchMessages = async (req, res) => {
       and.push({ senderId: new mongoose.Types.ObjectId(senderId) });
     }
     if (hasMedia === "true" || hasMedia === true) {
-      and.push({ $or: [{ image: { $ne: null } }, { audio: { $ne: null } }, { file: { $ne: null } }] });
+      and.push({ $or: [{ image: { $ne: null } }, { audio: { $ne: null } }, { videoNote: { $ne: null } }, { "file.url": { $ne: null } }] });
     }
     const dateRange = {};
     if (from) {

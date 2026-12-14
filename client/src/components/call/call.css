@@ -135,6 +135,7 @@ dialog.pc-call[open], .pc-layout {
   color: white; letter-spacing: -.045em;
 }
 .pc-avatar {
+  position: absolute; inset: 2.5px; box-sizing: border-box;
   width: calc(100% - 5px); height: calc(100% - 5px); border: 4px solid var(--night);
   font-size: calc(var(--portrait) * .36);
 }
@@ -304,7 +305,7 @@ dialog.pc-sheet[open] { display: flex; justify-content: center; align-items: end
   background: var(--night); box-shadow: 0 10px 32px #0005;
 }
 .pc-mini button:first-child { flex: 1; min-width: 0; gap: 10px; text-align: left; border-radius: 18px; }
-.pc-mini .pc-thumb { flex: none; display: grid; place-items: center; background: var(--panel); width: 48px; height: 48px; border-radius: 16px; overflow: hidden; }
+.pc-mini .pc-thumb { flex: none; display: grid; grid-template: 100% / 100%; place-items: center; background: var(--panel); width: 48px; height: 48px; border-radius: 16px; overflow: hidden; }
 .pc-thumb-avatar { width: 100%; height: 100%; border-radius: inherit; }
 .pc-mini button:first-child > span:nth-child(2), .pc-ended div { min-width: 0; flex: 1; }
 .pc-mini strong { display: block; font-size: .96rem; }

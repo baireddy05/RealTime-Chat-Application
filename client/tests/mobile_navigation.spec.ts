@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { signupUser } from './helpers';
 
+test.use({ serviceWorkers: 'block' });
+
 test('Android Back returns from password recovery and sign-in before exiting', async ({ page, isMobile }) => {
   test.skip(!isMobile);
   await page.goto('/welcome');
@@ -130,6 +132,23 @@ test.describe('Mobile Navigation & Gestures', () => {
     await shot('forward390');
   });
 
+  test('closing attachments manually leaves no extra browser Back steps', async ({ page }) => {
+    await page.getByText('Saved Messages', { exact: true }).first().click();
+    const attach = page.getByRole('button', {name:'Attach file or media'});
+    await expect(attach).toBeVisible();
+    const depth = await page.evaluate(() => history.length);
+    for (let i = 0; i < 2; i++) {
+      await attach.click();
+      const close = page.getByRole('button', {name:'Close attachments'});
+      await close.click();
+      await expect(close).toBeHidden();
+    }
+    await expect.poll(() => page.evaluate(() => history.length), {timeout: 2000}).toBe(depth);
+    await page.evaluate(() => history.back());
+    await expect(attach).toBeHidden();
+    await expect(page.getByRole('navigation', {name:'Primary'})).toBeVisible();
+  });
+
   test('a single notification selects the conversation once', async ({ page }) => {
     const count = await page.evaluate(async () => {
       const { useChatStore } = await import('/src/store/useChatStore.js');
@@ -212,7 +231,6 @@ test.describe('Mobile Navigation & Gestures', () => {
       { _id: 'a', callerId: { _id: 'one', username: 'Maya' }, status: 'missed', callType: 'video', startedAt: Date.now() },
       { _id: 'b', callerId: { _id: 'two', username: 'Sam' }, status: 'completed', callType: 'audio', startedAt: Date.now() }
     ] }));
-    await page.reload();
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Calls' }).click();
     const sam = page.getByRole('button', { name: 'Voice call with Sam' });
     await expect(sam).toBeVisible();

@@ -1,12 +1,33 @@
 import Message from "../models/Message.model.js";
 import Reminder from "../models/Reminder.model.js";
 import Room from "../models/Room.model.js";
-import { getReceiverSocketId, io } from "./socket.js";
+import User from "../models/User.model.js";
+import { visibleMessage, availableNow, visibleReminders } from "./messageVisibility.js";
+import { io } from "./socket.js";
 import { notifyNewMessage } from "./notify.js";
+
+async function canDispatch(msg) {
+  const sender = msg.senderId;
+  if (!sender) return false;
+  if (msg.parentMessageId && !await Message.exists({
+    _id: msg.parentMessageId, isDeleted: false, ...availableNow(),
+  })) return false;
+  if (msg.roomId) {
+    const room = await Room.findOne({ _id: msg.roomId, members: sender })
+      .select("isChannel createdBy admins").lean();
+    if (!room || !await User.exists({ _id: sender })) return false;
+    return (!room.isChannel && !msg.isAnnouncement) || sender.equals(room.createdBy) ||
+      room.admins.some((id) => sender.equals(id));
+  }
+  const users = await User.find({ _id: { $in: [sender, msg.receiverId] } }).select("blockedUsers").lean();
+  return users.length === (sender.equals(msg.receiverId) ? 1 : 2) &&
+    users.every((user) => !user.blockedUsers?.some((id) =>
+      id.equals(user._id.equals(sender) ? msg.receiverId : sender)));
+}
 
 export const startMessageScheduler = () => {
   let running = false;
-  setInterval(async () => {
+  return setInterval(async () => {
     if (running) return;
     running = true;
     try {
@@ -17,22 +38,32 @@ export const startMessageScheduler = () => {
       const readyMessages = await Message.find({
         isScheduled: true,
         isDeleted: { $ne: true },
+        scheduleFailed: { $ne: true },
         scheduledFor: { $lte: now },
       })
-        .limit(50)
-        .populate("senderId", "username profilePic");
+        .sort({ scheduledFor: 1 })
+        .limit(50).lean();
 
       for (const msg of readyMessages) {
+        const pending = { _id: msg._id, isScheduled: true, scheduleFailed: { $ne: true }, isDeleted: { $ne: true } };
+        const lifetime = msg.expiresAt ? msg.expiresAt - msg.scheduledFor : null;
+        if ((lifetime !== null && lifetime <= 0) || !await canDispatch(msg)) {
+          // Keep an unsent draft private and cancellable. Never retry after a later unblock.
+          await Message.updateOne(pending, { $set: { scheduleFailed: true } });
+          continue;
+        }
+        const sent = { isScheduled: false, createdAt: now };
+        if (lifetime) sent.expiresAt = new Date(now.getTime() + lifetime);
         // overwriteImmutable updates createdAt from draft-creation time to actual send time.
         const claimed = await Message.findOneAndUpdate(
-          { _id: msg._id, isScheduled: true, isDeleted: { $ne: true } },
-          { $set: { isScheduled: false, createdAt: now } },
-          { new: true, overwriteImmutable: true }
+          pending,
+          { $set: sent },
+          { returnDocument: "after", overwriteImmutable: true }
         ).populate("senderId", "username profilePic");
         if (!claimed) continue;
         const sendMsg = claimed;
         if (sendMsg.roomId) {
-          io.to(sendMsg.roomId.toString()).emit("newMessage", sendMsg);
+          io.to(sendMsg.roomId.toString()).emit("newMessage", visibleMessage(sendMsg));
           try {
             const scheduledRoom = await Room.findById(sendMsg.roomId).select("name members").lean();
             if (scheduledRoom) {
@@ -48,8 +79,8 @@ export const startMessageScheduler = () => {
         } else {
           const receiverIdStr = (sendMsg.receiverId?._id || sendMsg.receiverId)?.toString();
           const senderIdStr = (sendMsg.senderId?._id || sendMsg.senderId)?.toString();
-          if (receiverIdStr) io.to(receiverIdStr).emit("newMessage", sendMsg);
-          if (senderIdStr) io.to(senderIdStr).emit("newMessage", sendMsg);
+          if (receiverIdStr) io.to(receiverIdStr).emit("newMessage", visibleMessage(sendMsg));
+          if (senderIdStr) io.to(senderIdStr).emit("newMessage", visibleMessage(sendMsg));
           if (receiverIdStr) {
             notifyNewMessage({ message: sendMsg, senderName: sendMsg.senderId?.username, receiverId: receiverIdStr }).catch(() => {});
           }
@@ -58,14 +89,14 @@ export const startMessageScheduler = () => {
           const parent = await Message.findByIdAndUpdate(
             sendMsg.parentMessageId,
             { $inc: { threadCount: 1 }, threadLastReply: now },
-            { new: true }
+            { returnDocument: "after" }
           );
           if (parent) {
             const threadPayload = {
               parentMessageId: sendMsg.parentMessageId,
               threadCount: parent.threadCount,
               threadLastReply: parent.threadLastReply,
-              newReply: sendMsg,
+              newReply: visibleMessage(sendMsg),
             };
             if (sendMsg.roomId) {
               io.to(sendMsg.roomId.toString()).emit("threadUpdated", threadPayload);
@@ -132,13 +163,12 @@ export const startMessageScheduler = () => {
         .lean();
 
       if (dueReminders.length > 0) {
-        await Reminder.updateMany(
-          { _id: { $in: dueReminders.map((r) => r._id) } },
-          { $set: { isSent: true, sentAt: now } }
-        );
-
-        for (const reminder of dueReminders) {
-          io.to(reminder.userId.toString()).emit("reminderDue", { reminder });
+        for (const reminder of await visibleReminders(dueReminders)) {
+          const claimed = await Reminder.updateOne(
+            { _id: reminder._id, isSent: false },
+            { $set: { isSent: true, sentAt: now } }
+          );
+          if (claimed.modifiedCount) io.to(reminder.userId.toString()).emit("reminderDue", { reminder });
         }
       }
     } catch (error) {

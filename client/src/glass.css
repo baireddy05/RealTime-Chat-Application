@@ -79,6 +79,33 @@
     --bubble-out-opacity: 1;
   }
 }
+.rail-hint {
+  position: fixed;
+  z-index: 110;
+  width: max-content;
+  max-width: min(290px, 72vw);
+  padding: 8px 13px;
+  border: 1px solid var(--rim);
+  border-radius: 14px;
+  background: var(--polish),var(--sheet-frost);
+  box-shadow: var(--floating);
+  -webkit-backdrop-filter: var(--sheet-blur);
+  backdrop-filter: var(--sheet-blur);
+  color: var(--mobile-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.rail-hint:not(:has(strong)) { translate: 0 -50%; }
+.rail-hint:has(strong) { padding: 12px 15px; border-radius: 18px; }
+.rail-hint strong { display: block; font-size: 14px; }
+.rail-hint span { display: block; margin-top: 3px; font-weight: 500; color: var(--glass-secondary-ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .rail-hint { animation: rail-hint-in 150ms var(--ease-surface) 110ms backwards; }
+  @keyframes rail-hint-in { from { opacity: 0; transform: translateX(-5px); } }
+}
 .pulse-workspace,.account-art,[data-welcome],.lock-screen {
   background: var(--current),var(--mobile-chat);
 }
@@ -218,7 +245,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 }
 .thread-transcript [title="Scroll to bottom"] { bottom: calc(.875rem + var(--composer-overlap)); }
 .thread-transcript .composer-fade-scrim { opacity: .34; }
-[data-conversation=default][data-keyboard-open],.preview-studio [data-preview-chat] {
+[data-conversation=default][data-chat-pane],.preview-studio [data-preview-chat] {
   background: var(--current),var(--mobile-chat) !important;
 }
 /* A single static mask picks up light as a pair of gentle beats crosses it.
@@ -268,6 +295,11 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
   }
   :root[data-ambient] .pulse-echo::after { animation-delay: 4.16s; }
   :root[data-ambient] .pulse-backdrop::before { animation: pulse-bloom 11s ease-in-out infinite; }
+  /* Keep the glass and waveform in place during text input and scrolling. */
+  :root[data-ambient] [data-interacting] .pulse-backdrop::before,
+  :root[data-ambient] [data-interacting] .pulse-band::before,
+  :root[data-ambient] [data-interacting] .pulse-echo::before,
+  :root[data-ambient] [data-interacting] .pulse-echo::after { animation-play-state: paused; }
 }
 @keyframes pulse-cross {
   0% { transform: translateX(-105%); opacity: 0; }
@@ -445,7 +477,26 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 }
 .pc-call .pc-dock button:not([data-tone]) span { background-color: var(--panel); }
 @media(min-width:768px) {
+  /* Fade just the edges on desktop. A mask on the entire scrolling layer
+     makes the browser composite the full transcript on each wheel tick. */
+  [data-chat-pane][data-conversation=default]:not([data-wallpaper]) .thread-transcript [data-thread-scroll] {
+    mask-image: none;
+  }
+  [data-chat-pane][data-conversation=default]:not([data-wallpaper]) .thread-transcript::before,
+  [data-chat-pane][data-conversation=default]:not([data-wallpaper]) .thread-transcript::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    z-index: 20;
+    pointer-events: none;
+    background: linear-gradient(var(--mobile-chat), color-mix(in srgb,var(--mobile-chat) 75%,transparent) 55%, transparent);
+  }
+  .thread-transcript::before { top: 0; height: var(--header-overlap); }
+  .thread-transcript::after { bottom: 0; height: var(--composer-overlap); transform: scaleY(-1); }
   .inbox-row:is(:hover,:focus-within) .inbox-meta { visibility: hidden; }
+  .inbox-row:is(:hover,:focus-within) button[title="Chat options"] {
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  }
   .inbox-row:focus-within button[title="Chat options"] { opacity: 1; }
   .pulse-workspace { padding: 0; background: var(--mobile-page); }
   .pulse-workspace > nav {
@@ -484,7 +535,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
   .pulse-workspace .thread-person { padding-left: 0; }
   .thread-head .thread-person > button { margin-right: -5px; }
   .thread-head .thread-avatar { width: 36px; height: 36px; }
-  [data-keyboard-open] .pulse-band { inset: 18% -22%; }
+  [data-chat-pane] .pulse-band { inset: 18% -22%; }
   .inbox .inbox-stream { padding: 10px; }
   .inbox .inbox-stream .inbox-row { padding: 11px 9px; border-radius: 16px; }
   .inbox .inbox-filters button { padding-inline: 12px; }

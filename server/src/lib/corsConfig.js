@@ -1,3 +1,5 @@
+import { isIPv4 } from "node:net";
+
 export const isOriginAllowed = (origin) => {
   // Allow requests without Origin header (cron jobs, curl, server-to-server, uptime monitors)
   if (!origin) return true;
@@ -12,32 +14,19 @@ export const isOriginAllowed = (origin) => {
     if (envOrigins.includes(normalized)) return true;
   }
 
-  // Allow all Vercel deployments (*.vercel.app) or preview deployments when configured
+  // Credentialed requests must never trust unrelated preview deployments
+  // or public DNS names that merely start with a private network prefix.
+  if (["https://pulsechatmessenger.vercel.app", "https://localhost", "capacitor://localhost"].includes(normalized)) return true;
   try {
-    const parsed = new URL(normalized);
-    if (parsed.hostname.endsWith(".vercel.app")) {
-      return true;
-    }
+    const { protocol, hostname, origin: parsedOrigin } = new URL(normalized);
+    if (protocol !== "http:" || parsedOrigin !== normalized) return false;
+    if (hostname === "localhost" || hostname === "127.0.0.1") return true;
+    if (!isIPv4(hostname)) return false;
+    const [a, b] = hostname.split(".").map(Number);
+    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
   } catch {
-    // Ignore invalid URL parse
+    return false;
   }
-
-  // Allow local development origins and mobile app origins (Capacitor / Android emulator / local LAN)
-  if (
-    normalized.startsWith("http://localhost:") ||
-    normalized.startsWith("http://127.0.0.1:") ||
-    normalized === "https://localhost" ||
-    normalized === "http://localhost" ||
-    normalized === "capacitor://localhost" ||
-    normalized.startsWith("http://10.0.2.2:") ||
-    normalized.startsWith("http://192.168.") ||
-    normalized.startsWith("http://10.") ||
-    /^http:\/\/172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}(?::\d+)?$/.test(normalized)
-  ) {
-    return true;
-  }
-
-  return false;
 };
 
 export const corsOptions = {

@@ -45,7 +45,9 @@ function App() {
     };
   }, [ambient]);
 
-  const { authUser, checkAuth, isCheckingAuth } = useAuthStore();
+  const authUser = useAuthStore(s => s.authUser);
+  const checkAuth = useAuthStore(s => s.checkAuth);
+  const isCheckingAuth = useAuthStore(s => s.isCheckingAuth);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   useBackHandler(

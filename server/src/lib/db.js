@@ -76,7 +76,7 @@ export const connectDB = async () => {
     });
     console.log(`MongoDB Connected: ${conn.connection.host}`);
     await migrateLegacyDefaultBios();
-    await seedInitialData();
+    if (process.env.NODE_ENV !== "production") await seedInitialData();
   } catch (error) {
     // Never fall back to an ephemeral in-memory DB in production — that would
     // silently lose all data and seed well-known test credentials.
@@ -96,6 +96,7 @@ export const connectDB = async () => {
       await seedInitialData();
     } catch (fallbackError) {
       console.error("[Database] Fallback database failed:", fallbackError.message);
+      throw fallbackError;
     }
   }
 };

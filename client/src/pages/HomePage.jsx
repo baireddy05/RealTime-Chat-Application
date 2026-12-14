@@ -1,6 +1,7 @@
 import { useExitMotion } from "../hooks/useExitMotion";
 import PulseBackdrop from "../components/PulseBackdrop";
 import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
+import ActivityRail from "../components/ActivityRail";
 import Sidebar from "../components/Sidebar";
 import ChatPane from "../components/ChatPane";
 import ErrorBoundary from "../components/ErrorBoundary";
@@ -52,6 +53,30 @@ const MODAL_SUSPENSE_FALLBACK = (
 );
 
 const HomePage = () => {
+  const workspaceRef = useRef(null);
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    // Freeze only the decorative backdrop while frames are needed for input.
+    // CSS resumes at the same point, without restarting the waveform.
+    let idleTimer;
+    const markInteraction = () => {
+      if (!idleTimer) workspace.setAttribute("data-interacting", "");
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        workspace.removeAttribute("data-interacting");
+        idleTimer = undefined;
+      }, 600);
+    };
+    const events = ["pointerdown", "scroll", "input", "keydown"];
+    for (const type of events) workspace.addEventListener(type, markInteraction, { passive: true, capture: true });
+    return () => {
+      clearTimeout(idleTimer);
+      workspace.removeAttribute("data-interacting");
+      for (const type of events) workspace.removeEventListener(type, markInteraction, true);
+    };
+  }, []);
+
   // Selective subscriptions so header/rail don't re-render on every message.
   const selectedChat = useChatStore((s) => s.selectedChat);
   const setSelectedChat = useChatStore((s) => s.setSelectedChat);
@@ -272,35 +297,6 @@ const HomePage = () => {
     };
   }, []);
 
-  // Extract status display
-  const rawStatus = authUser?.status || "Coding: Available";
-  let statusEmoji = "💻";
-  let statusCategory = "Coding";
-  let statusDetail = "Available";
-
-  if (rawStatus.includes(":")) {
-    const parts = rawStatus.split(":");
-    const prefix = parts[0].trim();
-    statusDetail = parts.slice(1).join(":").trim();
-    const emojiMatch = prefix.match(/\p{Extended_Pictographic}/u);
-    if (emojiMatch) {
-      statusEmoji = emojiMatch[0];
-      statusCategory = prefix.replace(emojiMatch[0], "").trim() || "Status";
-    } else {
-      statusCategory = prefix;
-    }
-  } else {
-    const emojiMatch = rawStatus.match(/\p{Extended_Pictographic}/u);
-    if (emojiMatch) {
-      statusEmoji = emojiMatch[0];
-      statusDetail = rawStatus.replace(emojiMatch[0], "").trim();
-      statusCategory = "Presence";
-    } else {
-      statusDetail = rawStatus;
-    }
-  }
-
-  
   // Calculate unread chats (ignoring hidden rooms)
   const unreadChatsCount = useMemo(() => {
     let count = 0;
@@ -400,6 +396,7 @@ const HomePage = () => {
   return (
     <>
       <div
+        ref={workspaceRef}
         className="pulse-workspace h-full w-full overflow-hidden no-focus-scroll flex flex-row p-0 sm:p-2 md:p-3 gap-0 sm:gap-2 md:gap-3 bg-transparent text-on-surface antialiased select-none relative font-sans transition-colors duration-200"
         style={{
           "--sidebar-width": `${sidebarWidth}px`,
@@ -408,13 +405,14 @@ const HomePage = () => {
       {typingShockwavesEnabled && <TypingPulseBackground animationStyle={typingAnimationStyle} />}
 
       {/* 2. Zone 1: Slim Activity Rail (Floating Island: 64px width on md+) */}
-      <nav
-        aria-label="Activity Rail"
+      <ActivityRail
+        user={authUser}
         className="hidden md:flex w-16 h-full flex-col items-center justify-between py-3.5 z-40 glass-panel rounded-2xl md:rounded-3xl border border-[var(--glass-border)] border-t-[var(--glass-border-top)] shadow-glass shrink-0 transition-all duration-200"
       >
         {/* Top: Pulse Glowing Monogram */}
         <div className="flex flex-col items-center gap-4">
           <button
+            aria-label="Pulse Home"
             onClick={() => {
               setSelectedChat(null);
               setMobileTab("chats");
@@ -423,9 +421,6 @@ const HomePage = () => {
               type="button"
             >
               <PulseLogo className="w-11 h-11 object-contain drop-shadow-sm transition-transform duration-300 ease-bounce-soft group-hover:scale-110" />
-            <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24]">
-              Pulse Home
-            </span>
           </button>
 
           <div className="w-8 h-[1px] bg-black/10 dark:bg-white/10" />
@@ -452,9 +447,6 @@ const HomePage = () => {
                   {unreadChatsCount}
                 </span>
               )}
-              <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
-                Chats
-              </span>
             </button>
 
             {/* Updates */}
@@ -474,9 +466,6 @@ const HomePage = () => {
               {hasUnreadStories && (
                 <span className="absolute bottom-1 right-1 w-2 h-2 rounded-full bg-emerald-500 dark:bg-white ring-1 ring-white dark:ring-[#09090b]" />
               )}
-              <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
-                Updates
-              </span>
             </button>
 
             {/* Groups */}
@@ -493,9 +482,6 @@ const HomePage = () => {
               type="button"
             >
               <span className="material-symbols-outlined text-xl">groups</span>
-              <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
-                Groups
-              </span>
             </button>
 
             {/* Calls */}
@@ -512,9 +498,6 @@ const HomePage = () => {
               type="button"
             >
               <span className="material-symbols-outlined text-xl">call_log</span>
-              <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100]">
-                Calls
-              </span>
             </button>
           </div>
 
@@ -529,13 +512,10 @@ const HomePage = () => {
             onFocus={() => SettingsModal.preload?.()}
             onClick={() => setIsSettingsOpen(true)}
             className="group relative flex items-center justify-center w-9 h-9 rounded-xl text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5 bouncy-icon cursor-pointer"
-            title="Settings"
+            aria-label="Settings"
             type="button"
           >
             <span className="material-symbols-outlined text-lg">settings</span>
-            <span className="absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs font-semibold shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 scale-95 group-hover:scale-100 whitespace-nowrap z-[100] before:content-[''] before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24]">
-              Settings
-            </span>
           </button>
 
           {/* User Profile Avatar */}
@@ -546,7 +526,7 @@ const HomePage = () => {
             onFocus={() => ProfileModal.preload?.()}
             onClick={() => setIsProfileOpen(true)}
             className="group relative flex items-center justify-center w-9 h-9 rounded-full cursor-pointer"
-            title="My Profile"
+            aria-label="My Profile" data-profile=""
           >
             <div className="relative w-9 h-9 rounded-full bouncy-icon">
               <div className="w-full h-full rounded-full overflow-hidden border border-black/10 dark:border-white/15 shadow-sm">
@@ -554,16 +534,9 @@ const HomePage = () => {
               </div>
               <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#100f15] z-10" />
             </div>
-            <div className="absolute left-full bottom-0 ml-3.5 px-3 py-2 rounded-xl bg-zinc-900 text-white dark:bg-[#1c1b24] dark:text-white border border-zinc-700/40 dark:border-white/20 text-xs shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-150 origin-bottom-left scale-95 group-hover:scale-100 whitespace-nowrap max-w-[220px] z-[100] before:content-[''] before:absolute before:right-full before:bottom-3.5 before:border-4 before:border-transparent before:border-r-zinc-900 dark:before:border-r-[#1c1b24] text-left">
-              <div className="font-semibold text-white truncate">{authUser?.username || "Profile"}</div>
-              <div className="text-[11px] text-zinc-300 dark:text-zinc-400 flex items-center gap-1.5 mt-0.5 truncate">
-                <span className="shrink-0">{statusEmoji}</span>
-                <span className="truncate">{statusCategory}: {statusDetail}</span>
-              </div>
-            </div>
           </button>
         </div>
-      </nav>
+      </ActivityRail>
 
       {/* 2. Zone 2: Conversation Sidebar */}
       <div

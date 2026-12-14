@@ -170,7 +170,7 @@
 :is([data-panel=Tasks],[data-panel=ScheduledMessages],[data-panel=Starred],[data-panel=QuickNotes]) button[title] {
   min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center;
 }
-:is(.story-stage,.media-stage) button[title] { min-width: 48px; min-height: 48px; border-radius: 24px; background-color: #081120a8; color: white; }
+.story-stage button[title] { min-width: 48px; min-height: 48px; border-radius: 24px; background-color: #081120a8; color: white; }
 .update-notice > div { padding: 12px; }
 .update-notice p:first-child { font-size: 15px; }
 .update-notice p + p { font-size: 13px; color: var(--mobile-soft); white-space: normal; }

@@ -2,73 +2,40 @@ package com.navodita.pulse;
 
 import android.Manifest;
 import android.app.Activity;
+import java.io.File;
+import java.io.IOException;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.media.AudioDeviceInfo;
-import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.net.Uri;
 import android.os.Build;
-import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import androidx.activity.result.ActivityResult;
-import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
-import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.getcapacitor.annotation.Permission;
-import com.getcapacitor.annotation.PermissionCallback;
 
-@CapacitorPlugin(
-    name = "PulseBackground",
-    permissions = {
-        @Permission(
-            alias = "camera",
-            strings = { Manifest.permission.CAMERA }
-        ),
-        @Permission(
-            alias = "audio",
-            strings = { Manifest.permission.RECORD_AUDIO }
-        )
-    }
-)
+@CapacitorPlugin(name = "PulseBackground", permissions = {
+    @Permission(alias = "legacyDownloads", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE })
+})
 public class PulseNativePlugin extends Plugin {
 
     @PluginMethod
-    public void configureSync(PluginCall call) {
-        Context ctx = getContext();
-        try {
-            Intent serviceIntent = new Intent(ctx, PulseBackgroundService.class);
-            ctx.stopService(serviceIntent);
-            android.app.NotificationManager nm = (android.app.NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) {
-                nm.cancel(9999);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    nm.deleteNotificationChannel(PulseBackgroundService.CHANNEL_SERVICE_ID);
-                }
-            }
-        } catch (Exception ignored) {}
-        call.resolve();
-    }
-
-    @PluginMethod
     public void stopSync(PluginCall call) {
-        Context ctx = getContext();
-        SharedPreferences prefs = ctx.getSharedPreferences("pulse_prefs", Context.MODE_PRIVATE);
-        prefs.edit().clear().apply();
-
-        try {
-            Intent serviceIntent = new Intent(ctx, PulseBackgroundService.class);
-            ctx.stopService(serviceIntent);
-        } catch (Exception ignored) {}
-
+        // Remove only the retired polling service credentials, not FCM state.
+        getContext().getSharedPreferences("pulse_prefs", Context.MODE_PRIVATE)
+            .edit().remove("server_url").remove("token").apply();
         call.resolve();
     }
 
@@ -96,134 +63,101 @@ public class PulseNativePlugin extends Plugin {
         call.resolve();
     }
 
+    private static final java.util.concurrent.atomic.AtomicReference<JSObject> pendingChat =
+        new java.util.concurrent.atomic.AtomicReference<>();
+
+    static void queueChat(String chatId, String chatType, String senderName) {
+        JSObject target = new JSObject();
+        target.put("chatId", chatId);
+        target.put("chatType", "room".equals(chatType) ? "room" : "user");
+        target.put("senderName", senderName == null ? "" : senderName);
+        pendingChat.set(target);
+    }
+
     @PluginMethod
     public void getPendingChat(PluginCall call) {
-        JSObject ret = new JSObject();
-        SharedPreferences sp = getContext().getSharedPreferences("pulse_active_chat", Context.MODE_PRIVATE);
-        String pId = MainActivity.pendingChatId != null ? MainActivity.pendingChatId : sp.getString("pending_chat_id", null);
-        String pType = MainActivity.pendingChatType != null ? MainActivity.pendingChatType : sp.getString("pending_chat_type", "user");
-        String pName = MainActivity.pendingSenderName != null ? MainActivity.pendingSenderName : sp.getString("pending_sender_name", "");
+        JSObject target = pendingChat.getAndSet(null);
+        call.resolve(target != null ? target : new JSObject());
+    }
 
-        if (pId != null && !pId.isEmpty()) {
-            ret.put("chatId", pId);
-            ret.put("chatType", pType != null ? pType : "user");
-            ret.put("senderName", pName != null ? pName : "");
-            MainActivity.pendingChatId = null;
-            MainActivity.pendingChatType = null;
-            MainActivity.pendingSenderName = null;
-            sp.edit().remove("pending_chat_id").remove("pending_chat_type").remove("pending_sender_name").apply();
-        }
-        call.resolve(ret);
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final MessageSpeech speech = new MessageSpeech();
+    private CallAudioRouter router;
+
+    @PluginMethod
+    public void speakMessage(PluginCall call) {
+        main.post(() -> speech.speak(getContext(), call));
     }
 
     @PluginMethod
-    public void clearPendingChat(PluginCall call) {
-        MainActivity.pendingChatId = null;
-        MainActivity.pendingChatType = null;
-        MainActivity.pendingSenderName = null;
-        try {
-            getContext().getSharedPreferences("pulse_active_chat", Context.MODE_PRIVATE)
-                .edit().remove("pending_chat_id").remove("pending_chat_type").remove("pending_sender_name").apply();
-        } catch (Exception ignored) {}
-        call.resolve();
+    public void stopSpeech(PluginCall call) {
+        main.post(() -> {
+            speech.stop();
+            call.resolve();
+        });
     }
 
     @PluginMethod
-    public void requestBatteryOptimization(PluginCall call) {
-        Context ctx = getContext();
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
-                if (pm != null && !pm.isIgnoringBatteryOptimizations(ctx.getPackageName())) {
-                    Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                    intent.setData(Uri.parse("package:" + ctx.getPackageName()));
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(intent);
-                }
+    public void getCallAudio(PluginCall call) {
+        main.post(() -> call.resolve(router == null ? new JSObject() : router.state()));
+    }
+
+    @PluginMethod
+    public void selectCallAudio(PluginCall call) {
+        main.post(() -> {
+            if (router == null) {
+                call.reject("No active call");
+                return;
             }
-        } catch (Exception e) {
-            try {
-                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                intent.setData(Uri.parse("package:" + ctx.getPackageName()));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(intent);
-            } catch (Exception ignored) {}
-        }
-        call.resolve();
+            router.update(call.getString("route"));
+            call.resolve();
+        });
     }
 
-    @PluginMethod
-    public void requestCallPermissions(PluginCall call) {
-        if (getPermissionState("camera") != PermissionState.GRANTED ||
-            getPermissionState("audio") != PermissionState.GRANTED) {
-            requestPermissionForAliases(new String[]{"camera", "audio"}, call, "callPermissionsCallback");
-        } else {
-            JSObject ret = new JSObject();
-            ret.put("granted", true);
-            ret.put("camera", true);
-            ret.put("audio", true);
-            call.resolve(ret);
-        }
+    private void releaseAudio() {
+        CallAudioRouter previous = router;
+        router = null;
+        if (previous != null) previous.stop();
     }
 
-    @PermissionCallback
-    private void callPermissionsCallback(PluginCall call) {
-        JSObject ret = new JSObject();
-        boolean camera = getPermissionState("camera") == PermissionState.GRANTED;
-        boolean audio = getPermissionState("audio") == PermissionState.GRANTED;
-        ret.put("camera", camera);
-        ret.put("audio", audio);
-        ret.put("granted", camera && audio);
-        call.resolve(ret);
+    @Override
+    protected void handleOnDestroy() {
+        main.post(() -> {
+            speech.stop();
+            releaseAudio();
+        });
+        super.handleOnDestroy();
     }
 
     @PluginMethod
     public void setCallAudioRoute(PluginCall call) {
         boolean active = call.getBoolean("active", false);
-        boolean speakerOn = call.getBoolean("speakerOn", true);
+        Intent ongoing = new Intent(getContext(), PulseCallService.class);
         try {
-            AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
-            if (am != null) {
-                if (active) {
-                    am.setMode(AudioManager.MODE_IN_COMMUNICATION);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        try {
-                            int targetType = speakerOn
-                                ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                                : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
-                            boolean switched = false;
-                            for (AudioDeviceInfo dev : am.getAvailableCommunicationDevices()) {
-                                if (dev.getType() == targetType) {
-                                    switched = am.setCommunicationDevice(dev);
-                                    break;
-                                }
-                            }
-                            if (!switched) {
-                                am.setSpeakerphoneOn(speakerOn);
-                            }
-                        } catch (Exception ignored) {
-                            am.setSpeakerphoneOn(speakerOn);
-                        }
-                    } else {
-                        am.setSpeakerphoneOn(speakerOn);
-                    }
-                } else {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        try {
-                            am.clearCommunicationDevice();
-                        } catch (Exception ignored) {}
-                    }
-                    am.setSpeakerphoneOn(false);
-                    am.setMode(AudioManager.MODE_NORMAL);
-                }
+            if (!active) getContext().stopService(ongoing);
+            else if (MainActivity.isAppInForeground) {
+                androidx.core.content.ContextCompat.startForegroundService(getContext(), ongoing);
             }
-        } catch (Exception e) {
-            android.util.Log.w("PulseNativePlugin", "setCallAudioRoute failed: " + e.getMessage());
+        } catch (RuntimeException e) {
+            android.util.Log.w("PulseCall", "Unable to update ongoing call notification", e);
         }
-        JSObject ret = new JSObject();
-        ret.put("active", active);
-        ret.put("speakerOn", speakerOn);
-        call.resolve(ret);
+        main.post(() -> {
+            try {
+                if (active) {
+                    speech.stop();
+                    if (router == null) {
+                        router = new CallAudioRouter(getContext(),
+                            data -> notifyListeners("callAudioChanged", data));
+                    }
+                    router.start();
+                } else {
+                    releaseAudio();
+                }
+                call.resolve();
+            } catch (RuntimeException e) {
+                call.reject("Call audio unavailable", e);
+            }
+        });
     }
 
     @PluginMethod
@@ -243,10 +177,7 @@ public class PulseNativePlugin extends Plugin {
                 if ("tap".equals(style) || "keyboard".equals(style)) {
                     target.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, 0);
                 } else if ("context".equals(style) || "longpress".equals(style)) {
-                    int feedback = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                        ? HapticFeedbackConstants.CONTEXT_CLICK
-                        : HapticFeedbackConstants.LONG_PRESS;
-                    target.performHapticFeedback(feedback, 0);
+                    target.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK, 0);
                 } else if ("confirm".equals(style)) {
                     int feedback = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                         ? HapticFeedbackConstants.CONFIRM
@@ -260,8 +191,30 @@ public class PulseNativePlugin extends Plugin {
         call.resolve();
     }
 
+    static File newDownload(File dir, String filename) throws IOException {
+        int dot = filename.lastIndexOf('.');
+        String name = dot > 0 ? filename.substring(0, dot) : filename;
+        String extension = dot > 0 ? filename.substring(dot) : "";
+        File target = new File(dir, filename);
+        for (int n = 1; !target.createNewFile(); n++) {
+            target = new File(dir, name + " (" + n + ")" + extension);
+        }
+        return target;
+    }
+
+    @PermissionCallback
+    private void onStoragePermission(PluginCall call) {
+        if (getPermissionState("legacyDownloads") == PermissionState.GRANTED) saveFile(call);
+        else call.reject("Storage permission is needed to save files on this Android version.");
+    }
+
     @PluginMethod
     public void saveFile(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            getPermissionState("legacyDownloads") != PermissionState.GRANTED) {
+            requestPermissionForAlias("legacyDownloads", call, "onStoragePermission");
+            return;
+        }
         String data = call.getString("data");
         String rawFilename = call.getString("filename", "downloaded_file");
         String stripped = rawFilename != null ? new java.io.File(rawFilename).getName() : "downloaded_file";
@@ -277,7 +230,7 @@ public class PulseNativePlugin extends Plugin {
         try {
             byte[] fileBytes;
             if (data.contains(";base64,")) {
-                String base64Part = data.split(";base64,")[1];
+                String base64Part = data.substring(data.indexOf(";base64,") + 8);
                 fileBytes = android.util.Base64.decode(base64Part, android.util.Base64.DEFAULT);
             } else {
                 fileBytes = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
@@ -292,29 +245,33 @@ public class PulseNativePlugin extends Plugin {
 
                 android.content.ContentResolver resolver = ctx.getContentResolver();
                 Uri uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                if (uri != null) {
-                    try (java.io.OutputStream os = resolver.openOutputStream(uri)) {
-                        if (os != null) {
-                            os.write(fileBytes);
-                            os.flush();
-                        }
-                    }
+                if (uri == null) throw new IOException("Could not create download");
+                try (java.io.OutputStream os = resolver.openOutputStream(uri)) {
+                    if (os == null) throw new IOException("Could not open download");
+                    os.write(fileBytes);
+                } catch (Exception e) {
+                    resolver.delete(uri, null, null);
+                    throw e;
                 }
             } else {
-                java.io.File downloadDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
-                if (!downloadDir.exists()) downloadDir.mkdirs();
-                java.io.File destFile = new java.io.File(downloadDir, filename);
+                File dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Downloads folder unavailable");
+                File destFile = newDownload(dir, filename);
                 try (java.io.FileOutputStream fos = new java.io.FileOutputStream(destFile)) {
                     fos.write(fileBytes);
-                    fos.flush();
+                } catch (Exception e) {
+                    destFile.delete();
+                    throw e;
                 }
                 android.media.MediaScannerConnection.scanFile(ctx, new String[]{destFile.getAbsolutePath()}, null, null);
+                filename = destFile.getName();
             }
 
+            final String savedName = filename;
             android.app.Activity act = getActivity();
             if (act != null && !act.isFinishing()) {
                 act.runOnUiThread(() -> {
-                    android.widget.Toast.makeText(ctx, "Saved " + filename + " to Downloads", android.widget.Toast.LENGTH_SHORT).show();
+                    android.widget.Toast.makeText(ctx, "Saved " + savedName + " to Downloads", android.widget.Toast.LENGTH_SHORT).show();
                 });
             }
 
@@ -392,6 +349,10 @@ public class PulseNativePlugin extends Plugin {
         String apkUrl = call.getString("url", "");
         String expectedSha256 = call.getString("sha256", "");
 
+        if (expectedSha256 == null || !expectedSha256.matches("[a-fA-F0-9]{64}")) {
+            call.reject("Missing or invalid APK checksum");
+            return;
+        }
         if (apkUrl == null || !apkUrl.startsWith("https://")) {
             call.reject("Invalid APK update URL (must use https://)");
             return;
@@ -483,8 +444,7 @@ public class PulseNativePlugin extends Plugin {
                 }
                 String actualSha = hex.toString();
 
-                if (expectedSha256 != null && !expectedSha256.trim().isEmpty() &&
-                    !expectedSha256.trim().equalsIgnoreCase(actualSha)) {
+                if (!expectedSha256.equalsIgnoreCase(actualSha)) {
                     partFile.delete();
                     call.reject("APK SHA-256 checksum mismatch");
                     return;
@@ -512,27 +472,17 @@ public class PulseNativePlugin extends Plugin {
                 installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
                 installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
 
-                Activity act = getActivity();
-                if (act != null && !act.isFinishing()) {
-                    act.runOnUiThread(() -> {
-                        try {
-                            act.startActivity(installIntent);
-                        } catch (Exception ex) {
-                            android.util.Log.e("PulseNativePlugin", "Failed to launch installer UI: " + ex.getMessage(), ex);
-                        }
-                    });
-                } else {
+                getBridge().executeOnMainThread(() -> {
                     try {
                         ctx.startActivity(installIntent);
+                        JSObject ret = new JSObject();
+                        ret.put("success", true);
+                        ret.put("sha256", actualSha);
+                        call.resolve(ret);
                     } catch (Exception ex) {
-                        android.util.Log.e("PulseNativePlugin", "Failed to launch installer ctx: " + ex.getMessage(), ex);
+                        call.reject("Could not open the Android installer", ex);
                     }
-                }
-
-                JSObject ret = new JSObject();
-                ret.put("success", true);
-                ret.put("sha256", actualSha);
-                call.resolve(ret);
+                });
             } catch (Exception e) {
                 if (partFile != null && partFile.exists()) partFile.delete();
                 android.util.Log.e("PulseNativePlugin", "APK update error: " + e.getMessage(), e);

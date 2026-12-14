@@ -76,11 +76,11 @@ export const isChatLockedRemote = (chatId, prefs) => {
 };
 
 // Locked here OR locked on another device (and not unlocked this session).
-export const isChatLockedAnywhere = (chatId, prefs, unlockedIds = []) => {
+export const isChatLockedAnywhere = (chatId, prefs, unlockedIds = [], localLocks) => {
   if (!chatId) return false;
   const id = String(chatId);
   if ((unlockedIds || []).map(String).includes(id)) return false;
-  return isChatLocked(id) || isChatLockedRemote(id, prefs);
+  return (localLocks ? localLocks.has(id) : isChatLocked(id)) || isChatLockedRemote(id, prefs);
 };
 
 export const setChatLocked = (chatId, locked) => {

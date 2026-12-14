@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import Status from "../models/Status.model.js";
 import User from "../models/User.model.js";
-import { getReceiverSocketId, io } from "../lib/socket.js";
+import { io } from "../lib/socket.js";
 import { isSafeUrl } from "../controllers/chat.controller.js";
 
 // Backgrounds are a closed allow-list: arbitrary class strings would allow

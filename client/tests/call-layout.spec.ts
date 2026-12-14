@@ -18,6 +18,10 @@ test('phone call layouts keep controls in reach and secondary actions dismissibl
     for (const [width,height] of layouts) {
       await page.setViewportSize({width, height});
       await page.evaluate(w => document.documentElement.setAttribute('data-ui-theme', w===320 ? 'daylight':'midnight'),width);
+      await page.locator(controls).first().evaluate(async button => {
+        const animations = button.parentElement!.getAnimations({ subtree: true });
+        await Promise.allSettled(animations.filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished));
+      });
       const boxes = await page.locator(controls).evaluateAll(buttons => buttons.map(el => {
         const {width,height,left,top,right,bottom} = el.getBoundingClientRect();
         return {width,height,left,top,right,bottom};
@@ -49,7 +53,7 @@ test('phone call layouts keep controls in reach and secondary actions dismissibl
   await expect(incoming).toBeVisible();
   await page.evaluate(async () => {
     const {useCallStore} = await import('/src/store/useCallStore.js');
-    useCallStore.setState({callState:'connected',callType:'audio',callDuration:127,isVideoOff:true,remoteStream:new MediaStream()});
+    useCallStore.setState({callState:'connected',callType:'audio',callDuration:127,isVideoOff:true,remoteStream:null});
   });
   await expect(direct).toBeVisible();
   await inspect('voice','.pc-dock button');
@@ -60,6 +64,14 @@ test('phone call layouts keep controls in reach and secondary actions dismissibl
     const {useCallStore} = await import('/src/store/useCallStore.js');
     function camera(colors: string[]) {
       const canvas = document.createElement('canvas');
+      // WebKit on Windows has no captureStream. Supply only the active video
+      // track required by this layout test. The media tests use real streams.
+      if (!canvas.captureStream) {
+        // This engine also rejects non-native streams in the media setter.
+        Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { writable: true, configurable: true });
+        const track = { readyState: "live", stop() {} };
+        return { getVideoTracks: () => [track], getTracks: () => [track] };
+      }
       canvas.width=320;
       canvas.height=480;
       const ctx=canvas.getContext('2d')!;
@@ -103,7 +115,7 @@ test('phone call layouts keep controls in reach and secondary actions dismissibl
     const names=['Maya Singh','Nikhil Rao','Amara Ali'];
     useGroupCallStore.setState({roomName:'Design team',groupCallState:'connected',isVideoOff:true,callDuration:341,
       participants:Object.fromEntries(names.map((username,i)=>[i,{username,isMuted:i===1,isVideoOff:true}])),
-      remoteStreams:Object.fromEntries(names.map((_,i)=>[i,new MediaStream()]))});
+      remoteStreams:Object.fromEntries(names.map((_,i)=>[i,null]))});
   });
   await expect(group).toBeVisible();
   await inspect('group','.pc-dock button');

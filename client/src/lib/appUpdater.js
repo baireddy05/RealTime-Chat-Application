@@ -84,7 +84,16 @@ async function readInstalledVersions() {
   return { nativeVersion, nativeBuild, otaVersion };
 }
 
-async function processManifest(manifest, { silent = true } = {}) {
+// Socket announcements can arrive while a startup or manual check is
+// downloading. Compare each release against the bundle staged by its predecessor.
+let pendingManifest = Promise.resolve();
+function processManifest(manifest, options) {
+  const update = pendingManifest.then(() => applyManifest(manifest, options));
+  pendingManifest = update.catch(() => {});
+  return update;
+}
+
+async function applyManifest(manifest, { silent = true } = {}) {
   if (!manifest || typeof manifest !== "object") return;
   if (!Capacitor.isNativePlatform()) {
     useAppUpdateStore.setState({

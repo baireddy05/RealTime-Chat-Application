@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 
@@ -81,6 +81,7 @@ class BackNavigationManager {
     // If popstate was triggered by our own history.back() after manual UI close, ignore it
     if (this.programmaticBackCount > 0) {
       this.programmaticBackCount--;
+      this.ensureOverlayGuard();
       return;
     }
 
@@ -94,6 +95,7 @@ class BackNavigationManager {
       } catch (err) {
         console.error("[PulseBack] Error executing back handler:", err);
       }
+      this.ensureOverlayGuard();
     } else if (this.shouldUseHistoryApi() && this.hasRootGuard && window.location.pathname === "/") {
       // Stack is empty - user is at the root screen (chat list) on mobile web
       const now = Date.now();
@@ -123,14 +125,19 @@ class BackNavigationManager {
       return;
     }
 
-    if (this.shouldUseHistoryApi()) {
-      try {
-        window.history.pushState({ pulseBackId: id, depth: this.stack.length }, "");
-      } catch (err) {
-        console.error("[PulseBack] pushState error:", err);
-      }
-    }
     this.stack.push({ id, onBack });
+    this.ensureOverlayGuard();
+  }
+
+  // Share one browser entry across nested overlays. A browser Back consumes
+  // it, so re-arm it while another layer remains. Manual dismissals need no pop.
+  ensureOverlayGuard() {
+    if (!this.stack.length || !this.shouldUseHistoryApi() || window.history.state?.pulseBackId) return;
+    try {
+      window.history.pushState({ pulseBackId: this.stack.at(-1).id }, "");
+    } catch (err) {
+      console.error("[PulseBack] pushState error:", err);
+    }
   }
 
   remove(id) {
@@ -145,7 +152,7 @@ class BackNavigationManager {
     // do not trigger a race between remove() and push().
     if (this.shouldUseHistoryApi() && this.stack.length === 0 && window.history.state?.pulseBackId) {
       queueMicrotask(() => {
-        if (this.stack.length === 0 && window.history.state?.pulseBackId) {
+        if (!this.programmaticBackCount && this.stack.length === 0 && window.history.state?.pulseBackId) {
           this.programmaticBackCount++;
           try {
             window.history.back();
@@ -197,13 +204,14 @@ let backHandlerSeq = 0;
  */
 export function useBackHandler(enabled, onBack, id) {
   const onBackRef = useRef(onBack);
-  useEffect(() => {
+  // Hardware Back can arrive as soon as a route is painted.
+  useLayoutEffect(() => {
     onBackRef.current = onBack;
   }, [onBack]);
 
   const fallbackIdRef = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return;
 
     if (!fallbackIdRef.current) {
