@@ -1,11 +1,10 @@
 import { showNotice } from "../lib/prompts";
-import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { useExitMotion } from "../hooks/useExitMotion";
 import { prefersReducedMotion } from "../lib/motion";
 import { memo, useCallback, useState, useRef, useEffect, useLayoutEffect, Suspense } from "react";
 import { Capacitor } from "@capacitor/core";
 import { PulseBackground } from "../lib/backgroundSync";
-import { isSendingToSelectedChat, useChatStore } from "../store/useChatStore";
+import { isComposerBusy, useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
 import { 
@@ -75,7 +74,6 @@ const MessageInput = (props) => {
 };
 
 const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
-  const { isOpen: isKeyboardOpen } = useMobileKeyboard();
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -83,7 +81,6 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   }, []);
   const theme = useThemeStore(state => state.theme);
   const [hasText, setHasText] = useState(false);
-  const [isFocused, setIsFocused] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
   const [documentFile, setDocumentFile] = useState(null); // { file, name, size, type, dataUrl }
   const [previewModalImage, setPreviewModalImage] = useState(null);
@@ -175,7 +172,6 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const scheduleBtnRef = useRef(null);
   const inputRef = useRef(null);
   const sendBtnRef = useRef(null);
-  const wasFocusedBeforeSendRef = useRef(false);
 
   const {
     sendMessage: sendToChat, editMessage, setReplyingTo, setEditingMessage,
@@ -190,7 +186,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const typingHapticsMode = useChatStore(state => state.typingHapticsMode);
   const authUser = useAuthStore(state => state.authUser);
   const socket = useAuthStore(state => state.socket);
-  const isSending = useChatStore(isSendingToSelectedChat);
+  const isSending = useChatStore(isComposerBusy);
   const sendMessage = data => sendToChat(data, {
     selectedChat, replyingTo, disappearingTimer, senderId: authUser?._id,
   });
@@ -204,6 +200,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   }, [selectedChat]);
   const chatKey = selectedChat?.id || selectedChat?._id;
   const remoteDraftForChat = useChatStore(state => state.drafts[chatKey] || "");
+  const unsentText = useChatStore(state => state.unsentTexts[chatKey]?.[0]);
   const draftTextRef = useRef("");
   const measureRef = useRef(null);
   const draftTimer = useRef(null);
@@ -249,13 +246,13 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   // Auto-focus input when replying to a message or on swipe-reply
   useEffect(() => {
     if (replyingTo) {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     }
   }, [replyingTo]);
 
   useEffect(() => {
     const handleFocus = () => {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     };
     window.addEventListener("pulse:focus-input", handleFocus);
     return () => window.removeEventListener("pulse:focus-input", handleFocus);
@@ -438,15 +435,10 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     const isAddingChar = val.length > prevText.length;
     setText(val);
 
-    if (typingShockwavesEnabled && !prefersReducedMotion()) {
-      if (
-        isAddingChar &&
-        (typingAnimationStyle === "ripple" ||
-          typingAnimationStyle === "sonic" ||
-          typingAnimationStyle === "minimal")
-      ) {
-        triggerComposerEcho();
-      }
+    if (typingShockwavesEnabled && isAddingChar && !isComposingRef.current &&
+        (typingAnimationStyle === "ripple" || typingAnimationStyle === "sonic" || typingAnimationStyle === "minimal") &&
+        !prefersReducedMotion()) {
+      triggerComposerEcho();
     }
 
     triggerTypingHaptic({
@@ -951,6 +943,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     if (!text.trim() && !imagePreview && !documentFile && !presetText) return;
 
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    lastTypingEmitRef.current = 0;
     if (socket && selectedChat) {
       socket.emit("stopTyping", {
         targetId: selectedChat.id,
@@ -985,7 +978,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       scheduledDateIso = d.toISOString();
     }
 
-    if (typingShockwavesEnabled && !prefersReducedMotion()) {
+    if (typingShockwavesEnabled && !prefersReducedMotion() && window.innerWidth >= 768) {
       if (sendBtnRef.current) {
         emitPulseShockwave(sendBtnRef.current, undefined, "send");
       } else if (inputRef.current) {
@@ -1006,19 +999,19 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     setReplyingTo(null);
     setScheduledFor(null);
 
-    if (document.activeElement !== inputRef.current) {
-      inputRef.current?.focus({ preventScroll: true });
-    }
-
     const restoreFailedSend = () => {
       if (useAuthStore.getState().authUser?._id !== authUser?._id) return;
       const state = useChatStore.getState();
       if (!mounted.current) {
         if (currentText && !state.drafts[chatKey]) setDraft(chatKey, currentText);
+        else if (currentText) state.keepUnsentText(chatKey, currentText);
         return;
       }
       // A second draft may already be in progress by the time the request fails.
-      if (draftTextRef.current || state.editingMessage) return;
+      if (draftTextRef.current || state.editingMessage || isComposingRef.current) {
+        if (currentText) state.keepUnsentText(chatKey, currentText);
+        return;
+      }
       setText(currentText);
       setDraft(chatKey, currentText);
       setImagePreview(currentImage);
@@ -1092,14 +1085,26 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   };
 
   const hasContent = Boolean(hasText || imagePreview || documentFile);
-  const isComposerActive = isFocused || isKeyboardOpen;
   const canSend = hasContent || Boolean(editingMessage);
 
   return (
     <div
-      data-kb-open={isKeyboardOpen ? "true" : "false"}
       className="composer-dock-wrapper bg-transparent px-2.5 sm:px-4 md:px-6 pt-1.5 relative select-none flex flex-col gap-1.5 shrink-0 z-30"
     >
+      {unsentText && !editingMessage && (
+        <div className="flex items-center gap-2 rounded-2xl px-3 text-sm bg-[var(--glass-heavy)] border border-[var(--glass-border)]">
+          <span role="status" className="min-w-0 flex-1 truncate">Unsent · {unsentText}</span>
+          <button type="button" className="h-11 font-semibold text-accent-primary"
+            onPointerDown={event => event.preventDefault()}
+            onClick={() => {
+              setText(value => value ? value + "\n" + unsentText : unsentText);
+              useChatStore.getState().clearUnsentText(chatKey);
+            }}>Add to draft</button>
+          <button type="button" aria-label="Discard unsent text" className="grid size-11 place-items-center"
+            onPointerDown={event => event.preventDefault()}
+            onClick={() => useChatStore.getState().clearUnsentText(chatKey)}><X size={16} /></button>
+        </div>
+      )}
       {/* Replying Banner */}
       {replyingTo && (
         <div className="flex items-center justify-between px-3.5 py-2 rounded-2xl bg-[var(--glass-heavy)] backdrop-blur-xl border border-[var(--glass-border)] shadow-sm animate-composer-tray gap-2">
@@ -1753,7 +1758,6 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
         <form onSubmit={handleSendMessage} className="flex flex-col gap-1">
           <div className="relative">
           <div
-            data-focused={isComposerActive}
             data-ready={canSend}
             className="composer-shell relative flex items-end min-h-[48px] capsule-typing-pulse"
           >
@@ -1764,7 +1768,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               id="attach-button"
               type="button"
               onClick={() => {
-                if (!showAttachMenu && isComposerActive) {
+                if (!showAttachMenu) {
                   inputRef.current?.blur();
                 }
                 setShowAttachMenu((prev) => !prev);
@@ -1791,7 +1795,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               id="media-picker-button"
               type="button"
               onClick={() => {
-                if (!showMediaPicker && isComposerActive) {
+                if (!showMediaPicker) {
                   inputRef.current?.blur();
                 }
                 setShowMediaPicker((prev) => !prev);
@@ -1830,13 +1834,11 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                 ref={inputRef}
                 rows={1}
                 onFocus={() => {
-                  setIsFocused(true);
                   setShowAttachMenu(false);
                   setShowMediaPicker(false);
                   setShowTimerMenu(false);
                   setShowScheduleMenu(false);
                 }}
-                onBlur={() => setIsFocused(false)}
                 className="w-full bg-transparent py-2 px-1 text-theme-main leading-[22px] focus:outline-none resize-none overflow-y-auto no-scrollbar"
                 placeholder={
                   scheduledFor
@@ -1855,7 +1857,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                   isComposingRef.current = false;
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !isComposingRef.current && !e.nativeEvent.isComposing) {
+                  if (e.key === "Enter" && !e.shiftKey && e.nativeEvent.keyCode !== 229 && !isComposingRef.current && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     if (draftTextRef.current.trim() || imagePreview || documentFile) {
                       handleSendMessage(e);
@@ -1948,25 +1950,11 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                   type="submit"
                   inert={!canSend} aria-hidden={!canSend}
                   aria-disabled={!canSend || isSending || isUploading}
-                  onMouseDown={(e) => {
-                    wasFocusedBeforeSendRef.current = document.activeElement === inputRef.current;
-                    e.preventDefault();
-                  }}
-                  onTouchStart={() => {
-                    wasFocusedBeforeSendRef.current = document.activeElement === inputRef.current;
-                  }}
-                  onTouchEnd={() => {
-                    if (canSend && wasFocusedBeforeSendRef.current) {
-                      inputRef.current?.focus({ preventScroll: true });
-                    }
-                  }}
-                  onClick={(e) => {
-                    if (!canSend || isUploading || isSending) {
-                      e.preventDefault();
-                      return;
-                    }
-                    if (wasFocusedBeforeSendRef.current) {
-                      inputRef.current?.focus({ preventScroll: true });
+                  // Preserve the current IME session without reopening a
+                  // dismissed keyboard or taking focus from keyboard users.
+                  onPointerDown={event => {
+                    if (event.button === 0 && document.activeElement === inputRef.current) {
+                      event.preventDefault();
                     }
                   }}
                   aria-label="Send message" title="Send message"

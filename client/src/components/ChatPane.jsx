@@ -1,3 +1,4 @@
+import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { useExitMotion } from "../hooks/useExitMotion";
 import { scrollBehavior } from "../lib/motion";
 import { ChevronLeft } from "lucide-react";
@@ -168,7 +169,7 @@ const ChatPane = ({ onBack }) => {
   const setIsStarredOpen = useChatStore((s) => s.setIsStarredOpen);
   const isGroupInfoOpen = useChatStore((s) => s.isGroupInfoOpen);
   const setIsGroupInfoOpen = useChatStore((s) => s.setIsGroupInfoOpen);
-  const typingUsers = useChatStore((s) => s.typingUsers);
+  const chatTypers = useChatStore(s => s.typingUsers[selectedChat?.id]);
   const soundMuted = useChatStore((s) => s.soundMuted);
   const toggleSound = useChatStore((s) => s.toggleSound);
   const isChatThemeOpen = useChatStore((s) => s.isChatThemeOpen);
@@ -335,11 +336,8 @@ const ChatPane = ({ onBack }) => {
   const onlineUsersSet = useMemo(() => new Set(onlineUsers || []), [onlineUsers]);
   const selectedUserId = (selectedChat?.id || selectedChat?._id)?.toString();
   const isUserOnline = selectedChat?.type === "user" && onlineUsersSet.has(selectedUserId);
-  const activeTypers = (() => {
-    if (!selectedChat?.id) return [];
-    const list = typingUsers[selectedChat.id] || [];
-    return list.filter((u) => u && u !== authUser?.username);
-  })();
+  // Keep typing status in the header so it never displaces the last row.
+  const activeTypers = (chatTypers || []).filter(name => name && name !== authUser?.username);
 
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -402,6 +400,10 @@ const ChatPane = ({ onBack }) => {
       return { m, i, t: isNaN(raw) ? -1 : raw };
     });
     withIdx.sort((a, b) => {
+      // Server timestamps may postdate a second bubble still queued locally.
+      if (a.m.isOptimistic || b.m.isOptimistic) {
+        return Number(Boolean(a.m.isOptimistic)) - Number(Boolean(b.m.isOptimistic)) || a.i - b.i;
+      }
       if (a.t === -1 && b.t === -1) return a.i - b.i;
       if (a.t === -1) return 1;
       if (b.t === -1) return -1;
@@ -499,8 +501,9 @@ const ChatPane = ({ onBack }) => {
     setCountWhenScrolledUp(atBottom ? null : displayedMessages.length);
   };
 
-  // One geometry observer covers keyboard, composer, typing indicator, fonts
+  // One geometry observer covers keyboard, composer, fonts
   // and late media. ResizeObserver runs after layout and before the paint.
+  const paneRef = useMobileKeyboard(isAtBottomRef, messagesContainerRef, isSelectedChatLocked);
   const threadVisible = !isSelectedChatLocked && !isMessagesLoading && visibleMessages.length > 0;
   useLayoutEffect(() => {
     const viewport = scrollerElementRef.current;
@@ -957,6 +960,7 @@ const ChatPane = ({ onBack }) => {
       data-conversation={themeStyles.id}
       data-wallpaper={themeStyles.customWallpaperUrl ? "" : undefined}
       data-chat-pane=""
+      ref={paneRef}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -978,6 +982,7 @@ const ChatPane = ({ onBack }) => {
       {/* 1. Dynamic Wallpaper Backdrop Layer (Custom Image or Gradient) */}
       {themeStyles.customWallpaperUrl ? (
         <div
+          data-chat-wallpaper=""
           className="absolute inset-0 z-0 bg-cover bg-center pointer-events-none transition-opacity duration-300"
           style={{
             backgroundImage: `url(${themeStyles.customWallpaperUrl})`,
@@ -986,6 +991,7 @@ const ChatPane = ({ onBack }) => {
         />
       ) : themeStyles.wallpaperGradient && themeStyles.wallpaperGradient !== "transparent" ? (
         <div
+          data-chat-wallpaper=""
           className="absolute inset-0 z-0 pointer-events-none transition-opacity duration-300"
           style={{
             background: themeStyles.wallpaperGradient,
@@ -1656,14 +1662,10 @@ const ChatPane = ({ onBack }) => {
               const currentY = e.touches?.[0]?.clientY || 0;
               const dx = Math.abs(currentX - touchStartXRef.current);
               const dy = Math.abs(currentY - touchStartYRef.current);
-              // Only dismiss the soft keyboard during a clear vertical scroll drag,
-              // never during horizontal swipe-to-reply gestures.
+              // Leave the IME alone during a fling. A resize mid-gesture
+              // cancels Android momentum and shifts the row under the finger.
               if (dy > 32 && dy > dx * 1.4) {
                 historyGesture.current = currentY > touchStartYRef.current;
-                const active = document.activeElement;
-                if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) {
-                  active.blur();
-                }
               }
             }}
             onTouchEnd={() => {
@@ -1738,37 +1740,6 @@ const ChatPane = ({ onBack }) => {
                     }}
                   />
                 ))}
-                {/* Real-time Incoming Typing Indicator Speech Bubble */}
-                {activeTypers.length > 0 && (
-                  <div className="flex items-end gap-2 px-3 sm:px-5 md:px-7 mt-2 mb-1 animate-messageIn select-none">
-                    {selectedChat.type === "room" ? (
-                      <div className="w-7 h-7 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center text-[10px] font-bold shrink-0 shadow-sm border border-black/10 dark:border-white/10 mb-0.5">
-                        {(activeTypers[0] || "U").slice(0, 2).toUpperCase()}
-                      </div>
-                    ) : (
-                      <div className="w-7 h-7 text-xs shrink-0 mb-0.5">{conversationAvatar}</div>
-                    )}
-                    <div className="flex flex-col items-start max-w-[80%]">
-                      {selectedChat.type === "room" && (
-                        <span className="text-[11px] font-semibold text-theme-muted ml-1 mb-0.5 truncate">
-                          {activeTypers.join(", ")}
-                        </span>
-                      )}
-                      <div
-                        className="px-3.5 py-2.5 rounded-[20px] rounded-bl-[5px] shadow-sm flex items-center gap-1.5 backdrop-blur-xl border"
-                        style={{
-                          background: "var(--bubble-incoming-surface)",
-                          color: "var(--bubble-incoming-text)",
-                          borderColor: "var(--bubble-incoming-border)",
-                        }}
-                      >
-                        <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-1" />
-                        <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-2" />
-                        <span className="w-2 h-2 rounded-full bg-current opacity-70 animate-typing-dot-3" />
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
               </div>
               {/* Scroll bottom sentinel with automatic hardware anchor */}
@@ -1800,7 +1771,7 @@ const ChatPane = ({ onBack }) => {
 
       {/* Pending scheduled messages banner */}
       {scheduledMessages && scheduledMessages.length > 0 && (
-        <div className="relative z-20 px-4 sm:px-5 py-1.5 flex items-center justify-between text-[11.5px] text-accent-primary bg-[var(--glass-surface)] backdrop-blur-xl border-t border-[var(--glass-border)] animate-composer-tray">
+        <div data-scheduled-banner="" className="relative z-20 px-4 sm:px-5 py-1.5 flex items-center justify-between text-[11.5px] text-accent-primary bg-[var(--glass-surface)] backdrop-blur-xl border-t border-[var(--glass-border)] animate-composer-tray">
           <div className="flex items-center gap-2">
             <Clock size={13} className="text-accent-primary animate-pulse flex-shrink-0" />
             <span className="font-medium">

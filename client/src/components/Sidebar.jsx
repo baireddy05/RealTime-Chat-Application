@@ -941,11 +941,12 @@ const Sidebar = ({
     };
     update();
     el.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
     let ro = null;
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(update);
       ro.observe(el);
+    } else {
+      window.addEventListener("resize", update);
     }
     return () => {
       el.removeEventListener("scroll", update);

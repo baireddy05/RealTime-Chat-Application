@@ -252,12 +252,12 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 }
 .composer-shell textarea { color: var(--mobile-ink); }
 .composer-shell textarea::placeholder,.inbox-head .search-pill-bounce input::placeholder { color: var(--glass-secondary-ink); }
-.composer-dock-wrapper .composer-shell[data-focused=true] { box-shadow: var(--floating) !important; }
+.composer-dock-wrapper .composer-shell:focus-within { box-shadow: var(--floating) !important; }
 .composer-shell::before {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 1px var(--mobile-accent); opacity: 0; transition: opacity 155ms var(--ease-flow);
 }
-.composer-shell[data-focused=true]::before { opacity: 1; }
+.composer-shell:focus-within::before { opacity: 1; }
 .thread-transcript { --composer-overlap: 44px; --header-overlap: 0px; margin-block: calc(-1 * var(--header-overlap)) calc(-1 * var(--composer-overlap)); }
 .thread-head + .thread-transcript[data-empty=false] { --header-overlap: 38px; }
 .thread-transcript[data-empty=true] { --composer-overlap: 0px; }
@@ -278,6 +278,10 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
    Only transforms and opacity animate. The chat layout never moves. */
 :is(.account-art,.account-panel,.inbox,.web-start,[data-conversation],[data-welcome],.pc-identity) { isolation: isolate; }
 .account-art,.account-panel,.web-start { position: relative; }
+[data-chat-pane] > :is(.pulse-backdrop, [data-chat-wallpaper]) {
+  height: var(--chat-art-height, 100%);
+  bottom: auto;
+}
 .pulse-backdrop {
   position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1;
   --pulse-light: var(--jewel);

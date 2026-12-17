@@ -213,7 +213,7 @@ body, #root, #root .font-sans, input, textarea, button {
   border-radius: 29px;
   box-shadow: 0 2px 9px #0c244612;
 }
-.composer-dock-wrapper .composer-shell[data-focused=true] { box-shadow: 0 0 0 1px var(--mobile-accent) !important; border-color: transparent !important; }
+.composer-dock-wrapper .composer-shell:focus-within { box-shadow: 0 0 0 1px var(--mobile-accent) !important; border-color: transparent !important; }
 .composer-shell > button, .composer-actions > button { width: var(--control-size); height: var(--control-size); color: var(--mobile-soft); }
 .composer-shell .material-symbols-outlined, .composer-shell button > svg { font-size: 23px; }
 .composer-field {
@@ -240,7 +240,7 @@ body, #root, #root .font-sans, input, textarea, button {
 }
 /* Reserve the final empty line when the draft ends in a newline. */
 .composer-measure::before { content: attr(data-value) "\200b"; }
-.composer-shell[data-focused=true] textarea:focus-visible { outline: none; }
+.composer-shell:focus-within textarea:focus-visible { outline: none; }
 .composer-actions { gap: 0; }
 .composer-actions > button[data-timer] { flex-direction: column; gap: 0; padding: 0; color: var(--mobile-ink); }
 .composer-primary {

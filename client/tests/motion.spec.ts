@@ -348,6 +348,133 @@ test("a pin outside the opening window jumps to the original message", async ({ 
   expect(errors).toEqual([]);
 });
 
+test("keyboard overlay, scroll and layout resize preserve a single anchored chat", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const { contact, errors } = await openInbox(page, Array.from({ length: 40 }, (_, i) => "Line " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  await field.tap();
+  const viewport = page.viewportSize()!;
+  const height = () => page.locator("[data-chat-pane]").evaluate(el => el.clientHeight);
+  const gap = () => thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+  const before = await height();
+  const cover = (pixels: number) => page.evaluate(px => {
+    const vv = window.visualViewport!;
+    Object.defineProperty(vv, "height", { configurable: true, value: window.innerHeight - px });
+    vv.dispatchEvent(new Event("resize"));
+  }, pixels);
+  await cover(268);
+  await expect.poll(height).toBe(before - 268);
+  await expect.poll(gap).toBeLessThanOrEqual(2);
+  const art = page.locator("[data-chat-pane] > .pulse-backdrop");
+  await expect.poll(() => art.evaluate(el => el.clientHeight)).toBe(before);
+  await thread.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 90, clientY: 220 }] });
+  await thread.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: 90, clientY: 320 }] });
+  await thread.dispatchEvent("touchend", { touches: [] });
+  await expect(field).toBeFocused();
+  await page.evaluate(() => {
+    Reflect.deleteProperty(window.visualViewport!, "height");
+  });
+  await page.setViewportSize({ ...viewport, height: viewport.height - 268 });
+  await expect.poll(height).toBe(before - 268);
+  await expect.poll(gap).toBeLessThanOrEqual(2);
+  await page.setViewportSize(viewport);
+  await expect.poll(height).toBe(before);
+  await expect.poll(gap).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
+test("rapid sends keep keyboard focus, order and encryption even with delayed receipts", async ({ page, isMobile }) => {
+  const { contact, errors, friend, user } = await openInbox(page);
+  await contact.click();
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  const button = page.getByRole("button", { name: "Send message", exact: true });
+  const pressSend = () => isMobile ? button.tap() : button.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  const requests: import("@playwright/test").Route[] = [];
+  await page.route("**/api/chat/send/" + friend._id, route => { requests.push(route); });
+  const confirm = async (index: number) => {
+    await expect.poll(() => requests.length).toBe(index + 1);
+    const route = requests[index];
+    const body = route.request().postDataJSON();
+    expect(body.isEncrypted).toBe(true);
+    expect(body.text).toMatch(/^\[e2ee\]:/);
+    await route.fulfill({ json: { ...body, _id: String(100 + index).padStart(24, "b"),
+      senderId: user._id, receiverId: friend._id, createdAt: new Date(Date.now() + 1000 + index).toISOString() } });
+  };
+  await field.fill("First outgoing");
+  await field.evaluate(el => {
+    el.addEventListener("blur", () => el.setAttribute("data-lost-focus", "true"));
+  });
+  await pressSend();
+  await expect(field).toBeFocused();
+  await field.fill("Second outgoing");
+  await pressSend();
+  await expect(field).toBeFocused();
+  await expect(field).not.toHaveAttribute("data-lost-focus", "true");
+  await expect(thread.getByText("Second outgoing", { exact: true })).toBeVisible();
+  expect(requests.length).toBe(1);
+  await confirm(0);
+  await expect.poll(() => requests.length).toBe(2);
+  await expect(thread.locator("[data-bubble=out]").last()).toContainText("Second outgoing");
+  await confirm(1);
+  await expect(thread.getByText("First outgoing", { exact: true })).toHaveCount(1);
+  await field.fill("After dismissal");
+  await field.blur();
+  await pressSend();
+  await expect(field).not.toBeFocused();
+  await expect.poll(() => requests.length).toBe(3);
+  await requests[2].fulfill({ status: 503, json: { message: "Offline" } });
+  await expect(field).toHaveValue("After dismissal");
+  await expect(field).not.toBeFocused();
+  await field.focus();
+  await pressSend();
+  await expect.poll(() => requests.length).toBe(4);
+  await field.fill("My next draft");
+  await requests[3].fulfill({ status: 503, json: { message: "Offline" } });
+  const recover = page.getByRole("button", { name: "Add to draft" });
+  await expect(recover).toBeVisible();
+  await expect(field).toHaveValue("My next draft");
+  await expect(field).toBeFocused();
+  await recover.click();
+  await expect(field).toHaveValue("My next draft\nAfter dismissal");
+  await expect(recover).toHaveCount(0);
+  await expect(field).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("typing status and IME composition leave the transcript in place", async ({ page }) => {
+  const { contact, friend, errors } = await openInbox(page, Array.from({ length: 32 }, (_, i) => "History " + i));
+  await contact.click();
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  const thread = page.locator("[data-thread-scroll]");
+  const latest = thread.getByText("Yes! Meet at the bridge?");
+  await expect(latest).toBeVisible();
+  await field.fill("Still composing");
+  await page.locator("main").evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)));
+  const position = () => latest.evaluate(el => el.getBoundingClientRect().bottom);
+  const initial = await position();
+  await page.evaluate(async id => {
+    const { useChatStore } = await import("/src/store/useChatStore.js");
+    useChatStore.setState({ typingUsers: { [id]: ["Ava"] } });
+  }, friend._id);
+  await expect(page.locator(".thread-head").getByText("typing", { exact: true })).toBeVisible();
+  expect(await position()).toBeCloseTo(initial, 0);
+  let sends = 0;
+  await page.route("**/api/chat/send/*", route => { sends++; return route.abort(); });
+  await field.dispatchEvent("compositionstart");
+  await field.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await field.dispatchEvent("compositionend");
+  await field.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+  await expect(field).toHaveValue("Still composing");
+  await expect(field).toBeFocused();
+  expect(sends).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test("typing and keyboard frames avoid redundant layout and scrolling", async ({ page }) => {
   const { contact, errors } = await openInbox(page, Array.from({ length: 64 }, (_, i) => "History " + i));
   await contact.click();

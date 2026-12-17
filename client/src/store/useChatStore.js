@@ -63,6 +63,11 @@ const sendKeyFor = chat => `sending:${chat.type}:${chat.id}`;
 export const isSendingToSelectedChat = state =>
   Boolean(state.selectedChat && state[sendKeyFor(state.selectedChat)]);
 
+// Text sends can be composed back-to-back. Keep attachment and scheduled
+// actions exclusive until their send completes.
+export const isComposerBusy = state =>
+  Boolean(state.selectedChat && state[sendKeyFor(state.selectedChat)]?.blocking);
+
 let historyRequest = 0;
 
 export const useChatStore = create((set, get) => ({
@@ -85,6 +90,15 @@ export const useChatStore = create((set, get) => ({
   unreadCounts: {}, // { [chatId]: number }
   lastMessages: {}, // { [chatId]: messageObj }
   drafts: {},
+  // If another draft owns the field, keep failed text separate for manual
+  // recovery. Never sync it to other devices or send it automatically.
+  unsentTexts: {},
+  keepUnsentText: (id, text) => set(({ unsentTexts }) => ({
+    unsentTexts: { ...unsentTexts, [id]: [...(unsentTexts[id] || []), text] },
+  })),
+  clearUnsentText: id => set(({ unsentTexts }) => ({
+    unsentTexts: { ...unsentTexts, [id]: unsentTexts[id]?.slice(1) },
+  })),
   loadDrafts: (userId, migrateLegacy = false) => {
     let drafts = {};
     try {
@@ -97,7 +111,7 @@ export const useChatStore = create((set, get) => ({
         localStorage.removeItem("pulse-chat-drafts");
       }
     } catch {}
-    set({ drafts });
+    set({ drafts, unsentTexts: {} });
   },
   archivedChats: (() => {
     try {
@@ -1155,37 +1169,35 @@ export const useChatStore = create((set, get) => ({
       return { success: false, error: "Not authenticated" };
     }
     const sendKey = sendKeyFor(selectedChat);
-    if (get()[sendKey]) return { success: false, error: "Already sending" };
+    const previous = get()[sendKey];
+    if (previous?.blocking) return { success: false, error: "Already sending" };
 
     const tempId = "temp_" + Array.from(
       crypto.getRandomValues(new Uint8Array(16)),
       byte => byte.toString(16).padStart(2, "0")
     ).join("");
-    set({ [sendKey]: { tempId } });
-    // Snapshot last message + reply context for accurate rollback.
-    const prevLastMessage = get().lastMessages?.[selectedChat.id] ?? null;
+    // Reserve the next POST in this conversation before publishing its
+    // optimistic row. Other chats never wait on this queue.
+    let finish;
+    const done = new Promise(resolve => { finish = resolve; });
+    const originalText = messageData.text || "";
+    const blocking = Boolean(!originalText || messageData.scheduledFor || messageData.image ||
+      messageData.file || messageData.audio || messageData.videoNote || messageData.contact ||
+      messageData.location || messageData.poll || messageData.isWhisper || messageData.isAnnouncement);
+    const outgoing = {
+      tempId, done, blocking,
+      pending: { ...previous?.pending, [tempId]: true },
+    };
+    let prevLastMessage = get().lastMessages?.[selectedChat.id] ?? null;
+    let lastConfirmed;
     const prevReplyingTo = replyingTo ?? null;
-    let textToSend = messageData.text || "";
-    const originalText = textToSend;
 
     try {
-      let isEncrypted = false;
-
-      // Encrypt all outgoing message text by default
-      if (textToSend) {
-        const key = getConversationKey(selectedChat, authUser?._id);
-        textToSend = await encryptMessage(textToSend, key);
-        isEncrypted = isEncryptedMessage(textToSend);
-      }
-
-      if (useAuthStore.getState().authUser?._id !== authUser._id) {
-        return { success: false, error: "Account changed" };
-      }
       const payload = {
         ...messageData,
         clientMessageId: tempId,
-        text: textToSend,
-        isEncrypted,
+        text: "",
+        isEncrypted: false,
         expiresIn: messageData.expiresIn !== undefined
           ? messageData.expiresIn
           : (disappearingTimer || get().getChatDefaultDisappearing(selectedChat?.id) || undefined),
@@ -1213,7 +1225,7 @@ export const useChatStore = create((set, get) => ({
         const optimisticMsg = {
           _id: tempId,
           tempId,
-          text: textToSend,
+          text: originalText,
           decryptedText: originalText,
           senderId: {
             _id: authUser?._id,
@@ -1237,17 +1249,36 @@ export const useChatStore = create((set, get) => ({
         };
 
         set((state) => {
-          // Encryption can finish after the user has switched conversations.
+          // An upload may finish after switching conversations.
           const sameChat = state.selectedChat?.id === selectedChat.id && state.selectedChat?.type === selectedChat.type;
           return {
+            [sendKey]: outgoing,
             messages: sameChat ? [...state.messages, optimisticMsg] : state.messages,
             lastMessages: { ...state.lastMessages, [selectedChat.id]: optimisticMsg },
             replyingTo: sameChat && state.replyingTo === replyingTo ? null : state.replyingTo,
           };
         });
         soundManager.playSendSound();
+      } else {
+        set({ [sendKey]: outgoing });
       }
-        
+
+      if (previous) {
+        const prior = await previous.done;
+        if (prevLastMessage?.tempId === previous.tempId) prevLastMessage = prior;
+      }
+      if (useAuthStore.getState().authUser?._id !== authUser._id) {
+        return { success: false, error: "Account changed" };
+      }
+      if (originalText) {
+        const key = getConversationKey(selectedChat, authUser._id);
+        payload.text = await encryptMessage(originalText, key);
+        payload.isEncrypted = isEncryptedMessage(payload.text);
+        if (!payload.isEncrypted) throw new Error("Unable to encrypt message");
+      }
+      if (useAuthStore.getState().authUser?._id !== authUser._id) {
+        return { success: false, error: "Account changed" };
+      }
       const targetId = selectedChat.id || selectedChat._id;
       const endpoint = selectedChat.type === "user" ? `/chat/send/${targetId}` : "/chat/send";
       const res = await axiosInstance.post(endpoint, payload);
@@ -1268,6 +1299,7 @@ export const useChatStore = create((set, get) => ({
           };
         });
       } else {
+        lastConfirmed = msgDataWithDecrypted;
         if (msgDataWithDecrypted?._id) {
           markMessageTickJustSent(msgDataWithDecrypted._id);
         }
@@ -1293,9 +1325,10 @@ export const useChatStore = create((set, get) => ({
       if (useAuthStore.getState().authUser?._id !== authUser._id) return { success: false };
       // The server may have persisted and broadcast the message even when
       // the POST response was lost. Offering a retry would send it twice.
-      const pending = get()[sendKey];
-      if (pending?.tempId === tempId && pending.confirmed) {
-        return { success: true, data: { ...pending.confirmed, decryptedText: originalText } };
+      const confirmed = get()[sendKey]?.pending?.[tempId];
+      if (confirmed?._id) {
+        lastConfirmed = { ...confirmed, decryptedText: originalText };
+        return { success: true, data: lastConfirmed };
       }
       console.error("Error sending message:", error);
       // Remove optimistic placeholder, restore snapshotted last message AND
@@ -1303,9 +1336,10 @@ export const useChatStore = create((set, get) => ({
       set((state) => {
         const sameChat = state.selectedChat?.id?.toString() === selectedChat.id?.toString() && state.selectedChat?.type === selectedChat.type;
         const remaining = sameChat ? state.messages.filter((m) => m._id !== tempId) : state.messages;
+        const restoreReply = sameChat && state[sendKey]?.tempId === tempId && !state.replyingTo;
         const restoredLast = { ...(state.lastMessages || {}) };
         if (idStr(restoredLast[selectedChat.id]?._id) !== tempId) {
-          return { messages: remaining, replyingTo: sameChat ? state.replyingTo ?? prevReplyingTo : state.replyingTo };
+          return { messages: remaining, replyingTo: restoreReply ? prevReplyingTo : state.replyingTo };
         }
         if (prevLastMessage) {
           restoredLast[selectedChat.id] = prevLastMessage;
@@ -1315,12 +1349,20 @@ export const useChatStore = create((set, get) => ({
         return {
           messages: remaining,
           lastMessages: restoredLast,
-          replyingTo: sameChat ? state.replyingTo ?? prevReplyingTo : state.replyingTo,
+          replyingTo: restoreReply ? prevReplyingTo : state.replyingTo,
         };
       });
       return { success: false, error: error.message };
     } finally {
-      if (get()[sendKey]?.tempId === tempId) set({ [sendKey]: false });
+      const queue = get()[sendKey];
+      if (queue?.tempId === tempId) {
+        set({ [sendKey]: false });
+      } else if (queue?.pending?.[tempId]) {
+        const pending = { ...queue.pending };
+        delete pending[tempId];
+        set({ [sendKey]: { ...queue, pending } });
+      }
+      finish(lastConfirmed ?? prevLastMessage);
     }
   },
 
@@ -1555,8 +1597,9 @@ export const useChatStore = create((set, get) => ({
 
       if (isMyMessage && clientMessageId && newMessage._id) {
         const sendKey = sendKeyFor({ type: roomIdStr ? "room" : "user", id: chatId });
-        if (get()[sendKey]?.tempId === clientMessageId) {
-          set({ [sendKey]: { tempId: clientMessageId, confirmed: newMessage } });
+        const queue = get()[sendKey];
+        if (queue?.pending?.[clientMessageId] === true) {
+          set({ [sendKey]: { ...queue, pending: { ...queue.pending, [clientMessageId]: newMessage } } });
         }
       }
 
