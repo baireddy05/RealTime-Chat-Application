@@ -52,6 +52,11 @@ export default function TypingPulseBackground({
       if (!target || e.isComposing || target.type === "password" || target.dataset?.noGlobalRipple === "true") return;
       if (typeof e.inputType === "string" && e.inputType.startsWith("delete")) return;
 
+      // The compact composer already emits a local echo for the default style.
+      // Avoid measuring the caret and compositing a second full-screen effect.
+      if (animationStyle === "ripple" && window.innerWidth < MOBILE_BREAKPOINT &&
+          target.closest?.(".composer-field")) return;
+
       const isInput =
         target.tagName === "INPUT" ||
         target.tagName === "TEXTAREA" ||

@@ -29,6 +29,74 @@ async function openInbox(page: import("@playwright/test").Page, history: string[
   return { user, friend, contact, errors };
 }
 
+test("chat menus and prompts share glass, with safe dismissal and an optional report reason", async ({ page, isMobile }, info) => {
+  const { contact, errors } = await openInbox(page);
+  const submissions: string[] = [];
+  await page.route("**/api/friends/{block,report}/**", route => {
+    submissions.push(route.request().postData() || "");
+    return route.fulfill({ json: {} });
+  });
+  const menu = page.locator(".inbox-context-menu");
+  const prompt = page.locator("dialog.pulse-prompt");
+  await contact.click({ button: "right" });
+  await expect(menu).toHaveCSS("background-image", /radial-gradient/);
+  await menu.getByText("Block Ava Roy").click();
+  await expect(prompt).toHaveCSS("background-image", /radial-gradient/);
+  await expect(prompt.getByText("Cancel")).toBeFocused();
+  if (process.env.PULSE_UI_SHOTS) await page.screenshot({path: "node_modules/pulse-confirm-" + info.project.name + ".png", scale:"css", animations:"disabled"});
+  await page.keyboard.press("Escape");
+  await expect(prompt).toHaveCount(0);
+  await expect(menu).toBeVisible();
+  await menu.getByText("Report spam").click();
+  await prompt.getByRole("textbox").fill("do not send");
+  if (isMobile) await page.goBack();
+  else await prompt.getByText("Cancel").click();
+  await expect(prompt).toHaveCount(0);
+  expect(submissions).toEqual([]);
+  await menu.getByText("Report spam").click();
+  await expect(prompt.getByRole("textbox")).toHaveValue("");
+  await prompt.getByRole("textbox").fill("Spam");
+  await prompt.getByRole("button", { name: "Report" }).click();
+  await expect.poll(() => submissions).toEqual([JSON.stringify({ reason: "Spam" })]);
+  expect(errors).toEqual([]);
+});
+
+test("glass survives panel, attachment, and chat menu overrides", async ({ page, isMobile }, info) => {
+  const { contact, errors } = await openInbox(page);
+  test.setTimeout(150000);
+  const check = async (selector: string, name: string) => {
+    const panel = page.locator(selector);
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveCSS("background-image", /radial-gradient/);
+    await expect(panel).toHaveCSS("box-shadow", /inset/);
+    if (process.env.PULSE_UI_SHOTS) await page.screenshot({path:"node_modules/pulse-" + name + "-" + info.project.name + ".png", scale:"css", animations:"disabled"});
+  };
+  await page.getByTitle("More options", {exact:true}).click();
+  await page.locator(".inbox-menu-content").getByText("Settings").click();
+  await check("[data-panel=Settings]", "settings");
+  await expect(page.locator(".panel-overlay:has([data-panel=Settings])")).toHaveCSS("backdrop-filter", /blur/);
+  await page.locator("[data-panel=Settings]").getByRole("button", { name: /Arctic Daylight/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await check("[data-panel=Settings]", "light-settings");
+  await page.getByRole("button", {name:"Done", exact:true}).click();
+  await contact.click();
+  await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles({
+    name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not a photo"),
+  });
+  await expect(page.locator(".pulse-prompt")).toContainText("Please select an image file");
+  await page.getByRole("button", {name:"OK", exact:true}).click();
+  await page.locator("[data-bubble]").last().click({button:"right"});
+  await check("dialog.message-sheet section", "message-menu");
+  await page.locator("dialog.message-sheet").getByLabel("Close", {exact:true}).click();
+  await page.locator("#attach-button").click();
+  await check("#attach-menu-popover", "attachments");
+  await page.locator("#attach-menu-popover .attach-heading button").click();
+  await page.getByTitle("Thread details").click();
+  await check("[data-chat-menu]", "thread-menu");
+  if (isMobile) await page.goBack();
+  expect(errors).toEqual([]);
+});
+
 test("a draft update in a large inbox leaves unrelated rows alone", async ({ page, isMobile }) => {
   test.skip(isMobile);
   await page.addInitScript(() => {
@@ -239,6 +307,47 @@ test("navigation, interruptions and reduced motion", async ({ page, isMobile }) 
 });
 
 
+test("long chats open with a bounded window and keep the reading position when expanding", async ({ page, isMobile }) => {
+  const { contact, errors } = await openInbox(page, Array.from({ length: 90 }, (_, i) => "Older " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  const rows = thread.locator('[id^="msg-"]');
+  const initial = await rows.count();
+  expect(initial).toBeLessThanOrEqual(isMobile ? 20 : 36);
+  if (isMobile) await expect(thread.locator("[data-quick-actions]")).toHaveCount(0);
+  await thread.evaluate(el => {
+    el.dispatchEvent(new WheelEvent("wheel", { deltaY: -180, bubbles: true }));
+    el.scrollTop = 50;
+  });
+  const anchor = thread.getByText("Older " + (93 - initial), { exact: true });
+  const position = () => anchor.evaluate(el => el.getBoundingClientRect().top);
+  const before = await position();
+  await expect.poll(() => rows.count()).toBeGreaterThan(initial);
+  await expect.poll(async () => Math.abs((await position()) - before)).toBeLessThan(2);
+  await thread.getByRole("button", { name: /Show earlier messages/ }).click();
+  await expect(thread.getByText("Older 15", { exact: true })).toBeAttached();
+  expect(errors).toEqual([]);
+});
+
+test("a pin outside the opening window jumps to the original message", async ({ page }) => {
+  const { contact, errors } = await openInbox(page, Array.from({ length: 78 }, (_, i) => "Item " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  const original = thread.getByText("Item 7", { exact: true });
+  await expect(original).toHaveCount(0);
+  await page.evaluate(async () => {
+    const { useChatStore } = await import("/src/store/useChatStore.js");
+    const rows = useChatStore.getState().messages;
+    useChatStore.setState({ messages: rows.map((row, i) => i === 7 ? { ...row, isPinned: true } : row) });
+  });
+  await page.getByText("PINNED", { exact: true }).click();
+  await expect(original).toBeInViewport();
+  await expect(page.getByTitle("Scroll to bottom")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("typing and keyboard frames avoid redundant layout and scrolling", async ({ page }) => {
   const { contact, errors } = await openInbox(page, Array.from({ length: 64 }, (_, i) => "History " + i));
   await contact.click();
@@ -368,5 +477,95 @@ test("composer grows and shrinks, and keeps one bubble through send confirmation
   await field.fill("One\nTwo\nThree");
   await expect.poll(inputHeight).toBe(82);
   expect(await thread.evaluate(el => el.scrollTop)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("shared motion moves controls without tweening layout or blur", async ({ page }) => {
+  const { contact } = await openInbox(page);
+  await page.evaluate(() => {
+    const expensive = new Set<string>();
+    window.addEventListener("transitionrun", e => {
+      if (/^(?:width|height|max-width|max-height|box-shadow|left|top|backdrop-filter)$/.test(e.propertyName)) {
+        expensive.add(e.propertyName);
+      }
+    });
+    Reflect.set(window, "expensiveTransitions", expensive);
+  });
+  const filters = page.locator(".inbox-filters");
+  await filters.getByText("Unread", { exact: true }).click();
+  await filters.getByText("All", { exact: true }).click();
+  await contact.click();
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  await field.fill("First line\nSecond line\nThird line");
+  await expect(field).toHaveCSS("height", "82px");
+  const send = page.getByRole("button", { name: "Send message", exact: true });
+  await expect(send).toBeVisible();
+  await expect.poll(() => field.evaluate(el => {
+    const tools = el.closest(".composer-shell")!.querySelectorAll(".composer-actions > button:not([inert]), .composer-primary");
+    return [...tools].filter(tool => tool.clientWidth).every(tool => tool.getBoundingClientRect().left >= el.getBoundingClientRect().right - 1);
+  })).toBeTruthy();
+  await field.fill("");
+  await expect(field).toHaveCSS("height", "38px");
+  expect(await page.evaluate(() => [...Reflect.get(window, "expensiveTransitions")])).toEqual([]);
+});
+
+test("story playback holds its place and advances from a single continuous animation", async ({ page, isMobile }) => {
+  const { user, errors } = await openInbox(page);
+  await page.route("**/api/statuses", route => route.fulfill({ json: ["Morning walk", "Coffee stop"].map((text, i) => ({
+    _id: String(i + 1).padStart(24, "d"), userId: user._id, text, createdAt: new Date().toISOString(),
+  })) }));
+  await page.evaluate(async () => {
+    const { useChatStore } = await import("/src/store/useChatStore.js");
+    await useChatStore.getState().getStatuses();
+  });
+  await page.locator(isMobile ? '[data-mobile-nav="updates"]' : '[data-rail-tab="updates"]').click();
+  await page.getByText("View all", { exact: true }).first().click();
+  const progress = page.locator(".story-progress");
+  await expect(progress).toBeVisible();
+  await progress.dispatchEvent("mousedown");
+  const state = () => progress.evaluate(el => el.getAnimations()[0]?.playState);
+  await expect.poll(state).toBe("paused");
+  await progress.evaluate(el => { el.getAnimations()[0].currentTime = 2500; });
+  await expect.poll(() => progress.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)).toBeCloseTo(.5);
+  await progress.dispatchEvent("mouseup");
+  await expect.poll(state).toBe("running");
+  await progress.evaluate(el => el.getAnimations()[0].finish());
+  await expect(page.locator(".story-stage")).toContainText("Coffee stop");
+  expect(errors).toEqual([]);
+});
+
+test("voice note animation follows playback, speed, pause and seeking", async ({ page }) => {
+  const { contact, errors } = await openInbox(page);
+  await contact.click();
+  await expect(page.locator("[data-thread-scroll]").getByText("Yes! Meet at the bridge?")).toBeVisible();
+  await page.evaluate(async () => {
+    const { useChatStore } = await import("/src/store/useChatStore.js");
+    const samples = 8000 * 20;
+    const data = new ArrayBuffer(44 + samples);
+    const view = new DataView(data);
+    const text = (at: number, s: string) => [...s].forEach((c,i) => view.setUint8(at+i,c.charCodeAt(0)));
+    text(0, "RIFF"); view.setUint32(4, samples + 36, true); text(8, "WAVEfmt ");
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, 8000, true); view.setUint32(28, 8000, true);
+    view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+    text(36, "data"); view.setUint32(40, samples, true);
+    new Uint8Array(data, 44).fill(128);
+    const audio = URL.createObjectURL(new Blob([data], { type: "audio/wav" }));
+    const rows = useChatStore.getState().messages;
+    useChatStore.setState({ messages: [{ ...rows[0], text: "", decryptedText: "", audio }] });
+  });
+  const play = page.getByTitle("Play voice note");
+  await play.click();
+  const timeline = () => page.locator("[data-bubble] audio").evaluate(el => {
+    const clock = el.parentElement!.getAnimations({ subtree: true }).find(a => (a.effect as KeyframeEffect).getKeyframes().some(f => f.clipPath));
+    return [clock?.playState, clock?.playbackRate, clock?.currentTime];
+  });
+  await expect.poll(async () => (await timeline())[0]).toBe("running");
+  await page.getByTitle("Change playback speed").click();
+  await expect.poll(async () => (await timeline())[1]).toBe(1.5);
+  await page.getByTitle("Pause", {exact:true}).click();
+  await expect.poll(async () => (await timeline())[0]).toBeFalsy();
+  await page.locator("[data-bubble] audio").evaluate((el: HTMLAudioElement) => { el.currentTime = 10; });
+  await expect(page.locator("[data-bubble] [aria-hidden=true][style*=clip-path]")).toHaveCSS("clip-path", /50%/);
   expect(errors).toEqual([]);
 });

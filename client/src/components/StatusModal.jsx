@@ -1,21 +1,55 @@
 import { statusBackground } from "../lib/statusColors";
 import ChatAvatar from "./ChatAvatar";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { X, ChevronRight, ChevronLeft, Trash2, MessageCircle, Eye, Loader } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { useBackHandler } from "../lib/backNavigation";
 
+// The active story owns one browser timeline. Holding or viewing the audience
+// pauses that same timeline, even when the server refreshes the stories.
+function StoryProgress({ paused, advance }) {
+  const bar = useRef(null);
+  const animation = useRef(null);
+  const next = useRef(advance);
+  useLayoutEffect(() => { next.current = advance; }, [advance]);
+  useLayoutEffect(() => {
+    const clock = bar.current.animate(
+      [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
+      { duration: 5000, fill: "both" }
+    );
+    animation.current = clock;
+    clock.onfinish = () => next.current();
+    return () => {
+      clock.onfinish = null;
+      clock.cancel();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const sync = () => {
+      const clock = animation.current;
+      if (clock.playState === "finished") return;
+      if (paused || document.hidden) clock.pause();
+      else clock.play();
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [paused]);
+  return <div ref={bar} className="story-progress h-full w-full bg-white origin-left" />;
+}
+
 const StatusModal = ({ onClose, initialViewer = null }) => {
-  const { authUser } = useAuthStore();
-  const { networkStatuses: networkPersons, myStatuses: myStories, deleteStatus, getStatuses, viewStatus, getStatusViewers, setSelectedChat } = useChatStore();
+  const authUser = useAuthStore(s => s.authUser);
+  const networkPersons = useChatStore(s => s.networkStatuses);
+  const myStories = useChatStore(s => s.myStatuses);
+  const { deleteStatus, getStatuses, viewStatus, getStatusViewers, setSelectedChat } = useChatStore.getState();
 
   useEffect(() => {
     getStatuses();
   }, [getStatuses]);
 
   const [activeViewer, setActiveViewer] = useState(initialViewer);
-  const [storyProgress, setStoryProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
   // Viewers panel state (own stories)
@@ -60,7 +94,6 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
         ...curr,
         storyIndex: curr.storyIndex + 1,
       }));
-      setStoryProgress(0);
     } else {
       if (activeViewer.type === "my") {
         if (networkPersons.length > 0) {
@@ -76,10 +109,8 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
               storyIndex: 0,
             });
           }
-          setStoryProgress(0);
         } else {
           setActiveViewer(null);
-          setStoryProgress(0);
         }
       } else {
         // Skip persons whose stories emptied (deleted while viewing).
@@ -93,10 +124,8 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
             personIndex: next,
             storyIndex: 0,
           });
-          setStoryProgress(0);
         } else {
           setActiveViewer(null);
-          setStoryProgress(0);
         }
       }
     }
@@ -110,7 +139,6 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
         ...curr,
         storyIndex: curr.storyIndex - 1,
       }));
-      setStoryProgress(0);
     } else {
       if (activeViewer.type === "network") {
         if (activeViewer.personIndex > 0) {
@@ -122,14 +150,12 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
             personIndex: prevPersonIndex,
             storyIndex: prevPersonStories.length - 1,
           });
-          setStoryProgress(0);
         } else if ((myStories || []).length > 0) {
           setActiveViewer({
             type: "my",
             personIndex: 0,
             storyIndex: myStories.length - 1,
           });
-          setStoryProgress(0);
         }
       }
     }
@@ -140,7 +166,6 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
       if (e.key === "Escape") {
         if (activeViewer) {
           setActiveViewer(null);
-          setStoryProgress(0);
         } else {
           onClose();
         }
@@ -167,27 +192,6 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
     // Record the view server-side for the owner's viewers list once per viewed story
     viewStatus(activeStory.id);
   }, [activeViewer?.type, activeStory?.id, viewStatus]);
-
-  useEffect(() => {
-    // Paused while the viewers panel is open, so the story doesn't advance
-    // underneath the "Viewed by" list.
-    if (!activeViewer || !activeStory || isPaused || showViewers) return;
-
-    const timer = setInterval(() => {
-      setStoryProgress((prev) => Math.min(100, prev + 2));
-    }, 100);
-
-    return () => clearInterval(timer);
-  }, [activeViewer, activeStory, isPaused, showViewers]);
-
-  useEffect(() => {
-    if (storyProgress >= 100 && activeViewer && activeStory && !isPaused && !showViewers) {
-      queueMicrotask(() => {
-        setStoryProgress(0);
-        goToNextStory();
-      });
-    }
-  }, [storyProgress, activeViewer, activeStory, isPaused, showViewers, goToNextStory]);
 
   // Reset the viewers panel whenever the viewed story changes
   useEffect(() => {
@@ -227,13 +231,11 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
       const updated = myStories.filter((s) => s.id !== storyId);
       if (updated.length === 0) {
         setActiveViewer(null);
-        setStoryProgress(0);
       } else if (activeViewer?.storyIndex >= updated.length) {
         setActiveViewer((curr) => ({
           ...curr,
           storyIndex: updated.length - 1,
         }));
-        setStoryProgress(0);
       }
     } catch (error) {
       console.error("Failed to delete status", error);
@@ -252,6 +254,8 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
           onClick={(e) => e.stopPropagation()}
           onMouseDown={() => setIsPaused(true)}
           onMouseUp={() => setIsPaused(false)}
+          onMouseLeave={() => setIsPaused(false)}
+          onTouchCancel={() => setIsPaused(false)}
           onTouchStart={() => setIsPaused(true)}
           onTouchEnd={() => setIsPaused(false)}
         >
@@ -285,18 +289,9 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
           <div className="flex gap-1.5 w-full z-20">
             {activePerson.stories.map((s, idx) => (
               <div key={s.id} className="flex-1 h-1 bg-white/25 rounded-full overflow-hidden">
-                <div
-                  className="h-full w-full bg-white origin-left transition-transform duration-100 ease-linear"
-                  style={{
-                    transform: `scaleX(${
-                      idx < activeViewer.storyIndex
-                        ? 1
-                        : idx === activeViewer.storyIndex
-                        ? Math.max(0, Math.min(1, storyProgress / 100))
-                        : 0
-                    })`,
-                  }}
-                />
+                {idx < activeViewer.storyIndex && <div className="h-full w-full bg-white" />}
+                {idx === activeViewer.storyIndex &&
+                  <StoryProgress paused={isPaused || showViewers} advance={goToNextStory} />}
               </div>
             ))}
           </div>
@@ -349,7 +344,6 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
                 type="button"
                 onClick={() => {
                   setActiveViewer(null);
-                  setStoryProgress(0);
                 }}
                 className="p-1.5 rounded-full hover:bg-black/25 text-white transition-colors"
                 title="Close"
@@ -442,7 +436,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
           {/* Viewers bottom sheet (own stories) */}
           {showViewers && activeViewer.type === "my" && (
             <div
-              className="absolute inset-x-0 bottom-0 z-30 max-h-[48%] overflow-y-auto bg-black/75 backdrop-blur-xl rounded-t-3xl p-4 animate-slideUp"
+              className="story-viewers absolute inset-x-0 bottom-0 z-30 max-h-[48%] overflow-y-auto bg-black/75 backdrop-blur-xl rounded-t-3xl p-4 animate-slideUp"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between mb-2">

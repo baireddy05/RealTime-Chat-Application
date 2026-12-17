@@ -219,9 +219,19 @@ body, #root, #root .font-sans, input, textarea, button {
 .composer-field {
   flex: 1; min-width: 0; position: relative; align-self: center;
   height: var(--field-height, 38px);
-  transition: height 165ms var(--ease-surface);
+
 }
 .composer-field textarea { display: block; height: 100%; }
+@supports (field-sizing: content) {
+  .composer-field { height: auto; }
+  .composer-field textarea {
+    field-sizing: content;
+    height: auto;
+    min-height: 38px;
+    max-height: 136px;
+  }
+  .composer-field textarea:placeholder-shown { height: 38px; }
+}
 .composer-shell :is(textarea, .composer-measure) { font-size: 16px; line-height: 22px; }
 .composer-measure {
   position: absolute; inset: 0 0 auto; min-height: 38px; max-height: 136px;
@@ -246,12 +256,26 @@ body, #root, #root .font-sans, input, textarea, button {
   opacity: 0; pointer-events: none; transform: translateY(-5px) scale(.62) rotate(12deg);
 }
 .composer-primary > [data-primary=send][inert] { transform: translateY(5px) scale(.62) rotate(-24deg); }
-.composer-actions > .composer-secondary {
-  overflow: hidden;
-  transition: width 190ms var(--ease-surface), opacity 130ms ease, scale 190ms var(--ease-surface);
+/* Reclaim space once. The tools slide across that space on their own layers,
+   keeping the send target fixed and the text measure stable throughout. */
+.composer-actions {
+  --tools-offset: 0px;
+  --video-slot: 0px;
+  --voice-slot: var(--control-size);
+  margin-left: calc(-1 * var(--tools-offset));
+  pointer-events: none;
 }
+@media (min-width:640px) { .composer-actions { --video-slot: var(--control-size); } }
+.composer-actions:has(.video-note[inert]) { --tools-offset: var(--video-slot); }
+.composer-actions:has(.dictate[inert]) { --tools-offset: calc(var(--video-slot) + var(--voice-slot)); }
+.composer-shell .composer-actions > button {
+  translate: var(--tools-offset) 0;
+  transition: translate 210ms var(--ease-surface), opacity 135ms ease, scale 185ms var(--ease-bounce);
+}
+.composer-actions > :is(button:not([inert]), .composer-primary) { pointer-events: auto; }
+.composer-shell .composer-actions > .dictate:not([inert]) { translate: 0; }
+.composer-actions > .composer-secondary[inert] { opacity: 0; scale: .78; pointer-events: none; }
 .composer-secondary > svg { flex: none; }
-.composer-actions > .composer-secondary[inert] { width: 0; opacity: 0; scale: .78; pointer-events: none; }
 #attach-menu-popover { width: calc(100% - 20px); max-height: 65dvh; overflow-y: auto; border-radius: 24px; padding: 14px; }
 #attach-menu-popover button { min-height: 48px; font-size: 13px; }
 #attach-menu-popover button > span { font-size: 13px; }
@@ -271,6 +295,7 @@ body, #root, #root .font-sans, input, textarea, button {
 :is(.inbox-nav button, .composer-shell button, .account-panel button):active { opacity: .78; }
 @media (max-width: 369px) {
   .thread-head .animate-header-flow { gap: 6px; }
+  .composer-actions:has(button[data-timer]) { --voice-slot: 0px; }
   .composer-actions > button[data-timer] ~ button[aria-label="Dictate message"]:not(.animate-pulse) { display: none; }
   .thread-avatar { width: 32px; height: 32px; }
   .inbox-head h1 { font-size: 24px; margin-left: 5px; }

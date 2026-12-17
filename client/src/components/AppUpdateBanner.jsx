@@ -60,8 +60,8 @@ export default function AppUpdateBanner() {
             <div className="space-y-1">
               <div className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
                 <div
-                  className="h-full bg-accent-primary transition-all duration-150"
-                  style={{ width: `${Math.max(4, apkProgress)}%` }}
+                  className="h-full bg-accent-primary origin-left transition-transform duration-150"
+                  style={{ transform: `scaleX(${Math.max(4, apkProgress) / 100})` }}
                 />
               </div>
               <p className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 text-right">

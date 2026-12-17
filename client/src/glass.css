@@ -9,12 +9,12 @@
   --rim: color-mix(in srgb,var(--mobile-ink) 12%,transparent);
   --mist: color-mix(in srgb,var(--mobile-ink) 7%,transparent);
   --mist-hover: color-mix(in srgb,var(--jewel) 13%,transparent);
-  --edge: #ffffff28;
+  --edge: #ffffff50;
   --shade: #100c0859;
   --glint: inset 0 1px 0 var(--edge),inset 0 -1px 0 #ffffff26,
-    inset 1px 0 4px #ffffff12,inset -1px 0 3px #ffffff0d;
+    inset 1px 2px 5px #ffffff16,inset -1px -1px 3px #ffffff0d;
   --floating: var(--glint),0 2px 4px #140f0b0a,0 10px 28px -14px var(--shade);
-  --caustic: color-mix(in srgb,var(--pearl) 12%,transparent);
+  --caustic: color-mix(in srgb,var(--pearl) 17%,transparent);
   --film: linear-gradient(131deg,#ffffff85 1%,#ffffff34 17%,#ffffff14 35%,transparent 58%,#ffffff39 76%,#ffffff69 96%);
   --frost: var(--mobile-page);
   --input-frost: rgb(var(--bg-input-rgb));
@@ -31,15 +31,26 @@
   --sculpture: url("./assets/smoked-glass.webp");
   --sculpture-filter: grayscale(.85);
   --tide: url("./assets/tide.svg");
-  --polish: radial-gradient(ellipse 86% 64% at 9% 0%,#ffffff22,transparent 66%),
-    radial-gradient(ellipse 66% 65% at 91% 104%,var(--caustic),transparent 72%);
+  /* A narrow reflection along the curved top, a softer return at the foot.
+     These are background layers, so labels and icons keep their full contrast. */
+  --highlight: #ffffff38;
+  --polish: radial-gradient(ellipse 75% 58% at 8% -10%,var(--highlight),transparent 75%),
+    radial-gradient(ellipse 65% 50% at 97% 114%,var(--caustic),transparent 87%);
+  --sheen: linear-gradient(118deg,#ffffff0c,transparent 24%,transparent 66%,#ffffff08 83%,transparent);
+  --sheet-glass: var(--polish),var(--sheen),var(--sheet-frost);
+  --dark-polish: radial-gradient(ellipse 68% 60% at 10% -10%,#ffffff38,transparent 80%),
+    radial-gradient(ellipse 60% 48% at 94% 110%,#ffffff18,transparent);
+  --dark-glass: var(--dark-polish),rgb(29 27 25 / .84);
+  --dark-edge: inset 0 1px #ffffff4a,inset 0 -1px #ffffff20,inset 1px 2px 4px #ffffff0f;
+  --modal-shade: rgb(13 11 9 / .38);
   --lens: radial-gradient(ellipse 64% 46% at 12% -10%,#ffffff77,transparent 94%),
     radial-gradient(ellipse 60% 53% at 88% 114%,var(--caustic),transparent),
     linear-gradient(135deg,#ffffff13,transparent 43%,transparent 67%,#ffffff0b);
-  --enamel: linear-gradient(180deg,#ffffff0c,transparent),var(--mobile-action);
+  --enamel: var(--dark-polish),var(--mobile-action);
   --panel-glass: var(--polish),var(--frost);
-  --orb: inset 0 1px 0 #ffffff30,0 2px 6px #100c081a;
-  --bubble-glint: inset 0 1px 0 #ffffff1c,0 2px 5px #130d080e;
+  --orb: var(--dark-edge),0 2px 6px #100c081a;
+  --bubble-glint: inset 0 1px 0 #ffffff36,inset 0 4px 7px -5px #ffffff26,0 2px 5px #130d080e;
+  --bubble-polish: radial-gradient(ellipse 76% 48% at 16% -5%,#ffffff17,transparent 85%);
 }
 :root[data-ui-theme=midnight] { --sculpture-filter: saturate(.88); }
 :root[data-theme=light] {
@@ -53,8 +64,9 @@
   --film: linear-gradient(131deg,white 2%,#ffffff88 26%,#ffffff2e 50%,#ffffff80 77%,white 98%);
   --shade: color-mix(in srgb,var(--depth) 21%,transparent);
   --glint: inset 0 1px 0 var(--edge),inset 0 -1px 0 #ffffff74,inset 0 0 7px #ffffff26;
-  --polish: radial-gradient(ellipse 78% 64% at 10% 0%,#ffffff55,transparent 74%),
-    radial-gradient(ellipse 64% 65% at 91% 104%,#ffffff50,transparent 72%);
+  --highlight: #ffffffef;
+  --sheen: linear-gradient(118deg,#ffffff37,transparent 32%,transparent 68%,#ffffff33 88%,transparent);
+  --modal-shade: rgb(34 28 20 / .23);
   --glass-brightness: 1.08;
   --bubble-glint: inset 0 1px 0 #ffffff65,inset 0 4px 7px -5px #ffffff51,
     inset 0 -1px 2px #0000000d,0 5px 13px -6px var(--shade);
@@ -66,7 +78,7 @@
     --frost: color-mix(in srgb,var(--mobile-page) 24%,transparent);
     --input-frost: color-mix(in srgb,rgb(var(--bg-input-rgb)) 24%,transparent);
     --rail-frost: color-mix(in srgb,rgb(var(--bg-rail-rgb)) 24%,transparent);
-    --sheet-frost: color-mix(in srgb,var(--mobile-page) 67%,transparent);
+    --sheet-frost: color-mix(in srgb,var(--mobile-page) 70%,transparent);
     --bubble-in-opacity: .58;
     --bubble-out-opacity: .9;
   }
@@ -77,6 +89,15 @@
   [data-conversation]:not([data-conversation=default]),[data-conversation][data-wallpaper] {
     --bubble-in-opacity: .72;
     --bubble-out-opacity: 1;
+  }
+}
+/* WebKit can report blur support but skip compositing it across modal layers.
+   Give text a denser tint there while retaining the reflections and rim. */
+@supports (-webkit-backdrop-filter: blur(1px)) {
+  :root {
+    --sheet-frost: color-mix(in srgb,var(--mobile-page) 96%,transparent);
+    --frost: color-mix(in srgb,var(--mobile-page) 78%,transparent);
+    --dark-glass: var(--dark-polish),rgb(29 27 25 / .96);
   }
 }
 .rail-hint {
@@ -136,7 +157,6 @@
   background: var(--enamel);
   box-shadow: var(--orb);
 }
-.inbox .inbox-filters > span { background: var(--mobile-tint) !important; }
 .inbox .inbox-filters button { color: var(--mobile-soft); font-weight: 550; }
 .inbox .inbox-filters button[aria-pressed=true] { color: var(--mobile-ink); font-weight: 700; }
 .pulse-workspace .inbox .inbox-row[data-current=true] {
@@ -163,8 +183,11 @@
   -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
 }
 .panel-overlay [data-panel],.panel-overlay .preview-panel,dialog[data-inbox-menu],
-dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker-popover,[data-composer-options] {
-  background: var(--polish),var(--sheet-frost);
+dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker-popover,[data-composer-options],
+.pulse-workspace .animate-composer-tray,.update-notice > div,.pulse-workspace .inbox-popover,
+.pulse-workspace .empty-thread,dialog.pulse-prompt,.inbox-context-menu,body #pulse-exit-toast,
+.thread-transcript [title="Scroll to bottom"] {
+  background: var(--sheet-glass);
   border: 1px solid var(--rim);
   box-shadow: var(--floating);
   -webkit-backdrop-filter: var(--sheet-blur); backdrop-filter: var(--sheet-blur);
@@ -219,7 +242,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 }
 .composer-primary::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: var(--mobile-accent); opacity: 0; transition: opacity 195ms var(--ease-flow);
+  background: var(--dark-polish),var(--mobile-accent); opacity: 0; transition: opacity 195ms var(--ease-flow);
 }
 .composer-shell[data-ready=true] .composer-primary::before { opacity: 1; }
 .composer-primary [data-primary=send] { position: relative; color: var(--mobile-page); }
@@ -229,9 +252,12 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 }
 .composer-shell textarea { color: var(--mobile-ink); }
 .composer-shell textarea::placeholder,.inbox-head .search-pill-bounce input::placeholder { color: var(--glass-secondary-ink); }
-.composer-dock-wrapper .composer-shell[data-focused=true] {
-  box-shadow: var(--floating),0 0 0 1px var(--mobile-accent) !important;
+.composer-dock-wrapper .composer-shell[data-focused=true] { box-shadow: var(--floating) !important; }
+.composer-shell::before {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--mobile-accent); opacity: 0; transition: opacity 155ms var(--ease-flow);
 }
+.composer-shell[data-focused=true]::before { opacity: 1; }
 .thread-transcript { --composer-overlap: 44px; --header-overlap: 0px; margin-block: calc(-1 * var(--header-overlap)) calc(-1 * var(--composer-overlap)); }
 .thread-head + .thread-transcript[data-empty=false] { --header-overlap: 38px; }
 .thread-transcript[data-empty=true] { --composer-overlap: 0px; }
@@ -357,11 +383,11 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: var(--bubble-incoming-surface);
+  background: var(--bubble-polish),var(--bubble-incoming-surface);
   opacity: var(--bubble-in-opacity);
 }
 :is(.message-bubble-touch[data-bubble=out],.preview-transcript p[data-out])::before {
-  background: var(--bubble-outgoing-gradient);
+  background: var(--bubble-polish),var(--bubble-outgoing-gradient);
   opacity: var(--bubble-out-opacity);
 }
 [data-conversation][data-wallpaper] :is(.thread-person,.thread-actions,.composer-shell,#attach-button,.thread-head:has(input)) {
@@ -375,15 +401,24 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 }
 .panel-overlay .preview-panel [data-preview-chat] form button,
 .panel-overlay [data-panel] .settings-footer button,
-.panel-overlay .theme-preview button[aria-pressed=true],
 .panel-overlay [data-panel] button[type=submit] {
   background: var(--enamel) !important; color: white; box-shadow: var(--orb);
 }
 .message-bubble-touch .bubble-time :is(.tick-svg,.tick-read) { filter: none; }
-.pulse-workspace .chat-date-pill { background: var(--sheet-frost); border: 1px solid var(--rim); color: var(--glass-secondary-ink); }
-.panel-overlay {
-  background: #16130f47;
-  -webkit-backdrop-filter: var(--sheet-blur); backdrop-filter: var(--sheet-blur);
+.pulse-workspace .chat-date-pill { background: var(--sheet-glass); border: 1px solid var(--rim); color: var(--glass-secondary-ink); box-shadow: var(--glint); }
+/* Blur at the overlay boundary. Animated layout wrappers can isolate a
+   panel's backdrop, letting the text behind it show through unblurred. */
+.panel-overlay, .story-stage, .message-sheet::backdrop, dialog[data-inbox-menu]::backdrop,
+dialog.pulse-prompt::backdrop, .chat-menu-scrim {
+  background: var(--modal-shade);
+}
+.panel-overlay, .preview-overlay {
+  -webkit-backdrop-filter: var(--sheet-blur);
+  backdrop-filter: var(--sheet-blur);
+}
+.panel-overlay [data-panel], .panel-overlay .preview-panel {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .panel-overlay [data-panel] > .border-b:first-child,.preview-panel > :first-child {
   background: linear-gradient(115deg,var(--water),transparent); border-color: var(--rim);
@@ -398,8 +433,129 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 .panel-overlay .theme-sample::after { background-image: var(--lens); box-shadow: inset 0 1px #ffffff54; }
 .panel-overlay .theme-options button:not([aria-pressed=true]) { background: var(--mist); border-color: var(--rim); }
 .panel-overlay .settings-body .theme-preview { background: var(--mist); border: 1px solid var(--rim); border-radius: 22px; }
-.panel-overlay .settings-body .theme-preview button[aria-pressed=true] { background: var(--mobile-action); color: white; }
-.account-panel { background: radial-gradient(ellipse at top right,var(--water),transparent 52%),var(--sheet-frost); }
+.panel-overlay .settings-body .theme-preview button[aria-pressed=true],
+.panel-overlay .settings-body .theme-preview button:not([aria-pressed]) { background: var(--enamel); color: white; box-shadow: var(--orb); }
+
+/* Nested controls catch the edges of the parent sheet. Avoid stacking more
+   filters on scrollable lists, controls, or each message in a transcript. */
+.panel-overlay [data-panel] :is(.panel-actions, .settings-footer, .panel-tabs, .theme-preview),
+.settings-body :is(.space-y-3, .space-y-4) > div.rounded-2xl.border,
+.panel-overlay [data-panel] :is(button[title="Close"], button[aria-label="Close"], button[title="Close Modal"]),
+.panel-overlay .panel-tabs button[aria-pressed=true],
+.panel-overlay .status-choices button, .panel-overlay .member-options button,
+.panel-overlay [data-panel=Remind] .space-y-1\.5 > button,
+.panel-overlay [data-panel=MessageInfo] .space-y-3 > div,
+.panel-overlay :is([data-panel=Tasks],[data-panel=Thread],[data-panel=ScheduledMessages],[data-panel=Starred],[data-panel=QuickNotes]) .overflow-y-auto > .rounded-2xl,
+.inbox-menu-content .inbox-close, .inbox-menu-content footer button,
+.message-sheet :is(.message-emotes,header button,.message-delete button,.message-remove),
+#attach-menu-popover .grid button, #attach-menu-popover > div:last-child button,
+.attach-heading button, [data-composer-options] > button,
+#media-picker-popover > div:first-child, .lock-screen button, .lock-screen > div:first-child,
+.pulse-error button, .update-notice button:not([title]) {
+  background-image: var(--polish);
+  box-shadow: var(--glint);
+}
+.panel-overlay [data-panel] :is(input:not([type=color],[type=checkbox],[type=file],[type=radio],[type=range]), textarea, select),
+#media-picker-popover input, dialog.pulse-prompt input {
+  background: var(--sheen),var(--mist);
+  border-color: var(--rim);
+  box-shadow: inset 0 2px 5px #0e0a0610,inset 0 -1px var(--edge);
+}
+.panel-overlay [data-panel] :is(input,textarea,select):focus-visible, dialog.pulse-prompt input:focus-visible {
+  outline: 2px solid var(--mobile-accent);
+  outline-offset: -2px;
+}
+.snippet-editor {
+  background: var(--dark-polish), #1b1918;
+  color: #b8b2ac;
+  font-size: 16px;
+}
+.panel-overlay [data-panel] .snippet-editor textarea {
+  background: transparent;
+  color: #fffaf4;
+  box-shadow: none;
+}
+.panel-overlay [data-panel] .snippet-editor textarea::placeholder { color: #b8b2ac; }
+.pulse-workspace [data-chat-pane] > .animate-slideDown {
+  background-image: var(--polish);
+  box-shadow: var(--glint);
+}
+.inbox .inbox-filters > span, .inbox .inbox-nav > .tab-lens {
+  background: var(--polish),var(--mist-hover) !important;
+  box-shadow: var(--glint);
+}
+.pulse-workspace .inbox-head, .pulse-workspace .web-start, .apple-ambient-bg, .pulse-error {
+  background-image: var(--polish),var(--current);
+}
+.pulse-workspace .inbox-head { background-size: 100% 180%,100% 100%; }
+.pulse-workspace .inbox-head button[title="More options"] svg {
+  background-image: var(--polish);
+  box-shadow: var(--glint);
+  border-radius: 50%;
+}
+.pulse-workspace .inbox-stream .inbox-row[data-current=true] {
+  background-image: var(--polish);
+  box-shadow: var(--glint), inset 0 0 0 1px var(--rim);
+}
+.pulse-workspace [data-quick-actions] {
+  background: var(--sheet-glass);
+  border-color: var(--rim);
+  box-shadow: var(--floating);
+}
+.inbox-context-menu, .update-notice > div, body #pulse-exit-toast, .pulse-error {
+  color: var(--mobile-ink);
+}
+.pulse-error { background-color: var(--mobile-page); }
+.pulse-error h2 { font-size: 1.4rem; font-weight: 700; }
+.pulse-error button { background-color: var(--mobile-tint); }
+.apple-ambient-bg { background-color: var(--mobile-chat); }
+.pulse-prompt {
+  width: min(380px, calc(100vw - 32px));
+  max-height: 86dvh;
+  margin: auto;
+  padding: 0;
+  border-radius: 26px;
+  color: var(--mobile-ink);
+  overscroll-behavior: contain;
+}
+.pulse-prompt form { display: grid; gap: 13px; padding: 22px; overflow-wrap: anywhere; }
+.pulse-prompt h2 { font-size: 20px; font-weight: 700; letter-spacing: -.03em; }
+.pulse-prompt p { font-size: 15px; line-height: 1.55; color: var(--glass-secondary-ink); }
+.pulse-prompt input { min-width: 0; min-height: 46px; border-radius: 14px; padding: 0 12px; font-size: 16px; }
+.pulse-prompt input::placeholder { color: var(--mobile-soft); }
+.pulse-prompt footer { display: flex; gap: 10px; margin-top: 7px; }
+.pulse-prompt button {
+  flex: 1;
+  min-height: 46px;
+  padding: 8px;
+  border-radius: 24px;
+  background: var(--polish),var(--mist);
+  box-shadow: var(--glint);
+  font-size: 15px;
+  font-weight: 650;
+}
+.pulse-prompt button[type=submit] { background: var(--enamel); box-shadow: var(--orb); color: white; }
+.pulse-prompt button[data-danger] {
+  background: var(--polish),color-mix(in srgb,var(--danger-ink) 12%,transparent);
+  color: var(--danger-ink);
+}
+.pulse-prompt button:focus-visible { outline: 2px solid var(--mobile-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion:no-preference) {
+  .pulse-prompt[open] { animation: scaleIn 180ms var(--ease-surface); }
+  .pulse-prompt[open]::backdrop { animation: backdropIn 150ms ease-out; }
+}
+.story-stage .story-viewers {
+  background: var(--dark-glass);
+  box-shadow: var(--dark-edge);
+  -webkit-backdrop-filter: var(--sheet-blur);
+  backdrop-filter: var(--sheet-blur);
+}
+#media-picker-popover .media-tab-highlight,
+.media-viewer .mv-error button, .media-share form > input, .media-share label {
+  background-image: var(--dark-polish);
+  box-shadow: var(--dark-edge);
+}
+.account-panel { background: var(--polish),var(--current),var(--sheet-frost); box-shadow: var(--floating); }
 
 .account-scroll .relative > .absolute.pointer-events-none { z-index: 1; }
 .account-panel h2 { font-weight: 680; letter-spacing: -.04em; }
@@ -407,7 +563,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 .account-panel .account-scroll input:focus { border-color: var(--mobile-accent); }
 .account-panel button[type=submit],[data-welcome] a { border-radius: 28px; }
 .account-panel button[type=submit],[data-welcome] a[href="/login"] {
-  background: var(--mobile-accent); color: var(--mobile-page); font-weight: 680;
+  background: var(--dark-polish),var(--mobile-accent); color: var(--mobile-page); font-weight: 680;
 }
 [data-welcome] {
   height: 100dvh;
@@ -450,7 +606,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 }
 @media(prefers-reduced-motion:no-preference) {
   .web-start-content { animation: pulse-arrive .42s ease-out; }
-  [data-welcome] :is(button,a),.account-panel button[type=submit] { transition: transform .18s,scale 210ms var(--ease-bounce),filter .18s; }
+  [data-welcome] :is(button,a),.account-panel button[type=submit] { transition: transform .18s,scale 210ms var(--ease-bounce),opacity .16s; }
   [data-welcome] :is(button,a):hover,.account-panel button[type=submit]:hover { transform: translateY(-2px); filter: brightness(1.06); }
   [data-welcome] :is(button,a):active { scale: .98; }
 }
@@ -498,11 +654,11 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
     -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
   }
   .inbox-row:focus-within button[title="Chat options"] { opacity: 1; }
-  .pulse-workspace { padding: 0; background: var(--mobile-page); }
+  .pulse-workspace { padding: 0; background: var(--current),var(--mobile-page); }
   .pulse-workspace > nav {
-    width: 76px; background: var(--rail-frost); border-right: 1px solid var(--glass-divider);
+    width: 76px; background: var(--polish),var(--rail-frost); border-right: 1px solid var(--glass-divider);
   }
-  .pulse-workspace > [data-inbox-pane] { background: var(--mobile-page); }
+  .pulse-workspace > [data-inbox-pane] { background: var(--current),var(--mobile-page); }
   .pulse-workspace > [role=separator] { width: 1px; background: var(--glass-divider); }
   .pulse-workspace > [role=separator] > div { inset-inline: -5px; }
   .pulse-workspace > main { background: var(--mobile-chat); }
@@ -521,13 +677,38 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 }
 @media(max-width:767px) {
   .pulse-workspace > [data-inbox-pane], .pulse-workspace > main { background: none; backdrop-filter: none; border: 0; border-radius: 0; }
-  .inbox-pager {
-    /* Let the glass pick up color without showing names behind tab labels. */
-    --tabs-bottom: max(12px, env(safe-area-inset-bottom, 0px));
-    mask-image: linear-gradient(black calc(100% - var(--tabs-bottom) - 72px),
-      #0003 calc(100% - var(--tabs-bottom) - 54px), transparent);
+  /* Keep the inbox geometry when returning from a thread. A hidden flex
+     pane would discard layout for every conversation on each trip. */
+  .pulse-workspace > [data-inbox-pane] {
+    position: absolute;
+    inset: 0;
+    contain: strict;
+  }
+  .pulse-workspace > [data-inbox-pane][data-inbox-parked] {
+    content-visibility: hidden;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  /* Clip at the chrome boundaries without a mask over the entire scroller.
+     Keep the glass highlights, with no live blur pass over moving text. */
+  .thread-transcript { --composer-overlap: 0px; }
+  .thread-head + .thread-transcript[data-empty=false] { --header-overlap: 0px; }
+  .thread-transcript [data-thread-scroll] { mask-image: none; }
+  .pulse-workspace :is(.thread-person,.thread-head .thread-actions,.composer-shell,#attach-button,.chat-date-pill) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .inbox-pager { position: relative; }
+  .inbox-pager::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(90px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    background: linear-gradient(transparent, var(--mobile-page) 48%);
   }
   [data-inbox-pages] > div {
+    overscroll-behavior-y: contain;
     padding-bottom: calc(86px + env(safe-area-inset-bottom));
     scroll-padding-bottom: calc(86px + env(safe-area-inset-bottom));
   }
@@ -543,7 +724,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
   .inbox-head > :first-child > div:first-child { min-width: 0; }
   .inbox-head h1 { font-size: clamp(22px,6.8vw,29px); }
   .inbox-head button[title="More options"] svg {
-    background: var(--mist); border-radius: 50%; width: 38px; height: 38px; padding: 6px; border: 1px solid var(--rim);
+    background-color: var(--mist); border-radius: 50%; width: 38px; height: 38px; padding: 6px; border: 1px solid var(--rim);
   }
 }
 @media(max-width:369px) {
@@ -584,6 +765,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
     --input-frost: rgb(var(--bg-input-rgb));
     --rail-frost: rgb(var(--bg-rail-rgb));
     --sheet-frost: var(--mobile-page);
+    --dark-glass: var(--dark-polish),#201e1c;
     --blur: none;
     --sheet-blur: none;
     --sculpture: none;
@@ -616,9 +798,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
   }
   dialog[data-inbox-menu][open]::backdrop, .message-sheet[open]::backdrop { animation: backdropIn 175ms ease-out; }
   dialog[data-inbox-menu][inert]::backdrop, .chat-menu-scrim[inert] { animation: menu-shrink 145ms ease-in forwards; }
-  #attach-menu-popover .grid > button { animation: fadeIn 190ms var(--ease-flow) 35ms backwards; }
-  #attach-menu-popover .grid > button:nth-child(n+4) { animation-delay: 55ms; }
-  #attach-menu-popover .grid > button:nth-child(n+7) { animation-delay: 75ms; }
+  #attach-menu-popover .grid { animation: fadeIn 190ms var(--ease-flow) 32ms backwards; }
   [data-welcome] main > * { animation: pulse-arrive 360ms var(--ease-flow) backwards; }
   [data-welcome] main > :nth-child(2) { animation-delay: 45ms; }
   [data-welcome] main > :nth-child(n+3) { animation-delay: 90ms; }

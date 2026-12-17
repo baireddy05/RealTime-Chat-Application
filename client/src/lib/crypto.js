@@ -29,21 +29,23 @@ async function deriveKey(keyString) {
 
   const rawKeyData = textEncoder.encode(normalizedKey);
   // Hash with SHA-256 to ensure exactly 32 bytes (256 bits)
-  const hashBuffer = await crypto.subtle.digest("SHA-256", rawKeyData);
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    hashBuffer,
-    { name: "AES-GCM" },
-    false,
-    ["encrypt", "decrypt"]
+  // A history fetch decrypts many messages concurrently. Share the work
+  // from the first digest, including while its key import is pending.
+  const pending = crypto.subtle.digest("SHA-256", rawKeyData).then(hash =>
+    crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, ["encrypt", "decrypt"])
   );
 
   if (keyCache.size >= MAX_CACHE_SIZE) {
     const oldestKey = keyCache.keys().next().value;
     keyCache.delete(oldestKey);
   }
-  keyCache.set(normalizedKey, cryptoKey);
-  return cryptoKey;
+  keyCache.set(normalizedKey, pending);
+  try {
+    return await pending;
+  } catch (error) {
+    if (keyCache.get(normalizedKey) === pending) keyCache.delete(normalizedKey);
+    throw error;
+  }
 }
 
 function bufferToHex(buffer) {

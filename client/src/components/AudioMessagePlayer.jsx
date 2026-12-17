@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Play, Pause, Mic } from "lucide-react";
 
 // Acoustic visual profile for waveform bars
@@ -71,35 +71,36 @@ const AudioMessagePlayer = ({ audioUrl }) => {
   const isSeekingRef = useRef(false);
 
   const audioRef = useRef(null);
-  const animFrameRef = useRef(null);
-  const lastUiSyncRef = useRef(0);
+  const played = useRef(null);
 
-  // Update time smoothly with throttled requestAnimationFrame (~25Hz UI sync) while playing
-  const startProgressTracking = useCallback(() => {
-    if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-    const track = (now) => {
-      const audio = audioRef.current;
-      if (audio && !audio.paused && !audio.ended) {
-        if (!isSeekingRef.current && now - lastUiSyncRef.current >= 40) {
-          lastUiSyncRef.current = now;
-          setCurrentTime(audio.currentTime);
-          if (audio.duration && isFinite(audio.duration) && audio.duration > 0) {
-            setDuration((prev) => (prev === audio.duration ? prev : audio.duration));
-            if (audioUrl) cacheAudioDuration(audioUrl, audio.duration);
-          }
-        }
-        animFrameRef.current = requestAnimationFrame(track);
-      }
+  // Reveal the played waveform continuously on the media clock. React only
+  // updates the clock label and accessible range on native timeupdate events.
+  useEffect(() => {
+    const audio = audioRef.current;
+    const layer = played.current;
+    if (!audio || !layer || !isPlaying || !Number.isFinite(duration) || duration <= 0) return;
+    const timeline = layer.animate([
+      { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)" },
+    ], { duration: duration * 1000, fill: "both" });
+    timeline.pause();
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => {
+      const time = Math.min(duration, audio.currentTime) * 1000;
+      if (Math.abs(timeline.currentTime - time) > 60 || audio.paused || audio.seeking) timeline.currentTime = time;
+      timeline.playbackRate = audio.playbackRate;
+      if (reduced.matches || audio.paused || audio.ended || audio.seeking || audio.readyState < 3) timeline.pause();
+      else if (timeline.playState !== "running" && time < duration * 1000) timeline.play();
     };
-    animFrameRef.current = requestAnimationFrame(track);
-  }, [audioUrl]);
-
-  const stopProgressTracking = useCallback(() => {
-    if (animFrameRef.current) {
-      cancelAnimationFrame(animFrameRef.current);
-      animFrameRef.current = null;
-    }
-  }, []);
+    const events = ["playing", "pause", "waiting", "seeking", "seeked", "ratechange", "timeupdate", "ended"];
+    reduced.addEventListener("change", sync);
+    events.forEach(name => audio.addEventListener(name, sync));
+    sync();
+    return () => {
+      reduced.removeEventListener("change", sync);
+      events.forEach(name => audio.removeEventListener(name, sync));
+      timeline.cancel();
+    };
+  }, [audioUrl, duration, isPlaying]);
 
   // Fetch audio duration via Web Audio API decode on mount
   useEffect(() => {
@@ -164,25 +165,21 @@ const AudioMessagePlayer = ({ audioUrl }) => {
 
     const onPlay = () => {
       setIsPlaying(true);
-      startProgressTracking();
     };
 
     const onPause = () => {
       setIsPlaying(false);
-      stopProgressTracking();
       if (audio) setCurrentTime(audio.currentTime);
     };
 
     const onTimeUpdate = () => {
-      // RAF loop updates playback UI smoothly while playing; only sync on manual/paused updates.
-      if (!isSeekingRef.current && audio.paused) {
+      if (!isSeekingRef.current) {
         setCurrentTime(audio.currentTime);
       }
     };
 
     const onEnded = () => {
       setIsPlaying(false);
-      stopProgressTracking();
       setCurrentTime(0);
       if (audio) audio.currentTime = 0;
     };
@@ -197,7 +194,6 @@ const AudioMessagePlayer = ({ audioUrl }) => {
 
     return () => {
       isActive = false;
-      stopProgressTracking();
       if (pendingSeeked) {
         audio.removeEventListener("seeked", pendingSeeked);
         pendingSeeked = null;
@@ -213,7 +209,7 @@ const AudioMessagePlayer = ({ audioUrl }) => {
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("ended", onEnded);
     };
-  }, [audioUrl, startProgressTracking, stopProgressTracking]);
+  }, [audioUrl]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -265,12 +261,12 @@ const AudioMessagePlayer = ({ audioUrl }) => {
   };
 
   const activeDuration = duration > 0 ? duration : 0;
-  const progressPercent = activeDuration > 0 ? Math.min(100, Math.max(0, (currentTime / activeDuration) * 100)) : 0;
 
   return (
     <div
       className="flex items-center gap-3 p-3 rounded-2xl min-w-[270px] sm:min-w-[300px] max-w-[340px] select-none shadow-sm transition-all border text-current"
       style={{
+        backgroundImage: "var(--bubble-polish)",
         backgroundColor: "color-mix(in srgb, currentColor 6%, transparent)",
         borderColor: "color-mix(in srgb, currentColor 14%, transparent)",
       }}
@@ -283,6 +279,8 @@ const AudioMessagePlayer = ({ audioUrl }) => {
         onClick={togglePlay}
         className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-transform active:scale-90 shadow-md text-current border"
         style={{
+          backgroundImage: "var(--dark-polish)",
+          boxShadow: "var(--orb)",
           backgroundColor: "color-mix(in srgb, currentColor 18%, transparent)",
           borderColor: "color-mix(in srgb, currentColor 28%, transparent)",
         }}
@@ -301,24 +299,18 @@ const AudioMessagePlayer = ({ audioUrl }) => {
           className="relative h-7 flex items-center gap-[2.5px] px-1 cursor-pointer group"
           onMouseLeave={() => setHoverIndex(null)}
         >
-          {/* Waveform Bars with Realtime Played Progress Indicator */}
-          {ACOUSTIC_WAVE_PROFILE.map((height, idx) => {
-            const barProgress = ((idx + 0.5) / ACOUSTIC_WAVE_PROFILE.length) * 100;
-            const isPlayed = barProgress <= progressPercent;
-            const isHovered = hoverIndex !== null && idx <= hoverIndex;
-
-            return (
-              <span
-                key={idx}
-                style={{ height: `${height}%` }}
-                className={`w-[3px] rounded-full transition-opacity duration-100 flex-shrink-0 ${
-                  isPlayed || isHovered
-                    ? "bg-current opacity-100"
-                    : "bg-current opacity-25 group-hover:opacity-40"
-                }`}
-              />
-            );
-          })}
+          {ACOUSTIC_WAVE_PROFILE.map((height, idx) => (
+            <span key={idx} style={{ height: height + "%" }}
+              className={`flex-1 rounded-full bg-current transition-opacity duration-100 ${
+                hoverIndex !== null && idx <= hoverIndex ? "opacity-100" : "opacity-25 group-hover:opacity-40"
+              }`} />
+          ))}
+          <div ref={played} aria-hidden="true" className="absolute inset-0 flex items-center gap-[2.5px] px-1 pointer-events-none"
+            style={{ clipPath: `inset(0 ${activeDuration ? Math.max(0, 100 - currentTime / activeDuration * 100) : 100}% 0 0)` }}>
+            {ACOUSTIC_WAVE_PROFILE.map((height, idx) =>
+              <span key={idx} className="flex-1 rounded-full bg-current" style={{ height: height + "%" }} />
+            )}
+          </div>
 
           {/* Real-time Seek Range Slider over Waveform */}
           <input

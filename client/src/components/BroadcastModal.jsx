@@ -1,3 +1,4 @@
+import { confirmAction } from "../lib/prompts";
 import ChatAvatar from "./ChatAvatar";
 import { useEffect, useState } from "react";
 import { X, Megaphone, Plus, Trash2, Send, Loader, Check, Pencil, Users } from "lucide-react";
@@ -65,7 +66,7 @@ const BroadcastModal = ({ onClose }) => {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Delete this broadcast list?")) return;
+    if (!(await confirmAction("Delete this broadcast list?", "Delete list"))) return;
     await deleteBroadcast(id);
     if (editingId === id) {
       resetForm();

@@ -1,18 +1,17 @@
+import { showNotice } from "../lib/prompts";
 import { PulseBackground } from "../lib/backgroundSync";
 import ChatAvatar from "./ChatAvatar";
 import { memo, useRef, useState, useEffect, useCallback } from "react";
 import MessageActions from "./MessageActions";
 import MessageSheet from "./MessageSheet";
-import { Loader, Ban, Clock, Reply, Check, Pin, Forward, Flame, MessageCircle, Copy, Languages, Volume2, VolumeX, X, MapPin, Navigation, SmilePlus, MoreHorizontal } from "lucide-react";
+import { Loader, Ban, Clock, Reply, Check, Pin, Forward, Flame, MessageCircle, Copy, Languages, Volume2, VolumeX, X, SmilePlus, MoreHorizontal } from "lucide-react";
 import FormattedMessageText from "./FormattedMessageText";
 import LinkPreview from "./LinkPreview";
 import AudioMessagePlayer from "./AudioMessagePlayer";
 import ContactCard from "./ContactCard";
 import SwipeableMessage from "./SwipeableMessage";
 import MessageTicks from "./MessageTicks";
-import MapTilePreview from "./MapTilePreview";
-import LocationModal from "./LocationModal";
-import { reverseGeocode, formatCoordinatesPair, getGoogleDirectionsUrl } from "../utils/location";
+import LocationCard from "./LocationModal";
 import { isOnlyEmojis } from "../lib/emoji";
 import EmojiSpan from "./EmojiSpan";
 import { fileKind } from "../lib/mediaViewer";
@@ -97,164 +96,9 @@ const formatDateDivider = (dateStr) => {
   });
 };
 
-// Live/static shared location card with real map tiles, reverse-geocoded place names,
-// directions button, and interactive in-app modal.
-const LiveLocationCard = memo(({ message, isMine }) => {
-  const [now, setNow] = useState(() => Date.now());
-  const [stopping, setStopping] = useState(false);
-  const [showModal, setShowModal] = useState(false);
-  const [geoData, setGeoData] = useState({
-    name: message.location?.name || "",
-    subtitle: message.location?.address || "",
-  });
-
-  const locLat = Number(message.location?.lat);
-  const locLng = Number(message.location?.lng);
-  const hasValidLoc = Number.isFinite(locLat) && Number.isFinite(locLng);
-
-  useEffect(() => {
-    if (!message.liveUntil) return;
-    const remaining = new Date(message.liveUntil).getTime() - Date.now();
-    if (!isFinite(remaining) || remaining <= 0) {
-      return;
-    }
-    const t = setTimeout(() => setNow(Date.now()), Math.min(remaining + 500, 8 * 3600 * 1000));
-    return () => clearTimeout(t);
-  }, [message.liveUntil, message._id]);
-
-  useEffect(() => {
-    if (!hasValidLoc || message.location?.name) return;
-    let active = true;
-    reverseGeocode(locLat, locLng).then((res) => {
-      if (active) {
-        setGeoData({
-          name: res.name,
-          subtitle: res.subtitle,
-        });
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [locLat, locLng, hasValidLoc, message.location?.name]);
-
-  const live = message.liveUntil && !isNaN(new Date(message.liveUntil).getTime()) && new Date(message.liveUntil).getTime() > now;
-
-  const handleStop = async (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-    if (stopping) return;
-    setStopping(true);
-    await useChatStore.getState().stopLiveLocation(message._id);
-    setStopping(false);
-  };
-
-  const remainingMinutes = live
-    ? Math.max(1, Math.round((new Date(message.liveUntil).getTime() - now) / (60 * 1000)))
-    : 0;
-
-  return (
-    <>
-      <div
-        onClick={() => hasValidLoc && setShowModal(true)}
-        className="mb-1 overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-black/10 dark:bg-white/5 hover:bg-black/15 dark:hover:bg-white/10 transition-all cursor-pointer shadow-md w-[260px] sm:w-[300px] group/loc select-none"
-      >
-        {/* Map Preview Area */}
-        <div className="relative w-full h-36 overflow-hidden">
-          {hasValidLoc ? (
-            <>
-              <div className="w-full h-full group-hover/loc:scale-105 transition-transform duration-500 ease-out">
-                <MapTilePreview lat={locLat} lng={locLng} zoom={15} isLive={live} />
-              </div>
-
-              {/* Status Pill Badge (Top Left) */}
-              <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 pointer-events-none">
-                {live ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-red-600/95 backdrop-blur-md text-white text-[10px] font-bold tracking-wider flex items-center gap-1.5 shadow-md">
-                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                    LIVE • {remainingMinutes}m left
-                  </span>
-                ) : (
-                  <span className="px-2.5 py-0.5 rounded-full bg-black/65 backdrop-blur-md text-white/90 border border-white/15 text-[10px] font-semibold flex items-center gap-1 shadow-md">
-                    <MapPin size={11} className="text-accent-primary" /> Location
-                  </span>
-                )}
-              </div>
-
-              {/* Quick View Pill (Hover reveal on Top Right) */}
-              <div className="absolute top-2.5 right-2.5 z-20 opacity-0 group-hover/loc:opacity-100 transition-opacity pointer-events-none">
-                <span className="px-2 py-0.5 rounded-lg bg-black/70 backdrop-blur-md text-white text-[10px] font-medium border border-white/15 shadow-md">
-                  View Map ↗
-                </span>
-              </div>
-            </>
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center text-theme-muted text-xs gap-1">
-              <MapPin size={22} className="opacity-40" />
-              <span>Location unavailable</span>
-            </div>
-          )}
-        </div>
-
-        {/* Address and Action Footer */}
-        <div className="p-3 bg-[var(--bg-main)]/70 backdrop-blur-xs flex flex-col gap-1.5 border-t border-[var(--glass-border)]">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h4 className="text-xs sm:text-sm font-bold text-theme-main truncate leading-tight group-hover/loc:text-accent-primary transition-colors">
-                {geoData.name || "Shared Location"}
-              </h4>
-              <p className="text-[11px] text-theme-muted truncate mt-0.5">
-                {geoData.subtitle || (hasValidLoc ? formatCoordinatesPair(locLat, locLng) : "")}
-              </p>
-            </div>
-
-            {hasValidLoc && (
-              <a
-                href={getGoogleDirectionsUrl(locLat, locLng)}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="shrink-0 p-1.5 rounded-xl bg-accent-primary/15 hover:bg-accent-primary/25 text-accent-primary transition-colors flex items-center justify-center"
-                title="Get Directions"
-              >
-                <Navigation size={14} className="fill-current" />
-              </a>
-            )}
-          </div>
-
-          {/* Bottom Bar: Coordinates + Stop (if Live & sender) */}
-          <div className="pt-1 flex items-center justify-between gap-2 text-[10px] text-theme-muted border-t border-[var(--glass-border)]/50">
-            <span className="font-mono truncate opacity-80">
-              {hasValidLoc ? `${locLat.toFixed(4)}°, ${locLng.toFixed(4)}°` : ""}
-            </span>
-
-            {live && isMine && (
-              <button
-                type="button"
-                onClick={handleStop}
-                disabled={stopping}
-                className="shrink-0 px-2 py-0.5 rounded-full bg-red-500/15 text-red-500 text-[10px] font-bold hover:bg-red-500/25 disabled:opacity-50 transition-colors"
-              >
-                {stopping ? "Stopping..." : "Stop Sharing"}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {showModal && hasValidLoc && (
-        <LocationModal
-          location={message.location}
-          message={message}
-          isMine={isMine}
-          onClose={() => setShowModal(false)}
-        />
-      )}
-    </>
-  );
-});
-
 const MessageBubble = memo(({
+  compact,
+  mentionNames,
   message: msgProp,
   prevMessage,
   nextMessage,
@@ -369,7 +213,7 @@ const MessageBubble = memo(({
       }
     } catch (err) {
       console.error("Translation failed:", err);
-      alert(err?.response?.data?.error || "Translation failed. Please try again.");
+      showNotice(err?.response?.data?.error || "Translation failed. Please try again.");
     } finally {
       setIsTranslating(false);
     }
@@ -423,11 +267,6 @@ const MessageBubble = memo(({
   const [isFreshlySent] = useState(() => Boolean(msgProp.isOptimistic));
   const sender = message.senderId || {};
 
-  // @mention highlight names for group chats (render-time only, E2EE-safe)
-  const mentionNames =
-    selectedChat?.type === "room"
-      ? (selectedChat.members || []).map((m) => m?.username).filter(Boolean)
-      : [];
 
   // View-once media: recipients see a placeholder until they tap to open.
   // Opening fetches the one-time URL and immediately hides the payload locally
@@ -521,14 +360,14 @@ const MessageBubble = memo(({
       if (downloadingFileId === message._id) return;
       const fileUrl = typeof message.file === "object" ? message.file?.url : null;
       if (!fileUrl) {
-        alert("File unavailable for download.");
+        showNotice("File unavailable for download.");
         return;
       }
       try {
         setDownloadingFileId(message._id);
         await downloadFile(fileUrl, message.file?.name || "file");
       } catch (err) {
-        alert(`Couldn't download "${message.file?.name || "file"}": ${err?.message || "unknown error"}`);
+        showNotice(`Couldn't download "${message.file?.name || "file"}": ${err?.message || "unknown error"}`);
       } finally {
         setDownloadingFileId(null);
       }
@@ -1091,7 +930,7 @@ const MessageBubble = memo(({
                         </div>
                       )}
                       {message.location && (
-                        <LiveLocationCard message={message} isMine={isMine} />
+                        <LocationCard message={message} isMine={isMine} />
                       )}
                       {message.poll?.options?.length > 0 && (
                         <div
@@ -1127,9 +966,9 @@ const MessageBubble = memo(({
                                   }}
                                 >
                                   <div
-                                    className="absolute top-0 left-0 bottom-0 transition-all duration-500 ease-out"
+                                    className="absolute inset-0 origin-left transition-transform duration-300 ease-out"
                                     style={{
-                                      width: `${percentage}%`,
+                                      transform: `scaleX(${percentage / 100})`,
                                       backgroundColor: "color-mix(in srgb, currentColor 20%, transparent)",
                                     }}
                                   />
@@ -1364,7 +1203,7 @@ const MessageBubble = memo(({
               </div>
 
               {/* Laptop Hover Quick-Action Pill beside bubble */}
-              {!message.isDeleted && !isSelectionMode && (
+              {!compact && !message.isDeleted && !isSelectionMode && (
                 <div
                   data-quick-actions="" className={`hidden md:flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-sm transition-all duration-150 shrink-0 ${
                     isMenuOpen
@@ -1440,6 +1279,8 @@ const MessageBubble = memo(({
   );
 }, (prevProps, nextProps) => {
   return (
+    prevProps.compact === nextProps.compact &&
+    prevProps.mentionNames === nextProps.mentionNames &&
     prevProps.message === nextProps.message &&
     prevProps.prevMessage === nextProps.prevMessage &&
     prevProps.nextMessage === nextProps.nextMessage &&

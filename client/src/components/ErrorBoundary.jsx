@@ -58,7 +58,7 @@ class ErrorBoundary extends React.Component {
         String(this.state.error?.message || "")
       );
       return (
-        <div style={{ padding: 20, backgroundColor: '#641212', color: 'white', height: '100%', overflow: 'auto' }}>
+        <div className="pulse-error" style={{ padding: 20, height: '100%', overflow: 'auto' }}>
           <h2>Something went wrong.</h2>
           <p style={{ fontSize: 13, opacity: 0.9 }}>
             {isChunkError
@@ -69,21 +69,21 @@ class ErrorBoundary extends React.Component {
             <button
               type="button"
               onClick={this.handleRetry}
-              style={{ padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.12)', color: 'white', fontWeight: 700, cursor: 'pointer' }}
+              className="rounded-xl px-4 py-2 font-semibold"
             >
               Try again
             </button>
             <button
               type="button"
               onClick={this.handleReload}
-              style={{ padding: '8px 16px', borderRadius: 10, border: 'none', background: 'white', color: '#641212', fontWeight: 700, cursor: 'pointer' }}
+              className="rounded-xl px-4 py-2 font-semibold"
             >
               Reload app
             </button>
             <button
               type="button"
               onClick={this.handlePurgeAndReload}
-              style={{ padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.3)', background: 'transparent', color: 'white', fontWeight: 600, cursor: 'pointer' }}
+              className="rounded-xl px-4 py-2 font-semibold"
               title="Clears offline cache and reloads (fixes stale-update crashes)"
             >
               Clear cache & reload

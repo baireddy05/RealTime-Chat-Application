@@ -2,6 +2,24 @@ import {test,expect} from '@playwright/test';
 
 test.use({serviceWorkers:'block'});
 
+test("account screens and offline fallback keep the glass finish at narrow and wide widths", async ({ page, isMobile }) => {
+  test.setTimeout(90000);
+  await page.addInitScript(() => localStorage.setItem("pulse_custom_server_url", location.origin));
+  await page.route("**/api/**", route => route.fulfill({ status: 401, json: {} }));
+  for (const route of ["login", "signup", "forgot-password", "offline.html"]) {
+    await page.goto("/" + route);
+    const surface = page.locator(route === "offline.html" ? ".card" : ".account-panel");
+    await expect(surface).toHaveCSS("background-image", /radial-gradient/);
+    for (const width of isMobile ? [320, 768] : [1024, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => surface.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      if (process.env.PULSE_UI_SHOTS && route === "login") {
+        await page.screenshot({ path: "node_modules/pulse-login-" + width + ".png", scale: "css", animations: "disabled" });
+      }
+    }
+  }
+});
+
 test('glass previews with sample contacts', async ({page,isMobile,browserName})=>{
  test.skip(!process.env.PULSE_UI_SHOTS);
  test.setTimeout(110000);

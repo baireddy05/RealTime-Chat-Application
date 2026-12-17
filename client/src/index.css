@@ -83,7 +83,7 @@ img.emoji {
 
 :root,
 :root[data-theme="dark"] {
-  --ease-surface: cubic-bezier(.2, .82, .22, 1);
+  --ease-surface: cubic-bezier(.18, .78, .2, 1);
   --ease-bounce: cubic-bezier(.25, 1.12, .36, 1);
   --ease-bounce-strong: cubic-bezier(.25, 1.26, .38, 1);
   --ease-flow: cubic-bezier(0.22, 1, 0.36, 1);
@@ -212,7 +212,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-top);
   box-shadow: var(--glass-shadow);
-  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow), box-shadow 240ms var(--ease-flow);
+  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
 }
 
 .glass-sidebar {
@@ -246,7 +246,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-top);
   box-shadow: var(--glass-shadow);
-  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow), box-shadow 240ms var(--ease-flow);
+  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
 }
 
 .glass-heavy {
@@ -256,7 +256,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-specular);
   box-shadow: var(--glass-shadow);
-  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow), box-shadow 240ms var(--ease-flow);
+  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
 }
 
 .glass-input {
@@ -267,7 +267,7 @@ img.emoji {
   border-radius: 0.75rem;
   box-shadow: inset 0 1px 1px 0 var(--glass-hover);
   color: rgb(var(--text-main-rgb));
-  transition: all 0.2s ease;
+  transition: border-color 160ms ease, background-color 160ms ease;
 }
 
 .glass-input:focus-within {
@@ -288,7 +288,7 @@ img.emoji {
   backdrop-filter: blur(16px) saturate(180%);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
   font-weight: 600;
-  transition: scale 0.32s var(--ease-bounce-strong), transform 0.32s var(--ease-bounce-strong), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease;
+  transition: scale 0.32s var(--ease-bounce-strong), transform 0.32s var(--ease-bounce-strong), background-color 0.2s ease, border-color 0.2s ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .liquid-pill-active:hover {
@@ -669,8 +669,7 @@ img.emoji {
   .animate-icon-pop { animation: iconPop 280ms var(--ease-bounce-strong) backwards; }
 
   .sliding-indicator {
-    transition: transform 265ms var(--ease-surface), width 245ms var(--ease-surface),
-                height 245ms var(--ease-surface), opacity 140ms ease;
+    transition: transform 265ms var(--ease-surface), opacity 140ms ease;
   }
 
   .sliding-indicator-static {
@@ -998,12 +997,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top-color: var(--glass-border-specular);
   box-shadow: 0 8px 28px -8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  transition:
-    border-radius 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 200ms ease,
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 200ms var(--ease-flow);
 }
 
 :root[data-theme="light"] .composer-shell {
@@ -1045,10 +1039,17 @@ img.emoji {
   animation: composerTrayIn 260ms var(--ease-surface) backwards;
 }
 
+/* Keep position, size, blur and shadow changes out of utility transitions.
+   Specify translation separately for Tailwind v4's individual transforms. */
+:where(.transition-all, .transition) {
+  transition-property: transform, translate, rotate, scale, opacity, color, background-color, border-color, fill, stroke;
+  transition-timing-function: var(--ease-flow);
+}
+
 /* Individual scale leaves transforms for placement and swipe gestures intact. */
 :is(button, [role="button"], .reaction-pill, .bouncy-icon, .bouncy-pill, .bouncy-card):not(.no-bounce, .transition-none) {
   transition: scale 240ms var(--ease-bounce), color 150ms ease, background-color 170ms ease,
-    border-color 170ms ease, opacity 160ms ease, box-shadow 180ms ease, transform 210ms var(--ease-flow);
+    border-color 170ms ease, opacity 150ms ease, transform 210ms var(--ease-flow), translate 210ms var(--ease-flow), rotate 210ms var(--ease-flow);
 }
 .bouncy-icon { --press-scale: .92; --hover-scale: 1.04; }
 .bouncy-pill { --press-scale: .96; --hover-scale: 1.018; }
@@ -1060,10 +1061,10 @@ img.emoji {
 }
 :is(button, [role="button"], .reaction-pill, .bouncy-icon, .bouncy-pill, .bouncy-card):not(.no-bounce, .transition-none, :disabled, [aria-disabled=true]):is(:active, .is-touch-pressing) {
   scale: var(--press-scale, .97);
-  transition-duration: 85ms;
+  transition-duration: 72ms, 150ms, 145ms, 145ms, 115ms, 170ms, 170ms, 170ms;
   transition-timing-function: ease-out;
 }
-.search-pill-bounce { transition: scale 200ms var(--ease-flow), box-shadow 180ms ease; }
+.search-pill-bounce { transition: scale 200ms var(--ease-flow); }
 .search-pill-bounce:focus-within { scale: 1.006; }
 
 
@@ -1151,6 +1152,7 @@ img.emoji {
   :is(button,[role="button"],.bouncy-card,.search-pill-bounce):is(:hover,:active,:focus-within,.is-touch-pressing) {
     scale: 1 !important;
   }
+  .story-progress { transform: scaleX(1) !important; }
   .tick-anim-sent .tick-draw-1,
   .tick-anim-delivered .tick-draw-2 {
     animation: none !important;

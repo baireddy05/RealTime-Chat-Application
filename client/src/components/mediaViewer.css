@@ -47,9 +47,10 @@
   align-items: center;
   border-radius: 99px;
   padding: 3px;
-  background: linear-gradient(168deg, #ffffff15, #ffffff04), rgb(38 36 33 / .79);
-  box-shadow: inset 0 0 0 1px #ffffff20, inset 0 1px #ffffff20, 0 5px 16px #0003;
-  backdrop-filter: blur(14px);
+  background: var(--dark-glass);
+  box-shadow: var(--dark-edge), inset 0 0 0 1px #ffffff20, 0 5px 16px #0003;
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
 }
 .mv-actions { justify-self: end; }
 .mv-glass i { height: 21px; width: 1px; background: #ffffff2e; margin: 0 4px; }
@@ -147,8 +148,10 @@
   max-height: none;
   border: 1px solid #ffffff29;
   border-radius: 26px;
-  background: linear-gradient(150deg, rgb(var(--accent-primary-rgb) / .09), transparent 60%), #201e1c;
-  box-shadow: 0 16px 60px #0006;
+  background: var(--dark-glass);
+  -webkit-backdrop-filter: var(--sheet-blur);
+  backdrop-filter: var(--sheet-blur);
+  box-shadow: var(--dark-edge), 0 16px 60px #0006;
 }
 .media-share::backdrop { background: #000b; }
 .media-share form {
@@ -177,7 +180,8 @@
 .media-share section button[aria-pressed="true"] { background: #ffffff13; color: var(--pearl); }
 .media-share section svg { margin-left: auto; }
 .media-share button[type="submit"] {
-  background: var(--pearl);
+  background: var(--dark-polish), var(--pearl);
+  box-shadow: var(--dark-edge);
   color: #211d18;
   font-weight: 650;
   justify-content: center;

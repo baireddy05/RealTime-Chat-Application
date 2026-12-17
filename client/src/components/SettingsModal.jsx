@@ -1,3 +1,4 @@
+import { confirmAction } from "../lib/prompts";
 import { useState, useEffect, useRef } from "react";
 import {
   X,
@@ -94,7 +95,7 @@ const ChatLockSettings = () => {
   };
 
   const handleRemove = async () => {
-    if (!window.confirm("Remove the chat lock PIN? All locked chats will be unlocked on this device.")) return;
+    if (!(await confirmAction("Remove the chat lock PIN? All locked chats will be unlocked on this device.", "Remove PIN"))) return;
     clearChatPin();
     setPinSet(false);
     reset();
@@ -531,10 +532,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
               className={`pointer-events-none absolute top-0 left-0 h-[2px] rounded-full bg-zinc-900 dark:bg-white z-20 ${
                 settingsTabIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
               }`}
-              style={{
-                width: `${settingsTabIndicator.width}px`,
-                transform: `translate3d(${settingsTabIndicator.left}px, ${settingsTabIndicator.top + settingsTabIndicator.height - 2}px, 0)`,
-              }}
+              style={settingsTabIndicator.style}
             />
           )}
           <button
@@ -1173,8 +1171,8 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
                     <div
-                      className="h-full bg-accent-primary transition-all duration-150"
-                      style={{ width: `${Math.max(5, otaProgress)}%` }}
+                      className="h-full bg-accent-primary origin-left transition-transform duration-150"
+                      style={{ transform: `scaleX(${Math.max(5, otaProgress) / 100})` }}
                     />
                   </div>
                 </div>
@@ -1230,8 +1228,8 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
                     <div className="space-y-1">
                       <div className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
                         <div
-                          className="h-full bg-accent-primary transition-all duration-150"
-                          style={{ width: `${Math.max(4, apkProgress)}%` }}
+                          className="h-full bg-accent-primary origin-left transition-transform duration-150"
+                          style={{ transform: `scaleX(${Math.max(4, apkProgress) / 100})` }}
                         />
                       </div>
                       <p className="text-[10px] font-mono text-zinc-600 dark:text-zinc-300 text-right">
@@ -1285,7 +1283,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
 
       {/* Mobile standalone preview popup */}
       {isAppearance && previewMobileOpen && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/60 animate-backdropIn lg:hidden">
+        <div className="preview-overlay fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-black/60 animate-backdropIn lg:hidden">
           <div className="fixed inset-0" onClick={() => setPreviewMobileOpen(false)} />
           <div className="preview-panel relative w-full max-w-md bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl shadow-2xl z-10 overflow-hidden flex flex-col max-h-[85dvh] animate-scaleIn">
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">

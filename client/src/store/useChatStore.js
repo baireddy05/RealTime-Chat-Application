@@ -1,3 +1,5 @@
+import { watchLiveLocation } from "../lib/liveLocation";
+import { showNotice } from "../lib/prompts";
 import { scrollBehavior } from "../lib/motion";
 import { create } from "zustand";
 import { axiosInstance } from "../lib/axios";
@@ -60,6 +62,8 @@ const decryptMessageDoc = async (m, authUserId) => {
 const sendKeyFor = chat => `sending:${chat.type}:${chat.id}`;
 export const isSendingToSelectedChat = state =>
   Boolean(state.selectedChat && state[sendKeyFor(state.selectedChat)]);
+
+let historyRequest = 0;
 
 export const useChatStore = create((set, get) => ({
   messages: [],
@@ -802,14 +806,20 @@ export const useChatStore = create((set, get) => ({
   },
 
   getMessages: async (chatId, type) => {
+    const request = ++historyRequest;
     const before = get().messages;
-    set({ isMessagesLoading: true });
+    const chatKey = idStr(chatId);
+    const userId = useAuthStore.getState().authUser?._id;
+    const isCurrent = () => {
+      const chat = get().selectedChat;
+      return request === historyRequest && chat?.type === type && idStr(chat?.id) === chatKey &&
+        useAuthStore.getState().authUser?._id === userId;
+    };
+    if (!get().isMessagesLoading) set({ isMessagesLoading: true });
     try {
       const res = await axiosInstance.get(`/chat/${chatId}?type=${type}`);
-      const authUser = useAuthStore.getState().authUser;
-      // Decrypt with the requested conversation's key — not selectedChat (avoids
-      // wrong-key flash on fast chat switches).
-      const key = getConversationKey({ id: chatId, type }, authUser?._id);
+      if (!isCurrent()) return;
+      const key = getConversationKey({ id: chatId, type }, userId);
 
       const decryptedMessages = await Promise.all(
         res.data.map(async (m) => {
@@ -829,12 +839,7 @@ export const useChatStore = create((set, get) => ({
         })
       );
 
-      // Ignore stale responses if the user switched to another chat mid-flight
-      const cur = get().selectedChat;
-      const chatKey = idStr(chatId);
-      if (!cur || idStr(cur.id) !== chatKey || cur.type !== type) {
-        return;
-      }
+      if (!isCurrent()) return;
 
       set((state) => {
         const messages = reconcileHistory(before, state.messages, decryptedMessages);
@@ -845,6 +850,7 @@ export const useChatStore = create((set, get) => ({
         else delete nextLast[chatKey];
         return {
           messages,
+          isMessagesLoading: false,
           lastMessages: nextLast,
         };
       });
@@ -854,8 +860,7 @@ export const useChatStore = create((set, get) => ({
     } catch (error) {
       console.error(error);
     } finally {
-      const cur = get().selectedChat;
-      if (!cur || (idStr(cur.id) === idStr(chatId) && cur.type === type)) {
+      if (isCurrent() && get().isMessagesLoading) {
         set({ isMessagesLoading: false });
       }
     }
@@ -1198,6 +1203,11 @@ export const useChatStore = create((set, get) => ({
         payload.roomId = selectedChat.id;
       }
 
+      if (payload.liveUntil && Number(payload.expiresIn) > 0) {
+        const expires = Date.now() + Number(payload.expiresIn) * 1000;
+        if (expires < Date.parse(payload.liveUntil)) payload.liveUntil = new Date(expires).toISOString();
+      }
+
       // Optimistic Message: Immediately add to chat stream for smooth zero-latency transition
       if (!messageData.scheduledFor) {
         const optimisticMsg = {
@@ -1216,6 +1226,8 @@ export const useChatStore = create((set, get) => ({
           audio: messageData.audio || null,
           videoNote: messageData.videoNote || null,
           contact: messageData.contact || null,
+          location: messageData.location || null,
+          liveUntil: payload.liveUntil || null,
           isSticker: Boolean(messageData.isSticker),
           createdAt: new Date().toISOString(),
           replyTo: payload.replyTo || null,
@@ -1801,6 +1813,7 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time message expiration (self-destruct)
     socket.on("messageExpired", ({ messageId }) => {
+      get().endWatch(messageId);
       const targetId = idStr(messageId);
       if (!targetId) return;
       const expirePatch = (m) => ({
@@ -2202,6 +2215,7 @@ export const useChatStore = create((set, get) => ({
 
     // Real-time message deletion
     socket.on("messageDeleted", ({ messageId }) => {
+      get().endWatch(messageId);
       const targetId = idStr(messageId);
       if (!targetId) return;
       const deletePatch = (m) => ({
@@ -2262,17 +2276,7 @@ export const useChatStore = create((set, get) => ({
     });
 
     // Real-time live-location position updates
-    socket.on("locationUpdated", ({ messageId, location, liveUntil }) => {
-      if (!messageId) return;
-      const { messages } = get();
-      set({
-        messages: messages.map((m) =>
-          (m._id || m.id)?.toString() === messageId.toString()
-            ? { ...m, location: location || m.location, liveUntil: liveUntil || m.liveUntil }
-            : m
-        ),
-      });
-    });
+    socket.on("locationUpdated", get().applyLocation);
 
     // Real-time group events
     const upsertEvent = (event) => {
@@ -2504,6 +2508,7 @@ export const useChatStore = create((set, get) => ({
   deleteMessage: async (messageId) => {
     try {
       await axiosInstance.delete(`/chat/message/${messageId}`);
+      get().endWatch(messageId);
       const targetId = idStr(messageId);
       const deletePatch = (m) => ({
         ...m,
@@ -2707,6 +2712,7 @@ export const useChatStore = create((set, get) => ({
     const sameChat =
       current?.id?.toString() === chat?.id?.toString() && (current?.type || null) === (chat?.type || null);
     if (!sameChat) {
+      historyRequest++;
       set({ 
         selectedChat: chat, 
         messages: [], 
@@ -3195,32 +3201,88 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
-  // ---- Live location ----
-  updateLiveLocation: async (messageId, lat, lng) => {
-    try {
-      await axiosInstance.put(`/chat/message/${messageId}/location`, { lat, lng });
-      return { success: true };
-    } catch (error) {
-      if (error.response?.status === 410) return { success: false, expired: true };
-      return { success: false, error: error.response?.data?.error || error.message };
-    }
+  // One device session across the inbox, composer and expanded map.
+  liveShare: null,
+  endWatch: (messageId) => {
+    const session = get().liveShare;
+    if (!session || session.messageId !== messageId) return;
+    session.dispose?.();
+    set({ liveShare: null });
   },
 
-  stopLiveLocation: async (messageId) => {
+  applyLocation: ({ messageId, location, liveUntil }) => {
+    if (!messageId) return;
+    if (liveUntil && Date.parse(liveUntil) <= Date.now()) get().endWatch(messageId);
+    const { messages } = get();
+    const message = messages.find(m => idStr(m._id || m.id) === idStr(messageId));
+    if (!message?.location || message.isDeleted) return;
+    // A late PUT / socket echo cannot extend a share that has already ended.
+    if (Date.parse(liveUntil) > Date.parse(message.liveUntil)) return;
+    const patch = { ...message, location: location ?? message.location, liveUntil: liveUntil ?? message.liveUntil };
+    if (location && Date.parse(patch.liveUntil) > Date.now()) patch.locationReceivedAt = Date.now();
+    set({ messages: messages.map(m => m === message ? patch : m) });
+  },
+
+  shareLiveLocation: async (send, payload, recipient) => {
+    if (get().liveShare) return { success: false };
+    const reservation = { recipient, status: "Starting" };
+    set({ liveShare: reservation });
+    let result;
     try {
-      const res = await axiosInstance.post(`/chat/message/${messageId}/stop-live`);
-      const { messages } = get();
-      set({
-        messages: messages.map((m) =>
-          (m._id || m.id)?.toString() === messageId?.toString()
-            ? { ...m, liveUntil: res.data?.liveUntil || new Date().toISOString() }
-            : m
-        ),
-      });
-      return { success: true };
+      result = await send(payload);
     } catch (error) {
-      console.error("Error stopping live location:", error);
-      return { success: false, error: error.response?.data?.error || error.message };
+      if (get().liveShare === reservation) set({ liveShare: null });
+      throw error;
+    }
+    if (get().liveShare !== reservation) return { success: false };
+    const messageId = result?.data?._id;
+    const liveUntil = result?.data?.liveUntil;
+    const until = Date.parse(liveUntil);
+    if (!messageId || !(until > Date.now())) {
+      set({ liveShare: null });
+      if (messageId) showNotice("The pin was sent, but live updates did not start.");
+      return result;
+    }
+
+    const dispose = watchLiveLocation({
+      gps: navigator.geolocation,
+      until,
+      status: status => {
+        const session = get().liveShare;
+        if (session?.messageId === messageId && session.status !== status) set({ liveShare: { ...session, status } });
+      },
+      finish: reason => {
+        if (reason === "denied") {
+          get().stopLiveLocation(messageId);
+          showNotice("Location access was lost. Live updates have stopped.");
+        } else {
+          get().endWatch(messageId);
+          get().applyLocation({ messageId, liveUntil: new Date().toISOString() });
+        }
+      },
+      upload: async (point, signal) => {
+        try {
+          const { data } = await axiosInstance.put(`/chat/message/${messageId}/location`, point, { signal, timeout: 15000 });
+          if (!signal.aborted) get().applyLocation({ messageId, location: data.location ?? point, liveUntil: data.liveUntil });
+          return { success: true };
+        } catch (error) {
+          return { success: false, expired: [401, 403, 404, 410].includes(error.response?.status) };
+        }
+      },
+    });
+    set({ liveShare: { messageId, recipient, liveUntil, dispose, status: "" } });
+    return result;
+  },
+
+  stopLiveLocation: async messageId => {
+    // Stop collecting coordinates immediately even if the server is unreachable.
+    get().endWatch(messageId);
+    try {
+      const { data } = await axiosInstance.post(`/chat/message/${messageId}/stop-live`, {}, { timeout: 12000 });
+      get().applyLocation({ messageId, liveUntil: data.liveUntil || new Date().toISOString() });
+      return { success: true };
+    } catch {
+      return { success: false };
     }
   },
 

@@ -193,11 +193,11 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
         </div>
 
         {/* Code Input Area with synchronized line numbers */}
-        <div className="relative flex bg-slate-950/90 dark:bg-[#0d1117] flex-1 min-h-[140px] sm:min-h-[180px] max-h-[380px] overflow-hidden font-mono text-[12px] leading-relaxed select-text border-b border-[var(--glass-border)]">
+        <div className="snippet-editor relative flex flex-1 min-h-[140px] sm:min-h-[180px] max-h-[380px] overflow-hidden font-mono leading-relaxed select-text border-b border-[var(--glass-border)]">
           {/* Line Numbers column (Synced scrolling) */}
           <div
             ref={lineNumbersRef}
-            className="w-12 py-3 bg-black/40 text-zinc-500 text-right pr-3 select-none flex-shrink-0 font-mono text-[12px] leading-relaxed border-r border-white/5 overflow-hidden"
+            className="w-12 py-3 bg-black/20 text-right pr-3 select-none flex-shrink-0 leading-relaxed border-r border-white/10 overflow-hidden"
           >
             {Array.from({ length: lineCount }).map((_, i) => (
               <div key={i}>{i + 1}</div>
@@ -218,7 +218,7 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
             spellCheck={false}
             autoCapitalize="off"
             autoComplete="off"
-            className="flex-1 py-3 px-3.5 bg-transparent text-emerald-400 placeholder:text-zinc-600 resize-none focus:outline-none font-mono text-[12px] leading-relaxed overflow-y-auto custom-scrollbar"
+            className="flex-1 py-3 px-3.5 resize-none font-mono leading-relaxed overflow-y-auto custom-scrollbar"
           />
         </div>
 

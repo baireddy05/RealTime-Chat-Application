@@ -1,3 +1,5 @@
+import { LiveShareBar } from "../components/LocationStatus";
+import { showNotice } from "../lib/prompts";
 import { useExitMotion } from "../hooks/useExitMotion";
 import PulseBackdrop from "../components/PulseBackdrop";
 import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
@@ -51,6 +53,8 @@ const NOOP_CHAT_SELECT = () => {};
 const MODAL_SUSPENSE_FALLBACK = (
   <div className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] animate-backdropIn" />
 );
+
+const clampInboxWidth = width => Math.max(310, Math.min(width, 680, window.innerWidth - 476));
 
 const HomePage = () => {
   const workspaceRef = useRef(null);
@@ -177,7 +181,7 @@ const HomePage = () => {
 
   const resizeInbox = useCallback((width) => {
     // Reserve space for the rail and a usable conversation, even after a window resize.
-    const next = Math.max(310, Math.min(width, 680, window.innerWidth - 476));
+    const next = clampInboxWidth(width);
     setSidebarWidth(next);
     try {
       localStorage.setItem("pulse_sidebar_width", String(next));
@@ -187,20 +191,24 @@ const HomePage = () => {
   useEffect(() => {
     if (!isResizing) return;
 
-    const handleMouseMove = (e) => {
-      const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX);
-      if (clientX === undefined) return;
-
-      let railOffset = 76;
-      if (sidebarContainerRef.current) {
-        railOffset = sidebarContainerRef.current.getBoundingClientRect().left;
-      }
-
-      resizeInbox(clientX - railOffset);
-
+    // Resize the actual pane once per display frame. Avoid rerendering the
+    // whole workspace and writing preferences for every raw input event.
+    const workspace = workspaceRef.current;
+    const left = sidebarContainerRef.current?.getBoundingClientRect().left ?? 76;
+    let frame, pending;
+    const handleMouseMove = e => {
+      const x = e.clientX ?? e.touches?.[0]?.clientX;
+      if (x == null) return;
+      pending = clampInboxWidth(x - left);
+      if (frame == null) frame = requestAnimationFrame(() => {
+        frame = null;
+        workspace.style.setProperty("--sidebar-width", pending + "px");
+      });
     };
 
     const handleMouseUp = () => {
+      cancelAnimationFrame(frame);
+      if (pending != null) resizeInbox(pending);
       setIsResizing(false);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
@@ -210,12 +218,17 @@ const HomePage = () => {
     window.addEventListener("mouseup", handleMouseUp);
     window.addEventListener("touchmove", handleMouseMove);
     window.addEventListener("touchend", handleMouseUp);
+    window.addEventListener("touchcancel", handleMouseUp);
+    window.addEventListener("blur", handleMouseUp);
 
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("touchmove", handleMouseMove);
       window.removeEventListener("touchend", handleMouseUp);
+      window.removeEventListener("touchcancel", handleMouseUp);
+      window.removeEventListener("blur", handleMouseUp);
+      cancelAnimationFrame(frame);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
     };
@@ -339,7 +352,7 @@ const HomePage = () => {
     if (isInstallable) {
       await promptInstall();
     } else {
-      alert("Pulse Messenger is ready! You can install it via your browser menu (Add to Home Screen or Install App).");
+      showNotice("Pulse Messenger is ready! You can install it via your browser menu (Add to Home Screen or Install App).");
     }
   }, [isInstallable, promptInstall]);
 
@@ -540,11 +553,12 @@ const HomePage = () => {
 
       {/* 2. Zone 2: Conversation Sidebar */}
       <div
-        ref={sidebarContainerRef} data-inbox-pane=""
+        ref={sidebarContainerRef} data-inbox-pane="" data-inbox-parked={selectedChat ? "true" : undefined}
         className={`w-full md:w-[var(--sidebar-width)] h-full z-30 shrink-0 flex flex-col glass-panel sm:rounded-2xl md:rounded-3xl border-x-0 sm:border-x border-y-0 sm:border-y border-[var(--glass-border)] sm:border-t-[var(--glass-border-top)] shadow-none sm:shadow-glass overflow-hidden ${
-          isResizing ? "transition-none select-none pointer-events-none" : "transition-[width] duration-75 ease-out"
-        } ${selectedChat ? "hidden md:flex" : `flex ${hasOpenedChat ? "animate-sidebar-return md:animate-none" : ""}`}`}
+          isResizing ? "transition-none select-none pointer-events-none" : ""
+        } ${!selectedChat && hasOpenedChat ? "animate-sidebar-return md:animate-none" : ""}`}
       >
+        {!selectedChat && <LiveShareBar />}
         <Sidebar
           onChatSelect={NOOP_CHAT_SELECT}
           onOpenProfile={handleOpenProfile}

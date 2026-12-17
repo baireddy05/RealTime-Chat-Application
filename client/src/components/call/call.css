@@ -79,7 +79,7 @@ dialog.pc-call[open], .pc-layout {
   min-height: 60px;
 }
 .pc-head button, .pc-sheet header button, .pc-mini button:not(:first-child) {
-  background: var(--lift);
+  background: var(--dark-polish),var(--lift);
   border-radius: 50%;
   aspect-ratio: 1;
   width: 48px;
@@ -123,7 +123,7 @@ dialog.pc-call[open], .pc-layout {
 .pc-orbit::before { inset: -12%; border: 1px solid var(--line); }
 .pc-orbit::after { inset: -26%; border: 1px solid var(--line); }
 .pc-halo {
-  inset: -5%; background: var(--lift); border: 1px solid var(--line);
+  inset: -5%; background: var(--dark-polish),var(--lift); border: 1px solid var(--line);
   transform: scale(calc(1 + var(--voice) * .2)); transition: transform .12s linear;
 }
 .pc-halo::before { inset: -35%; border: 1px solid var(--line); }
@@ -162,7 +162,7 @@ dialog.pc-call[open], .pc-layout {
 .pc-answer { display: grid; justify-items: center; gap: clamp(22px, 5.4dvh, 52px); padding-bottom: clamp(4px, 2.6dvh, 30px); }
 .pc-answer .pc-reply {
   gap: 9px; padding-inline: 19px; border-radius: 28px; font-size: .92rem; font-weight: 600;
-  background: var(--lift); box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--dark-polish),var(--lift); box-shadow: inset 0 0 0 1px var(--line);
 }
 .pc-answer-actions { width: min(100%,400px); display: flex; justify-content: space-around; gap: 8px; }
 .pc-answer-actions button, .pc-dock button {
@@ -207,25 +207,26 @@ dialog.pc-call[open], .pc-layout {
 .pc-reactions small { font-size: .75rem; text-shadow: 0 1px 5px black; max-width: 100px; overflow: hidden; }
 .pc-call.pc-sheet { padding: 0; background: none; }
 dialog.pc-sheet[open] { display: flex; justify-content: center; align-items: end; }
-.pc-sheet::backdrop { background: #020814a8; }
+.pc-sheet::backdrop { background: #100e0c80; }
 .pc-scrim { position: absolute; inset: 0; }
 .pc-sheet section {
-  position: relative; background: var(--panel); border: 1px solid var(--line); width: min(100%, 460px);
+  position: relative; background: var(--dark-glass); border: 1px solid var(--line); width: min(100%, 460px);
+  -webkit-backdrop-filter: var(--sheet-blur); backdrop-filter: var(--sheet-blur);
   max-height: calc(100% - var(--top)); padding: 14px 16px var(--bottom); overflow-y: auto;
-  border-radius: 28px 28px 0 0; box-shadow: 0 -12px 70px #02081238;
+  border-radius: 28px 28px 0 0; box-shadow: var(--dark-edge), 0 -12px 70px #100e0c38;
 }
 .pc-sheet header { display: flex; align-items: center; justify-content: space-between; padding: 0 0 12px 6px; }
 .pc-sheet h3 { font-size: 1.1rem; font-weight: 700; letter-spacing: -.025em; }
 .pc-emotes { display: flex; gap: 8px; justify-content: space-between; overflow-x: auto; padding: 6px 0 16px; }
-.pc-emotes button { border-radius: 50%; background: var(--lift); font-size: 1.5rem; }
+.pc-emotes button { border-radius: 50%; background: var(--dark-polish),var(--lift); font-size: 1.5rem; }
 .pc-options { display: grid; gap: 8px; }
 .pc-options button {
   padding: 14px 16px; text-align: left; justify-content: start; gap: 14px;
-  background: var(--lift); border-radius: 16px; font-size: .96rem;
+  background: var(--dark-polish),var(--lift); border-radius: 16px; font-size: .96rem;
 }
 .pc-options svg { color: var(--aqua); width: 21px; }
 .pc-notice, .pc-self-state { position: absolute; bottom: 8px; inset-inline: 0; margin: auto; width: fit-content; max-width: 96%; }
-.pc-notice, .pc-self-state span { border-radius: 18px; background: #201f1ded; box-shadow: inset 0 0 0 1px var(--line); }
+.pc-notice, .pc-self-state span { border-radius: 18px; background: var(--dark-glass); box-shadow: var(--dark-edge),inset 0 0 0 1px var(--line); }
 .pc-stage .pc-notice { padding: 10px 16px; gap: 12px; font-size: .88rem; }
 .pc-self-state { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; pointer-events: none; }
 .pc-self-state span { padding: 7px 12px; font-size: .79rem; }
@@ -302,7 +303,7 @@ dialog.pc-sheet[open] { display: flex; justify-content: center; align-items: end
   position: fixed; z-index: 99999; width: min(350px, calc(100% - 24px));
   right: var(--gutter); bottom: calc(var(--bottom) + 66px); display: flex; align-items: center;
   gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 26px;
-  background: var(--night); box-shadow: 0 10px 32px #0005;
+  background: var(--dark-glass); box-shadow: var(--dark-edge),0 10px 32px #0005;
 }
 .pc-mini button:first-child { flex: 1; min-width: 0; gap: 10px; text-align: left; border-radius: 18px; }
 .pc-mini .pc-thumb { flex: none; display: grid; grid-template: 100% / 100%; place-items: center; background: var(--panel); width: 48px; height: 48px; border-radius: 16px; overflow: hidden; }

@@ -290,6 +290,8 @@ function clearConversationState() {
   useCallStore.setState(useCallStore.getInitialState(), true);
   useGroupCallStore.setState(useGroupCallStore.getInitialState(), true);
   useChatStore.getState().setSelectedChat(null);
+  const chat = useChatStore.getState();
+  chat.endWatch(chat.liveShare?.messageId);
   useChatStore.setState(useChatStore.getInitialState(), true);
   useFriendStore.setState(useFriendStore.getInitialState(), true);
 }

@@ -1,45 +1,27 @@
 // Location utilities: Web Mercator tile calculation, reverse geocoding cache, and map URL helpers.
 
-const geocodeCache = new Map();
+let lastLookup;
 
-/**
- * Convert lat/lng to Web Mercator tile coordinates at a given zoom level.
- */
-export function getTileCoordinates(lat, lng, zoom = 15) {
-  const n = Math.pow(2, zoom);
-  const x = ((lng + 180) / 360) * n;
-  const latRad = (lat * Math.PI) / 180;
-  const clampedLatRad = Math.max(-Math.PI * 0.499, Math.min(Math.PI * 0.499, latRad));
-  const y = ((1 - Math.log(Math.tan(clampedLatRad) + 1 / Math.cos(clampedLatRad)) / Math.PI) / 2) * n;
-
-  const tileX = Math.floor(x);
-  const tileY = Math.floor(y);
-  const fracX = x - tileX; // fractional offset inside tile (0..1)
-  const fracY = y - tileY;
-
-  return { tileX, tileY, fracX, fracY, zoom };
+export function validPoint(lat, lng) {
+  return Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180;
 }
 
-/**
- * Returns raster map tile URLs with multi-mirror support for load resilience.
- */
-export function getTileUrl(tileX, tileY, zoom, isDark = true, mirrorIndex = 0) {
-  const mirrors = ["a", "b", "c", "d"];
-  const sub = mirrors[Math.abs(mirrorIndex) % mirrors.length];
-
-  if (isDark) {
-    // CartoDB Dark Matter — crisp, dark theme tailored
-    return `https://${sub}.basemaps.cartocdn.com/rastertiles/dark_all/${zoom}/${tileX}/${tileY}.png`;
+// Web Mercator in CSS pixels. Wrap longitude, but never request tiles beyond the poles.
+export function getMapView(lat, lng, zoom, width, height, offset) {
+  const n = 2 ** zoom;
+  const radians = Math.max(-85.05112878, Math.min(85.05112878, lat)) * Math.PI / 180;
+  const x = (lng + 180) / 360 * n * 256;
+  const y = (1 - Math.asinh(Math.tan(radians)) / Math.PI) * n * 128;
+  const left = Math.round(x - width / 2 - offset.x);
+  const top = Math.round(Math.max(0, Math.min(y - height / 2 - offset.y, n * 256 - height)));
+  const tiles = [];
+  for (let col = Math.floor(left / 256); col * 256 < left + width; col++) {
+    for (let row = Math.floor(top / 256); row * 256 < top + height; row++) {
+      const url = 'https://tile.openstreetmap.org/' + zoom + '/' + ((col % n + n) % n) + '/' + row + '.png';
+      tiles.push({ url, left: col * 256 - left, top: row * 256 - top });
+    }
   }
-  // CartoDB Voyager — vibrant, modern light theme
-  return `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tileX}/${tileY}.png`;
-}
-
-/**
- * OpenStreetMap tile fallback
- */
-export function getOsmFallbackTileUrl(tileX, tileY, zoom) {
-  return `https://tile.openstreetmap.org/${zoom}/${tileX}/${tileY}.png`;
+  return { tiles, x: x - left, y: y - top, metersPerPixel: 40075016.686 * Math.cos(radians) / (256 * n) };
 }
 
 /**
@@ -65,51 +47,19 @@ export function formatCoordinatesPair(lat, lng) {
   return `${formatCoordinate(numLat, "lat")}, ${formatCoordinate(numLng, "lng")}`;
 }
 
-/**
- * Reverse geocode latitude and longitude using OpenStreetMap Nominatim with memory & session cache.
- */
+// Only an explicit lookup shares a rounded point with the address provider.
+// Keep the most recent result in memory, without storing a location history.
 export async function reverseGeocode(lat, lng) {
-  const numLat = Number(lat);
-  const numLng = Number(lng);
-  if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) {
-    return {
-      name: "Location",
-      subtitle: "Coordinates unavailable",
-      fullAddress: "",
-    };
-  }
+  if (!validPoint(lat, lng)) return {};
+  const key = "lat=" + lat.toFixed(4) + "&lon=" + lng.toFixed(4);
+  if (lastLookup?.key === key) return lastLookup.place;
 
-  // Key rounded to ~11m precision
-  const cacheKey = `pulse_geo_${numLat.toFixed(4)}_${numLng.toFixed(4)}`;
-
-  if (geocodeCache.has(cacheKey)) {
-    return geocodeCache.get(cacheKey);
-  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
 
   try {
-    const stored = sessionStorage.getItem(cacheKey);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      geocodeCache.set(cacheKey, parsed);
-      return parsed;
-    }
-  } catch {}
-
-  const fallback = {
-    name: "Shared Location",
-    subtitle: formatCoordinatesPair(numLat, numLng),
-    fullAddress: `${numLat.toFixed(5)}, ${numLng.toFixed(5)}`,
-    city: "",
-    state: "",
-    country: "",
-  };
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${numLat}&lon=${numLng}&zoom=18&addressdetails=1`,
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&${key}&zoom=18&addressdetails=1`,
       {
         signal: controller.signal,
         headers: {
@@ -117,12 +67,8 @@ export async function reverseGeocode(lat, lng) {
         },
       }
     );
-    clearTimeout(timer);
 
-    if (!res.ok) {
-      geocodeCache.set(cacheKey, fallback);
-      return fallback;
-    }
+    if (!res.ok) return {};
 
     const data = await res.json();
     const addr = data.address || {};
@@ -140,7 +86,8 @@ export async function reverseGeocode(lat, lng) {
       addr.suburb ||
       addr.neighbourhood ||
       data.name ||
-      "Shared Location";
+      addr.city || addr.town || addr.village;
+    if (!primaryName) return {};
 
     // Secondary line: suburb/locality, city/town, state
     const localityParts = [
@@ -151,28 +98,14 @@ export async function reverseGeocode(lat, lng) {
       .filter(Boolean)
       .filter((item, idx, arr) => arr.indexOf(item) === idx && item !== primaryName);
 
-    const subtitle = localityParts.length > 0
-      ? localityParts.join(", ")
-      : addr.country || formatCoordinatesPair(numLat, numLng);
-
-    const result = {
-      name: primaryName,
-      subtitle: subtitle,
-      fullAddress: data.display_name || `${primaryName}, ${subtitle}`,
-      city: addr.city || addr.town || addr.village || addr.county || "",
-      state: addr.state || "",
-      country: addr.country || "",
-    };
-
-    geocodeCache.set(cacheKey, result);
-    try {
-      sessionStorage.setItem(cacheKey, JSON.stringify(result));
-    } catch {}
-
-    return result;
+    const subtitle = localityParts.join(", ") || addr.country || formatCoordinatesPair(lat, lng);
+    const place = { name: primaryName, subtitle };
+    lastLookup = { key, place };
+    return place;
   } catch {
-    geocodeCache.set(cacheKey, fallback);
-    return fallback;
+    return {};
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -189,17 +122,4 @@ export function getGoogleDirectionsUrl(lat, lng) {
 
 export function getAppleMapsUrl(lat, lng, label = "Shared Location") {
   return `https://maps.apple.com/?ll=${Number(lat)},${Number(lng)}&q=${encodeURIComponent(label)}`;
-}
-
-export function getGoogleEmbedUrl(lat, lng, zoom = 15) {
-  return `https://maps.google.com/maps?q=${Number(lat)},${Number(lng)}&hl=en&z=${zoom}&output=embed`;
-}
-
-export function getOpenStreetMapEmbedUrl(lat, lng) {
-  const numLat = Number(lat);
-  const numLng = Number(lng);
-  const dLat = 0.005;
-  const dLng = 0.008;
-  const bbox = `${numLng - dLng}%2C${numLat - dLat}%2C${numLng + dLng}%2C${numLat + dLat}`;
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${numLat}%2C${numLng}`;
 }

@@ -25,7 +25,6 @@
 }
 :root[data-theme=light] .message-sheet, :root[data-ui-theme=daylight] .message-sheet { --danger: #b71939; }
 .message-sheet[open] { display: flex; justify-content: center; align-items: end; }
-.message-sheet::backdrop { background: #030c1b9e; }
 .message-sheet section {
   display: flex; flex-direction: column; width: min(100%,470px); overflow: hidden;
   max-height: calc(94dvh - env(safe-area-inset-top, 0px)); border-radius: 30px 30px 0 0;
@@ -108,9 +107,8 @@
 .attach-heading { display: flex; align-items: center; justify-content: space-between; padding-left: 6px; margin-bottom: 8px; }
 .attach-heading h2 { font-size: 1.125rem; font-weight: 700; letter-spacing: -.03em; }
 .attach-heading button { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--mobile-tonal,var(--glass-hover)); }
-:is(#attach-menu-popover,#media-picker-popover,[data-composer-options],[data-chat-menu],.update-notice > div) {
-  color: var(--mobile-ink); background: var(--mobile-page); border: 1px solid var(--mobile-line);
-  border-radius: 24px; box-shadow: 0 10px 40px #03091f36; overscroll-behavior: contain;
+#attach-menu-popover, #media-picker-popover, [data-composer-options], [data-chat-menu], .update-notice > div {
+  color: var(--mobile-ink); border-radius: 24px; overscroll-behavior: contain;
 }
 [data-chat-menu] {
   overflow-y: auto; max-height: 70dvh; padding: 6px;
@@ -170,7 +168,7 @@
 :is([data-panel=Tasks],[data-panel=ScheduledMessages],[data-panel=Starred],[data-panel=QuickNotes]) button[title] {
   min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center;
 }
-.story-stage button[title] { min-width: 48px; min-height: 48px; border-radius: 24px; background-color: #081120a8; color: white; }
+.story-stage button[title] { min-width: 48px; min-height: 48px; border-radius: 24px; background: var(--dark-glass); box-shadow: var(--dark-edge); color: white; }
 .update-notice > div { padding: 12px; }
 .update-notice p:first-child { font-size: 15px; }
 .update-notice p + p { font-size: 13px; color: var(--mobile-soft); white-space: normal; }

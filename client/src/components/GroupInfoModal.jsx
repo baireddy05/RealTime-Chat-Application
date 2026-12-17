@@ -1,3 +1,4 @@
+import { confirmAction } from "../lib/prompts";
 import ChatAvatar from "./ChatAvatar";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -171,7 +172,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
   };
 
   const handleKickMember = async (memberId) => {
-    if (window.confirm("Are you sure you want to remove this member from the group?")) {
+    if (await confirmAction("Remove this member from the group?", "Remove member")) {
       setLoadingMemberId(memberId);
       await kickGroupMember(groupId, memberId);
       setLoadingMemberId(null);
@@ -216,7 +217,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
   };
 
   const handleLeave = async () => {
-    if (!window.confirm(`Leave "${displayName}"? You will stop receiving its messages.`)) return;
+    if (!(await confirmAction(`Leave "${displayName}"? You will stop receiving its messages.`, "Leave group"))) return;
     setLeavingGroup(true);
     const res = await leaveGroup(groupId);
     setLeavingGroup(false);
@@ -224,7 +225,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
   };
 
   const handleDeleteGroup = async () => {
-    if (!window.confirm(`Delete "${displayName}" for everyone? This removes the group, its messages and events permanently.`)) return;
+    if (!(await confirmAction(`Delete "${displayName}" for everyone? This removes the group, its messages and events permanently.`, "Delete group"))) return;
     setLeavingGroup(true);
     const res = await deleteGroup(groupId);
     setLeavingGroup(false);

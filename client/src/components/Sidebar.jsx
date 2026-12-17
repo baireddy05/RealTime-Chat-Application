@@ -1,3 +1,4 @@
+import { showNotice, confirmAction, requestReport } from "../lib/prompts";
 import { useExitMotion } from "../hooks/useExitMotion";
 import { scrollBehavior } from "../lib/motion";
 import { statusColors } from "../lib/statusColors";
@@ -98,7 +99,7 @@ const getMessageSnippet = (msg) => {
     return imageSnippet(msg);
   }
   if (msg.file) return `📎️ ${msg.file.name || "Attachment"}`;
-  if (msg.location) return `📍 ${msg.location.label || "Location"}`;
+  if (msg.location) return `📍 ${msg.liveUntil ? "Live location" : msg.location.name || msg.location.label || "Location"}`;
   if (msg.contact) return `👤 Contact: ${msg.contact.fullName || msg.contact.username || msg.contact.name || "Shared Contact"}`;
 
   const text = msg.decryptedText || msg.text || "";
@@ -555,55 +556,6 @@ const Sidebar = ({
   const pagerViewportRef = useRef(null);
   const pagerTrackRef = useRef(null);
   const gestureRef = useRef(null); // { startX, startY, dx, locked, startT, lastX, lastT, vel }
-  const rubberRef = useRef({ startY: 0, startX: 0, el: null, pulling: false });
-
-  const handleListTouchStart = useCallback((e) => {
-    const t = e.touches?.[0];
-    if (!t || e.touches.length !== 1) return;
-    rubberRef.current = {
-      startY: t.clientY,
-      startX: t.clientX,
-      el: e.currentTarget.firstElementChild,
-      pulling: false,
-    };
-  }, []);
-
-  const handleListTouchMove = useCallback(
-    (e) => {
-      const s = rubberRef.current;
-      const t = e.touches?.[0];
-      const scroller = e.currentTarget;
-      const inner = s?.el;
-      if (!t || !scroller || !inner || gestureRef.current?.locked === "h") return;
-      const dy = t.clientY - s.startY;
-      const dx = t.clientX - s.startX;
-      if (Math.abs(dx) > Math.abs(dy) * 1.1) {
-        if (s.pulling) {
-          s.pulling = false;
-          inner.style.transition = "transform 275ms var(--ease-bounce)";
-          inner.style.transform = "translate3d(0, 0, 0)";
-        }
-        return;
-      }
-      const atTop = scroller.scrollTop <= 0 && dy > 0;
-      const atBottom =
-        scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1 && dy < 0;
-      if (!atTop && !atBottom) return;
-      const pull = Math.max(-18, Math.min(18, dy * 0.22));
-      s.pulling = true;
-      inner.style.transition = "none";
-      inner.style.transform = `translate3d(0, ${pull}px, 0)`;
-    },
-    []
-  );
-
-  const handleListTouchEnd = useCallback(() => {
-    const s = rubberRef.current;
-    if (!s?.pulling || !s.el) return;
-    s.pulling = false;
-    s.el.style.transition = "transform 275ms var(--ease-bounce)";
-    s.el.style.transform = "translate3d(0, 0, 0)";
-  }, []);
 
   // Both surfaces travel by their own width. Keep continuous drag updates out
   // of React so a pointer move never re-renders the contacts or call history.
@@ -755,11 +707,11 @@ const Sidebar = ({
     if (!file) return;
     const type = file.type.startsWith("video/") ? "video" : "image";
     if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
-      alert("Please select a photo or video file");
+      showNotice("Please select a photo or video file");
       return;
     }
     if (file.size > 30 * 1024 * 1024) {
-      alert("Status media must be under 30MB");
+      showNotice("Status media must be under 30MB");
       return;
     }
     clearMediaFile();
@@ -779,7 +731,7 @@ const Sidebar = ({
       if (mediaFile) {
         const mediaUrl = await uploadStatusMedia(mediaFile.file, mediaFile.type);
         if (!mediaUrl) {
-          alert("Failed to upload status media. Please try again.");
+          showNotice("Failed to upload status media. Please try again.");
           return;
         }
         media = { mediaUrl, mediaType: mediaFile.type };
@@ -890,14 +842,14 @@ const Sidebar = ({
 
   const handleMenuBlock = async () => {
     if (!openMenuChat || openMenuChat.chatType !== "user") return;
-    if (!window.confirm(`Block ${openMenuChat.name}? You will stop receiving their messages and they won't see you online.`)) return;
+    if (!(await confirmAction(`Block ${openMenuChat.name}? You will stop receiving their messages and they won't see you online.`, "Block"))) return;
     await blockUser(openMenuChat.id);
     closeChatMenu();
   };
 
   const handleMenuReport = async () => {
     if (!openMenuChat || openMenuChat.chatType !== "user") return;
-    const reason = window.prompt(`Report ${openMenuChat.name} for spam or abuse (optional reason):`, "");
+    const reason = await requestReport(openMenuChat.name);
     if (reason === null) return;
     await reportUser(openMenuChat.id, reason);
     closeChatMenu();
@@ -915,7 +867,7 @@ const Sidebar = ({
       } catch {}
     } else {
       if (!hasChatPin()) {
-        alert("Set a chat lock PIN first in Settings → Privacy.");
+        showNotice("Set a chat lock PIN first in Settings → Privacy.");
         return;
       }
       setChatLocked(chatId, true);
@@ -972,7 +924,7 @@ const Sidebar = ({
           });
         }
       } catch {}
-      alert(`Couldn't save "${toneId}" tone: ${res?.error || "network error"}`);
+      showNotice(`Couldn't save "${toneId}" tone: ${res?.error || "network error"}`);
     }
   };
 
@@ -1381,7 +1333,7 @@ const Sidebar = ({
       {isCreatingStatus && (
         <form
           onSubmit={handleCreateStatus}
-          className="bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 p-3.5 rounded-2xl space-y-3 animate-scaleIn select-none"
+          className="inbox-popover p-3.5 rounded-2xl space-y-3 animate-scaleIn select-none"
         >
           <input
             ref={mediaInputRef}
@@ -1754,11 +1706,7 @@ const Sidebar = ({
                 className={`pointer-events-none absolute top-0 left-0 rounded-full bg-zinc-900 dark:bg-white shadow-md z-0 ${
                   filterIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
                 }`}
-                style={{
-                  width: `${filterIndicator.width}px`,
-                  height: `${filterIndicator.height}px`,
-                  transform: `translate3d(${filterIndicator.left}px, ${filterIndicator.top}px, 0)`,
-                }}
+                style={filterIndicator.style}
               />
             )}
             <button
@@ -1951,7 +1899,7 @@ const Sidebar = ({
 
       {/* 2. Pending Friend Requests Banner List — Chats tab only on mobile */}
       {incomingRequests && incomingRequests.length > 0 && (
-        <div className={`my-2 p-2.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/20 backdrop-blur-xl shadow-glass flex-col gap-2 shrink-0 animate-fadeIn ${mobileTab === "chats" ? "flex" : "hidden"}`}>
+        <div className={`inbox-popover my-2 p-2.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/20 backdrop-blur-xl shadow-glass flex-col gap-2 shrink-0 animate-fadeIn ${mobileTab === "chats" ? "flex" : "hidden"}`}>
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-white animate-pulse" />
@@ -2022,7 +1970,7 @@ const Sidebar = ({
 
       {/* 3. Global User Search Results (When typing) */}
       {searchQuery.trim().length >= 2 && searchResults.length > 0 && (
-        <div className="mb-2 p-2 rounded-2xl bg-white/95 dark:bg-[#14131a]/90 border border-black/10 dark:border-white/10 shadow-xl flex flex-col gap-1 shrink-0 max-h-48 overflow-y-auto custom-scrollbar">
+        <div className="inbox-popover mb-2 p-2 rounded-2xl flex flex-col gap-1 shrink-0 max-h-48 overflow-y-auto custom-scrollbar">
           <div className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase font-semibold px-1">
             Global Search
           </div>
@@ -2128,7 +2076,7 @@ const Sidebar = ({
 
       {/* 3b. Matching messages across all chats (unified search) */}
       {searchQuery.trim().length >= 2 && (isGlobalSearchLoading || globalSearchResults.length > 0) && (
-        <div className="mb-2 p-2 rounded-2xl bg-white/95 dark:bg-[#14131a]/90 border border-black/10 dark:border-white/10 shadow-xl flex flex-col gap-1 shrink-0 max-h-56 overflow-y-auto custom-scrollbar">
+        <div className="inbox-popover mb-2 p-2 rounded-2xl flex flex-col gap-1 shrink-0 max-h-56 overflow-y-auto custom-scrollbar">
           <div className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase font-semibold px-1 flex items-center justify-between">
             <span>Messages</span>
             <span className="flex items-center gap-1">
@@ -2241,10 +2189,6 @@ const Sidebar = ({
         >
           {/* Page: Chats */}
           <div
-            onTouchStart={handleListTouchStart}
-            onTouchMove={handleListTouchMove}
-            onTouchEnd={handleListTouchEnd}
-            onTouchCancel={handleListTouchEnd}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
             <div key={activeFilter} className="inbox-stream space-y-1 px-0.5 pt-0.5 pb-1 animate-tab-flow">
@@ -2391,30 +2335,18 @@ const Sidebar = ({
           </div>
           {/* Page: Updates */}
           <div
-            onTouchStart={handleListTouchStart}
-            onTouchMove={handleListTouchMove}
-            onTouchEnd={handleListTouchEnd}
-            onTouchCancel={handleListTouchEnd}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
             {renderUpdatesTabContent()}
           </div>
           {/* Page: Groups */}
           <div
-            onTouchStart={handleListTouchStart}
-            onTouchMove={handleListTouchMove}
-            onTouchEnd={handleListTouchEnd}
-            onTouchCancel={handleListTouchEnd}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar space-y-1"
           >
             {renderGroupsTabContent()}
           </div>
           {/* Page: Calls */}
           <div
-            onTouchStart={handleListTouchStart}
-            onTouchMove={handleListTouchMove}
-            onTouchEnd={handleListTouchEnd}
-            onTouchCancel={handleListTouchEnd}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
             {renderCallsTabContent()}
@@ -2449,9 +2381,9 @@ const Sidebar = ({
           />
           <div
             ref={chatMenuRef}
-            style={{ ...getChatMenuStyle(), backgroundColor: "var(--glass-heavy-opaque, #0c1613)" }}
+            style={getChatMenuStyle()}
             onClick={(e) => e.stopPropagation()}
-            className="rounded-2xl bg-white dark:bg-[#0c1613] border border-black/10 dark:border-white/15 shadow-2xl py-1.5 animate-scaleIn select-none text-[13px] max-w-[calc(100vw-24px)]"
+            className="inbox-context-menu rounded-2xl py-1.5 animate-scaleIn select-none text-[13px] max-w-[calc(100vw-24px)]"
           >
             <div className="px-3.5 pt-2 pb-1.5">
               <p className="text-xs font-bold text-theme-main truncate">{openMenuChat.name}</p>

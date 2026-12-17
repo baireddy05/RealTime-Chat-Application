@@ -1,3 +1,4 @@
+import { confirmAction, requestReport } from "../lib/prompts";
 import ChatAvatar from "./ChatAvatar";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -93,7 +94,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
 
   const handleBlock = async () => {
     if (!profile?._id) return;
-    if (!window.confirm(`Block ${displayName}? You will stop receiving their messages and they won't see you online.`)) return;
+    if (!(await confirmAction(`Block ${displayName}? You will stop receiving their messages and they won't see you online.`, "Block"))) return;
     setActionLoading(true);
     setError("");
     const res = await blockUser(profile._id);
@@ -104,7 +105,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
 
   const handleReport = async () => {
     if (!profile?._id) return;
-    const reason = window.prompt(`Report ${displayName} for spam or abuse (optional reason):`, "");
+    const reason = await requestReport(displayName);
     if (reason === null) return;
     setActionLoading(true);
     setError("");

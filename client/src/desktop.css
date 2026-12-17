@@ -104,7 +104,6 @@
   .account-panel input, .account-panel button[type=submit] { border-radius: 16px; }
   .account-panel h2 { color: var(--mobile-ink); }
   .account-nav button { color: var(--mobile-ink); background: var(--mobile-tonal); }
-  .panel-overlay { background-color: #030b1b99; backdrop-filter: blur(7px); }
   .panel-overlay [data-panel] {
     max-height: calc(100dvh - 48px);
     background: var(--mobile-page); color: var(--mobile-ink);

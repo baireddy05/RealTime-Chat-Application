@@ -1,3 +1,4 @@
+import { showNotice } from "../lib/prompts";
 import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { useExitMotion } from "../hooks/useExitMotion";
 import { prefersReducedMotion } from "../lib/motion";
@@ -43,7 +44,7 @@ const CodeSnippetModal = lazyWithRetry(() => import("./CodeSnippetModal"));
 const ContactModal = lazyWithRetry(() => import("./ContactModal"));
 const CreatePollModal = lazyWithRetry(() => import("./CreatePollModal"));
 const LocationPickerModal = lazyWithRetry(() => import("./LocationPickerModal"));
-import { reverseGeocode } from "../utils/location";
+import { LiveShareBar } from "./LocationStatus";
 import { emitPulseShockwave } from "../lib/pulseShockwave";
 import { triggerTypingHaptic, triggerHaptic } from "../lib/haptics";
 import { useBackHandler } from "../lib/backNavigation";
@@ -64,46 +65,17 @@ const formatBytes = (bytes) => {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
 };
 
+const nativeFieldSizing = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
+
 // A live location watch spans conversations. Drafts, picker state and capture
 // permissions belong to the individual composer that started them.
 const MessageInput = (props) => {
   const chat = useChatStore(state => state.selectedChat);
-  const [liveShare, setLiveShare] = useState(null); // { messageId }
-  const liveWatchIdRef = useRef(null);
-  const liveLastPushRef = useRef(0);
-  const liveShareRef = useRef(null);
-  useLayoutEffect(() => {
-    liveShareRef.current = liveShare;
-  }, [liveShare]);
-
-  const clearLiveWatch = () => {
-    if (liveWatchIdRef.current !== null && navigator.geolocation?.clearWatch) {
-      try {
-        navigator.geolocation.clearWatch(liveWatchIdRef.current);
-      } catch {}
-    }
-    liveWatchIdRef.current = null;
-  };
-
-  // Stop pushing fixes on unmount; the share itself stays live server-side
-  // until it expires or is stopped explicitly.
-  useEffect(() => {
-    return () => {
-      if (liveWatchIdRef.current !== null && navigator.geolocation?.clearWatch) {
-        try {
-          navigator.geolocation.clearWatch(liveWatchIdRef.current);
-        } catch {}
-      }
-    };
-  }, []);
-
-  const watch = { liveShare, setLiveShare, liveWatchIdRef, liveLastPushRef, liveShareRef, clearLiveWatch };
-  return <ChatComposer key={chat?.type + ":" + chat?.id} {...props} watch={watch} />;
+  return <ChatComposer key={chat?.type + ":" + chat?.id} {...props} />;
 };
 
-const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
+const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const { isOpen: isKeyboardOpen } = useMobileKeyboard();
-  const { liveShare, setLiveShare, liveWatchIdRef, liveLastPushRef, liveShareRef, clearLiveWatch } = watch;
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -129,7 +101,6 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isRecordingVideo, setIsRecordingVideo] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const shellRef = useRef(null);
   const echoRef = useRef(null);
   const [isWhisperMode, setIsWhisperMode] = useState(false);
   const [isAnnouncementMode, setIsAnnouncementMode] = useState(false);
@@ -139,11 +110,9 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
   const [showCodeModal, setShowCodeModal] = useState(false);
   const [isDictating, setIsDictating] = useState(false);
   const speechRecognitionRef = useRef(null);
-  const pulseTimeoutRef = useRef(null);
   const lastEchoAtRef = useRef(0);
 
   // Mobile Back Navigation handlers for input popups and previews
-  useBackHandler(showLocationPickerModal, () => setShowLocationPickerModal(false), "input-location-modal");
   useBackHandler(showContactModal, () => setShowContactModal(false), "input-contact-modal");
   useBackHandler(showPollModal, () => setShowPollModal(false), "input-poll-modal");
   useBackHandler(showMediaPicker, () => setShowMediaPicker(false), "input-media-picker");
@@ -210,7 +179,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
 
   const {
     sendMessage: sendToChat, editMessage, setReplyingTo, setEditingMessage,
-    setDisappearingTimer, setChatDisappearing, setDraft, updateLiveLocation, stopLiveLocation,
+    setDisappearingTimer, setChatDisappearing, setDraft, shareLiveLocation,
   } = useChatStore.getState();
   const selectedChat = useChatStore(state => state.selectedChat);
   const replyingTo = useChatStore(state => state.replyingTo);
@@ -242,15 +211,10 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
   const hydratedDraftChatRef = useRef(null);
   const isComposingRef = useRef(false);
 
-  // Live location sharing session (GPS watch pushing fixes to our live message)
-  const [showLiveMenu, setShowLiveMenu] = useState(false);
-  const liveMenuRef = useRef(null);
   const renderAttachMenu = useExitMotion(showAttachMenu, attachMenuRef);
   const renderMediaPicker = useExitMotion(showMediaPicker, mediaPickerRef);
   const renderTimerMenu = useExitMotion(showTimerMenu, timerMenuRef);
   const renderScheduleMenu = useExitMotion(showScheduleMenu, scheduleMenuRef);
-  const renderLiveMenu = useExitMotion(showLiveMenu, liveMenuRef);
-  useBackHandler(showLiveMenu, () => setShowLiveMenu(false), "input-live-menu");
 
   // The native input owns the caret and IME composition. React only needs
   // to change controls when the draft crosses the empty/non-empty boundary.
@@ -398,7 +362,6 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
   useEffect(() => {
     return () => {
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
-      if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
         try {
@@ -417,17 +380,19 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
     };
   }, []);
 
-  // The hidden copy wraps at the field's actual width. Measure only on
-  // line-count/width changes, without collapsing or reading the live input.
+  // Let the browser wrap and size the textarea in one layout pass. Older
+  // WebViews use a hidden copy to measure without collapsing the live field.
   useLayoutEffect(() => {
     const measure = measureRef.current;
     const input = inputRef.current;
-    if (!measure || !input) return;
+    if (!input) return;
     input.value = draftTextRef.current;
-    measure.dataset.value = input.value;
-    const field = measure.parentElement;
+    if (measure) measure.dataset.value = input.value;
+    const field = input.parentElement;
     let frame;
     let lastHeight = 38;
+    let applied = 38;
+    let lift;
     const observer = new ResizeObserver(([entry]) => {
       const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height + 16;
       if (height === lastHeight) return;
@@ -435,11 +400,24 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
       // Resizing the composer changes another observed element (the thread).
       // Apply once outside this observer delivery, including in reduced motion.
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => field.style.setProperty("--field-height", height + "px"));
+      frame = requestAnimationFrame(() => {
+        const delta = height - applied;
+        applied = height;
+        if (measure) field.style.setProperty("--field-height", height + "px");
+        lift?.cancel();
+        // Commit the new line count once, then ease the text into its new position.
+        if (delta && input.value && !prefersReducedMotion()) {
+          lift = field.animate([
+            { transform: "translateY(" + Math.sign(delta) * Math.min(14, Math.abs(delta) / 2) + "px)" },
+            { transform: "translateY(0)" },
+          ], { duration: 175, easing: "cubic-bezier(.2,.82,.22,1)" });
+        }
+      });
     });
-    observer.observe(measure, { box: "border-box" });
+    observer.observe(measure || input, { box: "border-box" });
     return () => {
       cancelAnimationFrame(frame);
+      lift?.cancel();
       observer.disconnect();
     };
   }, [isRecording]);
@@ -461,13 +439,6 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
     setText(val);
 
     if (typingShockwavesEnabled && !prefersReducedMotion()) {
-      // Satisfying, localized tactile keystroke pulse
-      shellRef.current?.classList.add("active");
-      if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
-      pulseTimeoutRef.current = setTimeout(() => {
-        shellRef.current?.classList.remove("active");
-      }, 260);
-
       if (
         isAddingChar &&
         (typingAnimationStyle === "ripple" ||
@@ -524,7 +495,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      alert("Please select an image file");
+      showNotice("Please select an image file");
       return;
     }
 
@@ -533,7 +504,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
       setImagePreview({ file, preview: reader.result });
       setShowAttachMenu(false);
     };
-    reader.onerror = () => alert("Failed to read selected image");
+    reader.onerror = () => showNotice("Failed to read selected image");
     reader.readAsDataURL(file);
   };
 
@@ -552,7 +523,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
       });
       setShowAttachMenu(false);
     };
-    reader.onerror = () => alert("Failed to read selected document");
+    reader.onerror = () => showNotice("Failed to read selected document");
     reader.readAsDataURL(file);
   };
 
@@ -755,7 +726,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
       stopPreviousCapture();
       if (!mounted.current) return;
       console.error("Failed to access microphone", err);
-      alert("Microphone permission was denied or is not available.");
+      showNotice("Microphone permission was denied or is not available.");
     }
   };
 
@@ -790,7 +761,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
       stopPreviousCapture();
       if (!mounted.current) return;
       console.error("Failed to access camera/microphone", err);
-      alert("Camera/Microphone permission was denied or is not available.");
+      showNotice("Camera/Microphone permission was denied or is not available.");
     }
   };
 
@@ -819,76 +790,9 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
     audioChunksRef.current = [];
   };
 
-  const handleShareLocation = () => {
+  const handleShareLocation = mode => {
     setShowAttachMenu(false);
-    setShowLocationPickerModal(true);
-  };
-
-  const startLiveShare = (minutes) => {
-    setShowLiveMenu(false);
-    setShowAttachMenu(false);
-    if (!navigator.geolocation) {
-      alert("Geolocation is not supported by your browser.");
-      return;
-    }
-    if (liveShare) {
-      alert("You are already sharing live location. Stop it first to start a new share.");
-      return;
-    }
-    const liveUntil = new Date(Date.now() + minutes * 60 * 1000).toISOString();
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        let placeName = "Current Location";
-        let placeAddress = "";
-        try {
-          const geo = await reverseGeocode(latitude, longitude);
-          if (geo) {
-            placeName = geo.name || placeName;
-            placeAddress = geo.fullAddress || "";
-          }
-        } catch {}
-
-        const res = await sendMessage({
-          text: "",
-          location: { lat: latitude, lng: longitude, name: placeName, address: placeAddress },
-          liveUntil,
-        });
-        const messageId = res?.data?._id;
-        if (!res.success || !messageId) return;
-        setLiveShare({ messageId });
-        liveLastPushRef.current = Date.now();
-        try {
-          liveWatchIdRef.current = navigator.geolocation.watchPosition(
-            async (pos) => {
-              // Throttle fixes to one push per 8s
-              if (Date.now() - liveLastPushRef.current < 8000) return;
-              liveLastPushRef.current = Date.now();
-              const id = liveShareRef.current?.messageId;
-              if (!id) return;
-              const out = await updateLiveLocation(id, pos.coords.latitude, pos.coords.longitude);
-              if (!out.success && out.expired) {
-                clearLiveWatch();
-                setLiveShare(null);
-              }
-            },
-            () => {},
-            { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
-          );
-        } catch {}
-      },
-      (error) => {
-        alert("Unable to retrieve your location: " + error.message);
-      }
-    );
-  };
-
-  const stopLiveShare = async () => {
-    const id = liveShare?.messageId;
-    clearLiveWatch();
-    setLiveShare(null);
-    setShowLiveMenu(false);
-    if (id) await stopLiveLocation(id);
+    setShowLocationPickerModal(mode);
   };
 
   const handleSendSketch = async (dataUrl) => {
@@ -920,7 +824,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert("Voice typing is not supported in this browser. Please try Chrome or Edge.");
+      showNotice("Voice typing is not supported in this browser. Please try Chrome or Edge.");
       return;
     }
     if (isDictating) {
@@ -997,12 +901,12 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
               }
               await sendMessage(payload);
             } else {
-              alert("Failed to upload recording. Please try again.");
+              showNotice("Failed to upload recording. Please try again.");
             }
           }
         } catch (err) {
           console.error("Failed to send recording:", err);
-          alert("Failed to send recording. Please try again.");
+          showNotice("Failed to send recording. Please try again.");
         } finally {
           setIsUploading(false);
           try {
@@ -1071,11 +975,11 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
     if (currentSchedule) {
       const d = new Date(currentSchedule);
       if (isNaN(d.getTime())) {
-        alert("Invalid scheduled time.");
+        showNotice("Invalid scheduled time.");
         return;
       }
       if (d.getTime() <= Date.now()) {
-        alert("Scheduled time must be in the future.");
+        showNotice("Scheduled time must be in the future.");
         return;
       }
       scheduledDateIso = d.toISOString();
@@ -1131,7 +1035,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
       setIsUploading(false);
       if (!imageUrl) {
         restoreFailedSend();
-        alert("Couldn't upload the photo. Please check your connection and retry.");
+        showNotice("Couldn't upload the photo. Please check your connection and retry.");
         return;
       }
     }
@@ -1153,7 +1057,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
       } catch (err) {
         setIsUploading(false);
         restoreFailedSend();
-        alert(`Couldn't send "${currentDoc.name || "document"}": ${err?.message || "upload failed"}`);
+        showNotice(`Couldn't send "${currentDoc.name || "document"}": ${err?.message || "upload failed"}`);
         return;
       }
       setIsUploading(false);
@@ -1368,18 +1272,14 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
               {mediaTabIndicator.visible && (
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none absolute top-0 left-0 rounded-lg bg-zinc-900 dark:bg-white shadow-sm z-0 ${
+                  className={`media-tab-highlight pointer-events-none absolute top-0 left-0 rounded-lg bg-zinc-900 dark:bg-white shadow-sm z-0 ${
                     mediaTabIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
                   }`}
-                  style={{
-                    width: `${mediaTabIndicator.width}px`,
-                    height: `${mediaTabIndicator.height}px`,
-                    transform: `translate3d(${mediaTabIndicator.left}px, ${mediaTabIndicator.top}px, 0)`,
-                  }}
+                  style={mediaTabIndicator.style}
                 />
               )}
               <button
-                data-media-tab="emojis"
+                data-media-tab="emojis" aria-pressed={mediaTab === "emojis"}
                 type="button"
                 onClick={() => setMediaTab("emojis")}
                 className={`relative z-10 flex-1 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer ${
@@ -1392,7 +1292,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
                 <span>Emoji</span>
               </button>
               <button
-                data-media-tab="gifs"
+                data-media-tab="gifs" aria-pressed={mediaTab === "gifs"}
                 type="button"
                 onClick={() => setMediaTab("gifs")}
                 className={`relative z-10 flex-1 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer ${
@@ -1405,7 +1305,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
                 <span>GIFs</span>
               </button>
               <button
-                data-media-tab="stickers"
+                data-media-tab="stickers" aria-pressed={mediaTab === "stickers"}
                 type="button"
                 onClick={() => setMediaTab("stickers")}
                 className={`relative z-10 flex-1 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer ${
@@ -1520,8 +1420,8 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
               { label: "Photos", icon: <ImageIcon size={17} />, onClick: () => { fileInputRef.current?.click(); setShowAttachMenu(false); } },
               { label: "Camera", icon: <Camera size={17} />, onClick: () => { fileInputRef.current?.click(); setShowAttachMenu(false); } },
               { label: "Document", icon: <FileText size={17} />, onClick: () => { documentInputRef.current?.click(); setShowAttachMenu(false); } },
-              { label: "Location", icon: <MapPin size={17} />, onClick: handleShareLocation },
-              { label: "Live location", icon: <span className="material-symbols-outlined text-[18px]">share_location</span>, onClick: () => { setShowLiveMenu(true); setShowAttachMenu(false); } },
+              { label: "Location", icon: <MapPin size={17} />, onClick: () => handleShareLocation("current") },
+              { label: "Live location", icon: <span aria-hidden="true" className="material-symbols-outlined text-[18px]">share_location</span>, onClick: () => handleShareLocation("live") },
               { label: "Contact", icon: <User size={17} />, onClick: () => { setShowContactModal(true); setShowAttachMenu(false); } },
               { label: "Poll", icon: <span className="material-symbols-outlined text-[18px]">poll</span>, onClick: () => { setShowPollModal(true); setShowAttachMenu(false); } },
               { label: "Sketch", icon: <PenTool size={17} />, onClick: () => { setShowDrawModal(true); setShowAttachMenu(false); } },
@@ -1609,57 +1509,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
         </div>
       )}
 
-      {/* Live Location Duration Picker */}
-      {renderLiveMenu && (
-        <div ref={liveMenuRef} inert={!showLiveMenu} data-composer-options="" className="absolute bottom-full mb-2 left-2 sm:left-12 md:left-14 z-50 bg-[var(--glass-heavy)] backdrop-blur-2xl border border-[var(--glass-border)] rounded-3xl p-2 shadow-glass w-56 max-w-[calc(100vw-16px)] animate-scaleIn space-y-1">
-          <div className="px-2.5 py-1 text-[10px] font-semibold text-theme-muted uppercase tracking-wider flex items-center justify-between">
-            <span>Share live location for</span>
-            <button
-              type="button"
-              onClick={() => setShowLiveMenu(false)}
-              className="text-theme-muted hover:text-theme-main transition-colors"
-              title="Close"
-            >
-              <X size={13} />
-            </button>
-          </div>
-          {[
-            { label: "15 minutes", minutes: 15 },
-            { label: "1 hour", minutes: 60 },
-            { label: "8 hours", minutes: 480 },
-          ].map((opt) => (
-            <button
-              key={opt.label}
-              type="button"
-              onClick={() => startLiveShare(opt.minutes)}
-              className="w-full text-left px-2.5 py-2 rounded-2xl hover:bg-[var(--glass-hover)] text-theme-main text-xs font-medium transition-colors flex items-center justify-between"
-            >
-              <span>{opt.label}</span>
-              <span className="material-symbols-outlined text-[15px] text-red-500">share_location</span>
-            </button>
-          ))}
-          <p className="px-2.5 pb-1 text-[10px] text-theme-muted">
-            Your position updates live until time runs out or you stop it.
-          </p>
-        </div>
-      )}
-
-      {/* Active live-share banner */}
-      {liveShare && (
-        <div className="mb-2 px-3 py-1.5 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-between text-xs text-red-400 animate-fadeIn">
-          <div className="flex items-center gap-1.5 font-medium">
-            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-            <span>Sharing live location</span>
-          </div>
-          <button
-            type="button"
-            onClick={stopLiveShare}
-            className="px-2.5 py-1 rounded-full bg-red-500/20 hover:bg-red-500/30 font-bold transition-colors"
-          >
-            Stop
-          </button>
-        </div>
-      )}
+      <LiveShareBar />
 
       {/* Disappearing Timer Menu Popover */}
       {renderTimerMenu && (
@@ -1855,54 +1705,13 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
       {showLocationPickerModal && (
         <Suspense fallback={null}>
           <LocationPickerModal
-            isOpen={showLocationPickerModal}
+            initialMode={showLocationPickerModal}
+            expiresIn={disappearingTimer || useChatStore.getState().getChatDefaultDisappearing(selectedChat.id)}
+            recipient={selectedChat.name || selectedChat.username || "this chat"}
             onClose={() => setShowLocationPickerModal(false)}
-            isLiveSharingAlready={Boolean(liveShare)}
-            onSendLocation={async (data) => {
-              await sendMessage({
-                text: data.caption || "",
-                location: {
-                  lat: data.lat,
-                  lng: data.lng,
-                  name: data.name,
-                  address: data.address,
-                },
-              });
-            }}
-            onStartLiveShare={async (data) => {
-              const liveUntil = new Date(Date.now() + data.minutes * 60 * 1000).toISOString();
-              const res = await sendMessage({
-                text: data.caption || "",
-                location: {
-                  lat: data.coords.lat,
-                  lng: data.coords.lng,
-                  name: data.name,
-                  address: data.address,
-                },
-                liveUntil,
-              });
-              const messageId = res?.data?._id;
-              if (!res.success || !messageId) return;
-              setLiveShare({ messageId });
-              liveLastPushRef.current = Date.now();
-              try {
-                liveWatchIdRef.current = navigator.geolocation.watchPosition(
-                  async (pos) => {
-                    if (Date.now() - liveLastPushRef.current < 8000) return;
-                    liveLastPushRef.current = Date.now();
-                    const id = liveShareRef.current?.messageId;
-                    if (!id) return;
-                    const out = await updateLiveLocation(id, pos.coords.latitude, pos.coords.longitude);
-                    if (!out.success && out.expired) {
-                      clearLiveWatch();
-                      setLiveShare(null);
-                    }
-                  },
-                  () => {},
-                  { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
-                );
-              } catch {}
-            }}
+            onSend={payload => payload.liveUntil
+              ? shareLiveLocation(sendMessage, payload, selectedChat.name || selectedChat.username || "this chat")
+              : sendMessage(payload)}
           />
         </Suspense>
       )}
@@ -1946,7 +1755,6 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
           <div
             data-focused={isComposerActive}
             data-ready={canSend}
-            ref={shellRef}
             className="composer-shell relative flex items-end min-h-[48px] capsule-typing-pulse"
           >
             {typingShockwavesEnabled && <span ref={echoRef} aria-hidden="true" className="composer-echo opacity-0" />}
@@ -2016,7 +1824,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
             />
 
             <div className="composer-field">
-              <div ref={measureRef} aria-hidden="true" className="composer-measure py-2 px-1" />
+              {!nativeFieldSizing && <div ref={measureRef} aria-hidden="true" className="composer-measure py-2 px-1" />}
               <textarea
                 aria-label="Message"
                 ref={inputRef}
@@ -2027,7 +1835,6 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile, watch }) => {
                   setShowMediaPicker(false);
                   setShowTimerMenu(false);
                   setShowScheduleMenu(false);
-                  setShowLiveMenu(false);
                 }}
                 onBlur={() => setIsFocused(false)}
                 className="w-full bg-transparent py-2 px-1 text-theme-main leading-[22px] focus:outline-none resize-none overflow-y-auto no-scrollbar"

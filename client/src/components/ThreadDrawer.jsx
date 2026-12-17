@@ -1,3 +1,4 @@
+import { showNotice } from "../lib/prompts";
 import { scrollBehavior } from "../lib/motion";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -182,7 +183,7 @@ const ThreadDrawer = ({ onClose }) => {
                   <button
                     type="button"
                     onClick={() => downloadFile(activeThreadMessage.file.url, activeThreadMessage.file.name).catch((err) =>
-                      alert(`Couldn't download "${activeThreadMessage.file.name || "file"}": ${err?.message || "unknown error"}`)
+                      showNotice(`Couldn't download "${activeThreadMessage.file.name || "file"}": ${err?.message || "unknown error"}`)
                     )}
                     className="mt-2.5 flex items-center gap-2 p-2 rounded-xl bg-[var(--glass-hover)] border border-[var(--glass-border)] hover:border-accent-primary/40 transition-colors text-xs w-full text-left cursor-pointer"
                   >
@@ -325,7 +326,7 @@ const ThreadDrawer = ({ onClose }) => {
                       <button
                         type="button"
                         onClick={() => downloadFile(reply.file.url, reply.file.name).catch((err) =>
-                          alert(`Couldn't download "${reply.file.name || "file"}": ${err?.message || "unknown error"}`)
+                          showNotice(`Couldn't download "${reply.file.name || "file"}": ${err?.message || "unknown error"}`)
                         )}
                         className={`mt-2 flex items-center gap-2 p-2 rounded-xl border text-xs transition-colors w-full text-left cursor-pointer ${
                           isMe

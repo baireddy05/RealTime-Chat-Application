@@ -6,7 +6,7 @@ import { triggerHaptic } from "../lib/haptics";
  * WhatsApp / Telegram-Style Swipe-Right-to-Reply Component
  * 
  * High-performance, gesture-accurate swipe-to-reply:
- * - Native non-passive touch handling for 100% reliable mobile swipe prevention
+ * - Passive touch handling keeps vertical scrolling native
  * - Direction-locking to preserve fluid vertical chat scrolling
  * - Unified desktop mouse/pointer drag support with window tracking
  * - Interactive element exclusion (buttons, 3-dots menu, links, reactions)
@@ -15,6 +15,7 @@ import { triggerHaptic } from "../lib/haptics";
  * - Spring snap-back animation + haptic vibration feedback
  */
 const SwipeableMessage = ({ children, onReply, disabled = false }) => {
+  const [showBadge, setShowBadge] = useState(false);
   const [isThresholdMet, setIsThresholdMet] = useState(false);
 
   const containerRef = useRef(null);
@@ -96,6 +97,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     }
     resetTimerRef.current = setTimeout(() => {
       resetTimerRef.current = null;
+      setShowBadge(false);
       if (contentRef.current) {
         contentRef.current.style.transition = "";
         contentRef.current.style.transform = "";
@@ -108,38 +110,13 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     }, 260);
   };
 
-  // Does the gesture start inside something that scrolls horizontally?
-  // Walks up to (not including) the swipe container so nested scrollers
-  // like code blocks are found but the chat scroller itself is ignored.
+  // Explicit scroll containers opt out without forcing layout on touchstart.
   const startsInHorizontalScroller = (target) => {
-    if (!containerRef.current || !target) return false;
-    // Normalize target: if target is a text node (nodeType === 3), walk to parentElement
-    const el = target instanceof Element ? target : target.parentElement;
-    if (!el || !(el instanceof Element)) return false;
-
-    // Fast-path: any code block (container, header, pre, code), markdown table, or explicit opt-out
-    if (
-      el.closest(
-        "pre, code, [data-code-block], [data-no-swipe], .code-snippet-block, .code-scroll-chain, table, .overflow-x-auto"
-      )
-    ) {
-      return true;
-    }
-
-    let curr = el;
-    while (curr && curr !== containerRef.current) {
-      try {
-        if (curr.scrollWidth > curr.clientWidth + 2) {
-          const style = window.getComputedStyle(curr);
-          const ox = style.overflowX;
-          if (ox === "auto" || ox === "scroll") {
-            return true;
-          }
-        }
-      } catch {}
-      curr = curr.parentElement;
-    }
-    return false;
+    const el = target instanceof Element ? target : target?.parentElement;
+    const scroller = el?.closest(
+      "pre, code, [data-code-block], [data-no-swipe], .code-snippet-block, .code-scroll-chain, table, .overflow-x-auto, .overflow-x-scroll, .overflow-auto"
+    );
+    return scroller && containerRef.current?.contains(scroller);
   };
 
   // touch-pan-y reserves horizontal swipes for reply. Keep vertical scrolling
@@ -192,6 +169,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
           // If swiping right with clear horizontal dominance
           if (deltaX > 6 && deltaX > absY * 0.85) {
             isHorizontalRef.current = true;
+            setShowBadge(true);
           } else {
             isHorizontalRef.current = false;
           }
@@ -277,6 +255,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         if (absX > 7 || absY > 7) {
           if (deltaX > 7 && deltaX > absY * 0.85) {
             isHorizontalRef.current = true;
+            setShowBadge(true);
           } else {
             isHorizontalRef.current = false;
             isPointerDownRef.current = false;
@@ -349,10 +328,10 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         className="absolute left-1.5 sm:left-3 top-1/2 z-20 pointer-events-none flex items-center justify-center"
         style={{
           opacity: 0,
-          transform: "translate3d(0, -50%, 0) scale(0.65)",
+          transform: "translateY(-50%) scale(0.65)",
         }}
       >
-        <div 
+        {showBadge && <div
           className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,background-color,box-shadow] duration-150 shadow-md ${
             isThresholdMet
               ? "bg-accent-primary text-white shadow-accent-primary/40 ring-2 ring-accent-primary/30 scale-105"
@@ -365,7 +344,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
               isThresholdMet ? "scale-110" : "scale-90 opacity-80"
             }`} 
           />
-        </div>
+        </div>}
       </div>
 
       {/* Swipeable Message Row Content */}

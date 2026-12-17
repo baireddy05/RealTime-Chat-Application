@@ -3,7 +3,7 @@ import { scrollBehavior } from "../lib/motion";
 import { ChevronLeft } from "lucide-react";
 import PulseBackdrop from "./PulseBackdrop";
 import MessageSheet from "./MessageSheet";
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, memo, Suspense } from "react";
+import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, memo, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
@@ -96,6 +96,18 @@ const formatFileSize = (bytes) => {
 
 // Message list page size for windowing (see visibleMessages below).
 const MESSAGE_PAGE_SIZE = 60;
+const COMPACT_QUERY = "(max-width: 767px)";
+
+const highlightMessage = (msgId) => {
+  const el = document.getElementById(`msg-${msgId}`);
+  if (el) {
+    el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+    el.classList.add("ring-2", "ring-accent-primary", "rounded-2xl", "shadow-glow");
+    setTimeout(() => { el.classList.remove("ring-2", "ring-accent-primary", "shadow-glow"); }, 2000);
+    return true;
+  }
+  return false;
+};
 
 
 
@@ -137,7 +149,11 @@ const ChatPane = ({ onBack }) => {
   const messages = useChatStore((s) => s.messages);
   const sendMessage = useChatStore((s) => s.sendMessage);
   const getMessages = useChatStore((s) => s.getMessages);
-  const isMessagesLoading = useChatStore((s) => s.isMessagesLoading);
+  const loadingHistory = useChatStore((s) => s.isMessagesLoading);
+  // Clear the previous chat synchronously. Render the newly fetched rows at
+  // interruptible priority so taps and IME events can run during a cold mount.
+  // Once loaded, incoming and optimistic messages stay at normal priority.
+  const isMessagesLoading = useDeferredValue(loadingHistory) || loadingHistory;
   const selectedChat = useChatStore((s) => s.selectedChat);
   const setSelectedChat = useChatStore((s) => s.setSelectedChat);
   const reactToMessage = useChatStore((s) => s.reactToMessage);
@@ -185,7 +201,21 @@ const ChatPane = ({ onBack }) => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
-  const [visibleCount, setVisibleCount] = useState(MESSAGE_PAGE_SIZE);
+  const [compact, setCompact] = useState(() => window.matchMedia(COMPACT_QUERY).matches);
+  useEffect(() => {
+    const media = window.matchMedia(COMPACT_QUERY);
+    const resize = () => setCompact(media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
+  const mentionNames = useMemo(() => selectedChat?.type === "room"
+    ? (selectedChat.members || []).map(member => member?.username).filter(Boolean)
+    : [], [selectedChat]);
+  const initialCount = compact ? 18 : 32;
+  const [visibleCount, setVisibleCount] = useState(initialCount);
+  const historyAnchor = useRef(null);
+  const pendingJump = useRef(null);
+  const currentHistory = useRef([]);
   const [fullReactionPickerMsgId, setFullReactionPickerMsgId] = useState(null);
   const [openMenuMessageId, setOpenMenuMessageId] = useState(null);
   const menuOpenedAtRef = useRef(0);
@@ -407,14 +437,67 @@ const ChatPane = ({ onBack }) => {
   const touchStartXRef = useRef(0);
   const touchStartYRef = useRef(0);
 
-  const handleScroll = useCallback(() => {
+  // Keep a specific bubble in place even when the earlier-messages button
+  // disappears or the browser has already applied scroll anchoring.
+  const showEarlier = (amount) => {
+    const row = document.getElementById("msg-" + visibleMessages[0]?._id);
+    if (row) historyAnchor.current = { row, top: row.getBoundingClientRect().top };
+    setVisibleCount(count => count + amount);
+  };
+
+  useLayoutEffect(() => {
+    currentHistory.current = displayedMessages;
+    const anchor = historyAnchor.current;
+    const viewport = scrollerElementRef.current;
+    if (anchor && viewport && viewport.contains(anchor.row)) {
+      viewport.scrollTop += anchor.row.getBoundingClientRect().top - anchor.top;
+    }
+    historyAnchor.current = null;
+    if (pendingJump.current && !isMessagesLoading) {
+      highlightMessage(pendingJump.current);
+      pendingJump.current = null;
+    }
+  }, [visibleCount, displayedMessages, searchQuery, isMessagesLoading]);
+
+  const scrollToMessage = useCallback((id) => {
+    if (highlightMessage(id)) return;
+    const history = currentHistory.current;
+    const index = history.findIndex(message => message._id === id);
+    if (index < 0) return;
+    // Growing the window also resizes the transcript. Stop bottom pinning
+    // before its observer can cancel the jump to the newly mounted row.
+    isAtBottomRef.current = false;
+    setCountWhenScrolledUp(history.length);
+    pendingJump.current = id;
+    setSearchQuery("");
+    setVisibleCount(count => Math.max(count, history.length - index + 4));
+  }, []);
+
+  // Expand near the top only once scrolling settles. Adding DOM above the
+  // viewport during a fling interrupts native momentum on Android WebView.
+  const historyTimer = useRef(null);
+  const historyGesture = useRef(false);
+  useEffect(() => () => clearTimeout(historyTimer.current),
+    [selectedChat?.id, visibleCount, searchQuery]);
+
+  const handleScroll = () => {
     const el = scrollerElementRef.current;
     if (!el) return;
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+    clearTimeout(historyTimer.current);
+    if (!atBottom && el.scrollTop < 320 && hiddenEarlierCount && visibleCount < MESSAGE_PAGE_SIZE &&
+        (historyGesture.current || isUserTouchScrollingRef.current)) {
+      historyTimer.current = setTimeout(() => {
+        historyGesture.current = false;
+        if (el.isConnected && el.scrollTop < 320) showEarlier(Math.min(8, MESSAGE_PAGE_SIZE - visibleCount));
+      }, 125);
+    } else if (atBottom) {
+      historyGesture.current = false;
+    }
     if (isAtBottomRef.current === atBottom) return;
     isAtBottomRef.current = atBottom;
     setCountWhenScrolledUp(atBottom ? null : displayedMessages.length);
-  }, [displayedMessages.length]);
+  };
 
   // One geometry observer covers keyboard, composer, typing indicator, fonts
   // and late media. ResizeObserver runs after layout and before the paint.
@@ -487,7 +570,12 @@ const ChatPane = ({ onBack }) => {
     if (prevSelectedChatIdRef.current !== selectedChat?.id) {
       prevSelectedChatIdRef.current = selectedChat?.id;
       setActiveMedia(null);
-      setVisibleCount(MESSAGE_PAGE_SIZE);
+      setVisibleCount(initialCount);
+      setCountWhenScrolledUp(null);
+      historyAnchor.current = null;
+      historyGesture.current = false;
+      pendingJump.current = null;
+      isAtBottomRef.current = true;
       setIsSearchOpen(false);
       setSearchQuery("");
       setSearchMatchIndex(0);
@@ -499,7 +587,7 @@ const ChatPane = ({ onBack }) => {
       setSelectedMessageIds([]);
       dragCounterRef.current = 0;
     }
-  }, [selectedChat?.id]);
+  }, [selectedChat?.id, initialCount]);
 
   const handleStartCall = (type) => {
     if (!selectedChat) return;
@@ -855,15 +943,6 @@ const ChatPane = ({ onBack }) => {
     triggerBlobDownload(blob, `pulse-chat-${cleanName}-${dateStr}.txt`);
   };
 
-  const scrollToMessage = (msgId) => {
-    const el = document.getElementById(`msg-${msgId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
-      el.classList.add("ring-2", "ring-accent-primary", "rounded-2xl", "shadow-glow");
-      setTimeout(() => { el.classList.remove("ring-2", "ring-accent-primary", "shadow-glow"); }, 2000);
-    }
-  };
-
   const isSavedMessages = selectedChat.type === "user" &&
     (selectedChat.id || selectedChat._id)?.toString() === (authUser?._id || authUser?.id)?.toString();
   const conversationAvatar = (
@@ -1159,8 +1238,8 @@ const ChatPane = ({ onBack }) => {
                   />
                   <div
                     ref={chatOptionsMenuRef} inert={!showChatOptions} data-chat-menu=""
-                    className="rounded-2xl bg-white dark:bg-[#0a1812] text-theme-main border border-black/10 dark:border-emerald-500/25 shadow-2xl py-1.5 animate-scaleIn smooth-gpu text-[13px] overflow-hidden"
-                    style={{ ...chatOptionsStyle, backgroundColor: "var(--glass-heavy-opaque, #0a1812)" }}
+                    className="rounded-2xl text-theme-main py-1.5 animate-scaleIn smooth-gpu text-[13px] overflow-hidden"
+                    style={chatOptionsStyle}
                     onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => e.stopPropagation()}
                     onTouchStart={(e) => e.stopPropagation()}
@@ -1565,7 +1644,9 @@ const ChatPane = ({ onBack }) => {
         ) : (
           <div
             ref={scrollerElementRef}
+            onWheel={(event) => { historyGesture.current = event.deltaY < 0; }}
             onTouchStart={(e) => {
+              clearTimeout(historyTimer.current);
               isUserTouchScrollingRef.current = true;
               touchStartXRef.current = e.touches?.[0]?.clientX || 0;
               touchStartYRef.current = e.touches?.[0]?.clientY || 0;
@@ -1578,6 +1659,7 @@ const ChatPane = ({ onBack }) => {
               // Only dismiss the soft keyboard during a clear vertical scroll drag,
               // never during horizontal swipe-to-reply gestures.
               if (dy > 32 && dy > dx * 1.4) {
+                historyGesture.current = currentY > touchStartYRef.current;
                 const active = document.activeElement;
                 if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) {
                   active.blur();
@@ -1604,13 +1686,13 @@ const ChatPane = ({ onBack }) => {
             style={{ overflowAnchor: "auto" }}
           >
             <div ref={messagesContainerRef} className="mt-auto flex flex-col w-full shrink-0 overflow-clip">
-              <div key={selectedChat.id} className="flex flex-col w-full animate-conversation-flow">
+              <div key={selectedChat.id} className="flex flex-col w-full">
                 <ChatHeader />
                 {hiddenEarlierCount > 0 && (
                   <div className="flex items-center justify-center py-2">
                     <button
                       type="button"
-                      onClick={() => setVisibleCount((c) => c + MESSAGE_PAGE_SIZE)}
+                      onClick={() => showEarlier(MESSAGE_PAGE_SIZE)}
                       className="px-3.5 py-1.5 rounded-full chat-date-pill backdrop-blur-md text-[11px] font-semibold hover:text-accent-primary hover:border-accent-primary/40 transition-colors cursor-pointer"
                     >
                       Show earlier messages ({hiddenEarlierCount} more)
@@ -1620,6 +1702,8 @@ const ChatPane = ({ onBack }) => {
                 <div className="flex flex-col min-h-0 w-full pb-3.5">
                 {visibleMessages.map((message, index, currentList) => (
                   <MessageBubble
+                    compact={compact}
+                    mentionNames={mentionNames}
                     key={message.tempId || message._id || `${message.createdAt || index}-${index}`}
                     message={message}
                     prevMessage={currentList[index - 1]}

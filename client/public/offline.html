@@ -8,21 +8,32 @@
     <style>
       body {
         margin: 0;
+        box-sizing: border-box;
         min-height: 100dvh;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #191816;
+        background: radial-gradient(ellipse at 10% 15%, #f3bf9626, transparent 60%), #191816;
         color: #faf7f2;
         font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
         text-align: center;
         padding: 24px;
       }
-      .card { max-width: 320px; }
+      .card {
+        max-width: 320px;
+        padding: 30px 24px;
+        border-radius: 28px;
+        border: 1px solid #ffffff24;
+        background: radial-gradient(ellipse at top left, #ffffff21, transparent 55%),
+          radial-gradient(ellipse at bottom right, #f3bf961c, transparent 50%), #272421b3;
+        box-shadow: inset 0 1px #ffffff4a, inset 0 -1px #ffffff20, 0 18px 42px #0003;
+      }
       h1 { font-size: 20px; margin: 0 0 8px; }
-      p { font-size: 14px; opacity: 0.7; margin: 0 0 16px; }
+      p { font-size: 15px; color: #ded8d0; line-height: 1.5; margin: 0 0 20px; }
       button {
-        background: #f3bf96;
+        min-height: 44px;
+        background: radial-gradient(ellipse at top left, #ffffff66, transparent 62%), #f3bf96;
+        box-shadow: inset 0 1px #fffc, 0 3px 9px #0002;
         color: #191816;
         border: 0;
         border-radius: 999px;
