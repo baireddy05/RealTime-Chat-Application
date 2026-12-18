@@ -488,7 +488,7 @@ const ChatPane = ({ onBack }) => {
 
   // One geometry observer covers keyboard, composer, fonts
   // and late media. ResizeObserver runs after layout and before the paint.
-  const paneRef = useMobileKeyboard(isSelectedChatLocked, themeStyles);
+  const paneRef = useMobileKeyboard(isSelectedChatLocked, themeStyles, isAtBottomRef);
   const threadVisible = !isSelectedChatLocked && !isMessagesLoading && visibleMessages.length > 0;
   useLayoutEffect(() => {
     const viewport = scrollerElementRef.current;

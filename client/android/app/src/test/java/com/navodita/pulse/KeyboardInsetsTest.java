@@ -24,6 +24,7 @@ public class KeyboardInsetsTest {
     private View decor;
     private CoordinatorLayout host;
     private View web;
+    private int sizeChanges;
 
     private static WindowInsets insets(int keyboard) {
         return new WindowInsets.Builder()
@@ -46,18 +47,49 @@ public class KeyboardInsetsTest {
         host = new CoordinatorLayout(activity);
         // Exercise Android layout with a MATCH_PARENT child. Robolectric's
         // WebView shadow does not implement Chromium's bounds handling.
-        web = new View(activity);
+        web = new View(activity) {
+            @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+                super.onSizeChanged(w, h, oldw, oldh);
+                if (h != oldh) sizeChanges++;
+            }
+        };
         host.addView(web, -1, -1);
         KeyboardInsets.install(activity.getWindow(), web);
         decor.dispatchApplyWindowInsets(insets(0));
         layoutHost();
     }
 
-    @Test public void followsPhysicalInsetsAndKeepsHeaderFixedAcrossBothDirections() {
+    @Test public void timedChatTransitionsResizeChromiumOnlyOncePerDirection() {
+        MainActivity.activeChatId = "chat";
+        try {
+            for (int target : new int[]{900, 0}) {
+                sizeChanges = 0;
+                WindowInsetsAnimation animation = new WindowInsetsAnimation(IME, null, 250);
+                decor.dispatchWindowInsetsAnimationPrepare(animation);
+                decor.dispatchApplyWindowInsets(insets(target));
+                decor.dispatchWindowInsetsAnimationStart(animation, new WindowInsetsAnimation.Bounds(
+                    Insets.NONE, Insets.of(0, 0, 0, 900)));
+                for (int i = 1; i <= 30; i++) {
+                    int px = target == 0 ? 900 - 30 * i : 30 * i;
+                    decor.dispatchWindowInsetsAnimationProgress(insets(px), Collections.singletonList(animation));
+                    assertEquals(0, web.getTop());
+                    assertEquals(0f, web.getTranslationY(), 0f);
+                }
+                decor.dispatchWindowInsetsAnimationEnd(animation);
+                layoutHost();
+                assertEquals(2200 - Math.max(72, target), web.getBottom());
+                assertEquals(1, sizeChanges);
+            }
+        } finally {
+            MainActivity.activeChatId = null;
+        }
+    }
+
+    @Test public void interactiveInsetsKeepHeaderFixedAcrossBothDirections() {
         assertEquals(2128, web.getBottom());
         assertFalse(host.getClipToPadding());
         for (int direction : new int[]{1, -1}) {
-            WindowInsetsAnimation animation = new WindowInsetsAnimation(IME, null, 250);
+            WindowInsetsAnimation animation = new WindowInsetsAnimation(IME, null, -1);
             decor.dispatchWindowInsetsAnimationPrepare(animation);
             int start = web.getBottom();
             int target = direction == 1 ? 900 : 0;
@@ -79,6 +111,45 @@ public class KeyboardInsetsTest {
             layoutHost();
             assertEquals(2200 - Math.max(72, target), web.getBottom());
         }
+    }
+
+    @Test public void reopeningDuringDismissalKeepsExpandedSurfaceUntilSettled() {
+        MainActivity.activeChatId = "chat";
+        try {
+            decor.dispatchApplyWindowInsets(insets(900));
+            layoutHost();
+            WindowInsetsAnimation hide = new WindowInsetsAnimation(IME, null, 250);
+            WindowInsetsAnimation show = new WindowInsetsAnimation(IME, null, 250);
+            WindowInsetsAnimation.Bounds range = new WindowInsetsAnimation.Bounds(
+                Insets.NONE, Insets.of(0, 0, 0, 900));
+            decor.dispatchWindowInsetsAnimationPrepare(hide);
+            decor.dispatchApplyWindowInsets(insets(0));
+            decor.dispatchWindowInsetsAnimationStart(hide, range);
+            decor.dispatchWindowInsetsAnimationProgress(insets(450), Collections.singletonList(hide));
+            assertEquals(2128, web.getBottom());
+            decor.dispatchWindowInsetsAnimationPrepare(show);
+            decor.dispatchApplyWindowInsets(insets(900));
+            decor.dispatchWindowInsetsAnimationStart(show, range);
+            decor.dispatchWindowInsetsAnimationEnd(hide);
+            assertEquals(2128, web.getBottom());
+            decor.dispatchWindowInsetsAnimationEnd(show);
+            layoutHost();
+            assertEquals(1300, web.getBottom());
+        } finally {
+            MainActivity.activeChatId = null;
+        }
+    }
+
+    @Test public void timelinePreservesAndroidDurationAndEasing() throws Exception {
+        WindowInsetsAnimation animation = new WindowInsetsAnimation(IME, t -> t * t, 275);
+        org.json.JSONObject event = new org.json.JSONObject(KeyboardInsets.timeline(animation, 2128, 1300));
+        assertEquals(275, event.getInt("duration"));
+        assertEquals(2128, event.getInt("from"));
+        assertEquals(1300, event.getInt("to"));
+        org.json.JSONArray curve = event.getJSONArray("curve");
+        assertEquals(0.0, curve.getDouble(0), 0.0);
+        assertEquals(0.25, curve.getDouble(curve.length() / 2), 0.001);
+        assertEquals(1.0, curve.getDouble(curve.length() - 1), 0.0);
     }
 
     @Test public void acceptsInstantInsetsAndKeyboardHeightChanges() {

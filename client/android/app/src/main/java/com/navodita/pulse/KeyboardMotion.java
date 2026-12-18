@@ -28,6 +28,14 @@ final class KeyboardMotion {
         return true;
     }
 
+    int targetInset() {
+        return target;
+    }
+
+    boolean owns(Object animation) {
+        return running == animation;
+    }
+
     boolean animating() {
         return running != null;
     }

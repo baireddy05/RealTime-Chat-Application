@@ -846,3 +846,57 @@ test("a bottom-pinned send avoids an extra scroll command while changing row hei
   await expect.poll(() => thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2);
   expect(await thread.evaluate(el => Reflect.get(el, "commands"))).toBe(0);
 });
+
+test("timed Android keyboard motion moves the composer and pinned messages without resizing each frame", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const { contact, errors } = await openInbox(page, Array.from({length: 58}, (_, i) => "Android " + i));
+  await contact.tap();
+  const dock = page.locator(".composer-dock-wrapper");
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeInViewport();
+  const field = page.locator(".composer-field textarea");
+  await field.focus();
+  const viewport = page.viewportSize()!;
+  const full = viewport.height;
+  const reduced = full - 270;
+  const height = (height: number) => page.setViewportSize({ ...viewport, height });
+  const begin = (from: number, to: number) => page.evaluate(([from, to]) => {
+    const ratio = devicePixelRatio;
+    window.dispatchEvent(new CustomEvent("pulse:keyboard-motion", {
+      detail: { from: Math.round(from * ratio), to: Math.round(to * ratio),
+        duration: 1000, started: Date.now(), curve: [0, .5, 1] },
+    }));
+  }, [from, to]);
+  const top = () => dock.evaluate(el => el.getBoundingClientRect().top);
+  const normal = await top();
+  const header = page.locator(".thread-head");
+  const fixed = await header.evaluate(el => el.getBoundingClientRect().top);
+  await begin(full, reduced);
+  await expect.poll(top, { timeout: 2500 }).toBeLessThan(normal - 50);
+  expect(await thread.evaluate(el => el.firstElementChild!.getAnimations().length)).toBe(1);
+  expect(await header.evaluate(el => el.getBoundingClientRect().top)).toBe(fixed);
+  await height(reduced);
+  await expect.poll(async () => Math.abs(await top() - (normal - 270))).toBeLessThan(2);
+  await expect.poll(() => dock.evaluate(el => el.getAnimations().length)).toBe(0);
+  await begin(reduced, full);
+  await height(full);
+  expect(await top()).toBeLessThan(normal - 5);
+  await expect.poll(async () => Math.abs(await top() - normal)).toBeLessThan(2);
+  await expect(field).toBeFocused();
+  await expect.poll(() => thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2);
+
+  // Reading history must not animate it out from under the user. A
+  // cancelled transition must release the dock even without a resize.
+  await thread.evaluate(el => { el.scrollTop = 0; });
+  await expect(page.getByTitle("Scroll to bottom")).toBeVisible();
+  await begin(full, reduced);
+  await expect.poll(top).toBeLessThan(normal - 10);
+  expect(await thread.evaluate(el => el.firstElementChild!.getAnimations().length)).toBe(0);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("pulse:keyboard-motion", { detail: { cancel: true } })));
+  await expect.poll(top).toBe(normal);
+  expect(await thread.evaluate(el => el.scrollTop)).toBe(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await begin(full, reduced);
+  expect(await dock.evaluate(el => el.getAnimations().length)).toBe(0);
+  expect(errors).toEqual([]);
+});

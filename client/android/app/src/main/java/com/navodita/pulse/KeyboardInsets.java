@@ -23,6 +23,10 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
     private final boolean webSafeAreas;
     private WindowInsetsAnimation awaitingStart;
     private float previousRate;
+    private boolean timedChat;
+    private int expandedInset;
+    private int destination;
+    private boolean replacingMotion;
 
     static void install(Window window, View web) {
         if (!(web.getParent() instanceof ViewGroup host)) return;
@@ -83,6 +87,11 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
             previousRate = host.getRequestedFrameRate();
             host.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
         }
+        // A reversal can start before the previous host padding commits.
+        // Retain the existing surface and replace its transform atomically.
+        replacingMotion |= timedChat;
+        expandedInset = Math.max(0, host.getHeight() - web.getBottom());
+        timedChat = false;
         motion.prepare(animation);
         if (Build.VERSION.SDK_INT == 30) {
             // Android 11 omits onEnd when cancelled before the first draw.
@@ -97,15 +106,53 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
     @Override public WindowInsetsAnimation.Bounds onStart(WindowInsetsAnimation animation,
                                                           WindowInsetsAnimation.Bounds bounds) {
         if (awaitingStart == animation) awaitingStart = null;
+        // Keep the WebView at the larger endpoint while the keyboard covers
+        // the unused pixels. Expand once on close, shrink once after open.
+        // A user-controlled animation has no timeline; follow its pixels.
+        if (!motion.owns(animation)) return bounds;
+        if (MainActivity.activeChatId != null &&
+                animation.getDurationMillis() > 0 && host.getHeight() > 0) {
+            int available = host.getHeight() - web.getTop();
+            int from = Math.max(1, available - motion.inset());
+            destination = motion.targetInset();
+            int to = Math.max(1, available - destination);
+            if (from != to) {
+                timedChat = true;
+                expandedInset = Math.min(expandedInset, destination);
+                dispatchMotion(timeline(animation, from, to));
+                positionWebView();
+            }
+        }
+        if (replacingMotion && !timedChat) dispatchMotion("{cancel:true}");
+        replacingMotion = false;
         return bounds;
+    }
+
+    // Sample Android's easing curve once. Chromium interpolates on the
+    // compositor at the display rate without a JS call per IME frame.
+    static String timeline(WindowInsetsAnimation animation, int from, int to) {
+        StringBuilder curve = new StringBuilder();
+        android.view.animation.Interpolator easing = animation.getInterpolator();
+        for (int i = 0; i <= 24; i++) {
+            float t = i / 24f;
+            if (i > 0) curve.append(',');
+            curve.append(easing == null ? t : easing.getInterpolation(t));
+        }
+        return "{from:" + from + ",to:" + to + ",duration:" + animation.getDurationMillis()
+            + ",started:" + System.currentTimeMillis() + ",curve:[" + curve + "]}";
+    }
+
+    private void dispatchMotion(String data) {
+        if (web instanceof WebView browser) {
+            browser.evaluateJavascript("window.dispatchEvent(new CustomEvent('pulse:keyboard-motion',{detail:"
+                + data + "}))", null);
+        }
     }
 
     @Override public WindowInsets onProgress(WindowInsets insets, List<WindowInsetsAnimation> animations) {
         if (!motion.animating()) return insets;
         motion.progress(insets.getInsets(BARS).bottom, insets.getInsets(IME).bottom);
-        // Follow the actual system position, including interactive back and
-        // reversals. No bridge calls, timers or parent layout requests here.
-        positionWebView();
+        if (!timedChat) positionWebView();
         return insets;
     }
 
@@ -117,6 +164,9 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
         // initial target. Always reconcile with the window before settling.
         WindowInsets actual = web.getRootWindowInsets();
         if (actual != null) motion.apply(actual.getInsets(BARS).bottom, actual.getInsets(IME).bottom);
+        if (replacingMotion || (timedChat && motion.inset() != destination)) dispatchMotion("{cancel:true}");
+        replacingMotion = false;
+        timedChat = false;
         settle();
     }
 
@@ -131,7 +181,9 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
 
     private void positionWebView() {
         if (host.getHeight() > 0) {
-            int bottom = motion.bottom(host.getHeight(), web.getTop());
+            int bottom = timedChat
+                ? Math.max(web.getTop() + 1, host.getHeight() - expandedInset)
+                : motion.bottom(host.getHeight(), web.getTop());
             if (web.getBottom() != bottom) web.setBottom(bottom);
         }
     }
