@@ -1,104 +1,75 @@
 import { useLayoutEffect, useRef } from "react";
-import { prefersReducedMotion } from "../lib/motion";
 
-const KEYBOARD_THRESHOLD = 110;
-
-// WebView can resize the layout itself, while a browser can shrink just
-// the visual viewport. Use the space actually left on screen, once.
-export function useMobileKeyboard(atBottom, messages, locked) {
+// Let the browser's keyboard animation drive both the transcript and the
+// composer. Some browsers resize the layout, others just the visual viewport.
+export function useMobileKeyboard(locked, themeStyles) {
   const paneRef = useRef(null);
   useLayoutEffect(() => {
     const pane = paneRef.current;
     if (!pane || locked) return;
     const viewport = window.visualViewport;
     const mobile = window.matchMedia("(max-width: 767px), (pointer: coarse)");
+    const art = pane.querySelectorAll(":scope > .pulse-backdrop, :scope > [data-chat-wallpaper]");
+    let frame = 0;
+    let inset = 0;
+    let offset = 0;
     let width = 0;
     let fullHeight = 0;
-    let previousHeight = 0;
-    let lastResize = -Infinity;
-    let animations = [];
-    let overlay = false;
-
-    const cancelMotion = () => {
-      for (const animation of animations) animation.cancel();
-      animations = [];
-    };
 
     const fitViewport = () => {
-      // Never fight pinch zoom or subtract an IME inset from an already
-      // resized layout. Leave room for the safe-area padding on the parent.
+      frame = 0;
       if (!viewport || viewport.scale !== 1) return;
-      const covered = Math.round(window.innerHeight - viewport.height);
-      const focused = pane.contains(document.activeElement) && document.activeElement.matches("textarea, input, [contenteditable=true]");
-      if (mobile.matches && covered > 0 && (overlay || focused)) {
-        overlay = true;
-        pane.style.maxHeight = "calc(100% - " + covered + "px)";
-        pane.style.top = Math.round(viewport.offsetTop) + "px";
-      } else if (overlay) {
-        overlay = false;
-        pane.style.removeProperty("max-height");
-        pane.style.removeProperty("top");
+      const active = document.activeElement;
+      const focused = pane.contains(active) && active.matches("textarea, input, [contenteditable=true]");
+      const covered = mobile.matches && (inset || focused)
+        ? Math.max(0, Math.round(window.innerHeight - viewport.height)) : 0;
+      const top = covered ? Math.min(covered, Math.max(0, Math.round(viewport.offsetTop))) : 0;
+      if (covered !== inset) {
+        inset = covered;
+        pane.style.maxHeight = covered ? "calc(100% - " + covered + "px)" : "";
+      }
+      if (top !== offset) {
+        offset = top;
+        pane.style.top = top ? top + "px" : "";
       }
     };
 
+    // Scroll and resize can both fire for one keyboard frame.
+    const scheduleFit = () => {
+      if (!frame) frame = requestAnimationFrame(fitViewport);
+    };
+
+    // Pin only the artwork. An inherited height variable on the pane
+    // would invalidate styles on every message when the keyboard toggles.
     const observer = new ResizeObserver(([entry]) => {
       const { height, width: nextWidth } = entry.contentRect;
       if (!height || !nextWidth) return;
-      if (nextWidth !== width || !mobile.matches) {
-        cancelMotion();
+      if (width !== nextWidth || !mobile.matches) {
         width = nextWidth;
-        fullHeight = previousHeight = height;
-        lastResize = -Infinity;
-        pane.style.removeProperty("--chat-art-height");
-        return;
+        fullHeight = height;
       }
-      if (height === previousHeight) return;
-      const delta = previousHeight - height;
-      previousHeight = height;
-      const now = performance.now();
-      const continuous = now - lastResize < 80;
-      lastResize = now;
       fullHeight = Math.max(fullHeight, height);
-      // Keep the wallpaper crop still as the visible chat area shrinks.
-      if (height < fullHeight) {
-        const size = fullHeight + "px";
-        if (pane.style.getPropertyValue("--chat-art-height") !== size) {
-          pane.style.setProperty("--chat-art-height", size);
-        }
-      } else {
-        pane.style.removeProperty("--chat-art-height");
+      const size = height < fullHeight ? fullHeight + "px" : "";
+      for (const layer of art) {
+        if (layer.style.height !== size) layer.style.height = size;
       }
-
-      // Follow frame-by-frame IME motion directly. For WebViews that deliver
-      // a single large jump, ease only the visible edge into place. Moving
-      // the full keyboard distance would hide the input behind the keyboard.
-      cancelMotion();
-      if (continuous || Math.abs(delta) < KEYBOARD_THRESHOLD || prefersReducedMotion() ||
-          (viewport && viewport.scale !== 1)) return;
-      const targets = [...pane.querySelectorAll(":scope > .composer-dock-wrapper, :scope > [data-scheduled-banner]")];
-      if (atBottom.current && messages.current) targets.push(messages.current);
-      const offset = Math.sign(delta) * Math.min(36, Math.abs(delta) * .12);
-      animations = targets.map(target => target.animate(
-        [{ translate: "0 " + offset + "px" }, { translate: "0 0" }],
-        { duration: 165, easing: "cubic-bezier(.18,.78,.25,1)" }
-      ));
     });
-    observer.observe(pane);
-    viewport?.addEventListener("resize", fitViewport, { passive: true });
-    viewport?.addEventListener("scroll", fitViewport, { passive: true });
-    pane.addEventListener("pointerdown", cancelMotion, { passive: true });
+    if (art.length) observer.observe(pane);
+    viewport?.addEventListener("resize", scheduleFit, { passive: true });
+    viewport?.addEventListener("scroll", scheduleFit, { passive: true });
+    pane.addEventListener("focusin", scheduleFit);
     fitViewport();
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
-      viewport?.removeEventListener("resize", fitViewport);
-      viewport?.removeEventListener("scroll", fitViewport);
-      pane.removeEventListener("pointerdown", cancelMotion);
-      cancelMotion();
-      pane.style.removeProperty("--chat-art-height");
+      viewport?.removeEventListener("resize", scheduleFit);
+      viewport?.removeEventListener("scroll", scheduleFit);
+      pane.removeEventListener("focusin", scheduleFit);
+      for (const layer of art) layer.style.removeProperty("height");
       pane.style.removeProperty("max-height");
       pane.style.removeProperty("top");
     };
-  }, [atBottom, messages, locked]);
+  }, [locked, themeStyles]);
 
   return paneRef;
 }

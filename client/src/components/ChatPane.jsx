@@ -100,6 +100,11 @@ const formatFileSize = (bytes) => {
 // Message list page size for windowing (see visibleMessages below).
 const MESSAGE_PAGE_SIZE = 60;
 
+// Leave a few rows beyond a desktop viewport. Recalculate on chat switch,
+// never during keyboard motion.
+const openingRowCount = compact => compact ? 18 :
+  Math.min(32, Math.max(18, Math.ceil(window.innerHeight / 48) + 3));
+
 const highlightMessage = (msgId) => {
   const el = document.getElementById(`msg-${msgId}`);
   if (el) {
@@ -207,8 +212,7 @@ const ChatPane = ({ onBack }) => {
   const mentionNames = useMemo(() => selectedChat?.type === "room"
     ? (selectedChat.members || []).map(member => member?.username).filter(Boolean)
     : [], [selectedChat]);
-  const initialCount = compact ? 18 : 32;
-  const [visibleCount, setVisibleCount] = useState(initialCount);
+  const [visibleCount, setVisibleCount] = useState(() => openingRowCount(compact));
   const historyAnchor = useRef(null);
   const pendingJump = useRef(null);
   const currentHistory = useRef([]);
@@ -484,7 +488,7 @@ const ChatPane = ({ onBack }) => {
 
   // One geometry observer covers keyboard, composer, fonts
   // and late media. ResizeObserver runs after layout and before the paint.
-  const paneRef = useMobileKeyboard(isAtBottomRef, messagesContainerRef, isSelectedChatLocked);
+  const paneRef = useMobileKeyboard(isSelectedChatLocked, themeStyles);
   const threadVisible = !isSelectedChatLocked && !isMessagesLoading && visibleMessages.length > 0;
   useLayoutEffect(() => {
     const viewport = scrollerElementRef.current;
@@ -512,10 +516,9 @@ const ChatPane = ({ onBack }) => {
       return;
     }
     previousThread.current = { chatId, count: messages.length, lastId: latest._id };
-    if (previous?.chatId !== chatId) {
-      scrollToBottom();
-      return;
-    }
+    // The resize observer pins the first page and new bubbles before
+    // paint. Reading scrollHeight here would force a second layout.
+    if (previous?.chatId !== chatId) return;
     if (messages.length <= previous.count || previous.lastId === latest._id) return;
 
     // Animate just the arriving bubble. Moving the entire history promotes
@@ -525,10 +528,7 @@ const ChatPane = ({ onBack }) => {
       document.getElementById("msg-" + latest._id)
         ?.querySelector('[data-bubble="in"]')?.classList.add("animate-incoming-glide");
     }
-    // A full page can drop an old row of exactly the same height. The
-    // content box then never resizes, even though its scroll anchor moved.
-    if (isAtBottomRef.current && !openMenuMessageIdRef.current) scrollToBottom();
-    else if (mine) scrollToBottom("smooth");
+    if (mine && !isAtBottomRef.current) scrollToBottom("smooth");
   }, [messages, threadVisible, selectedChat?.id, authUser?._id, scrollToBottom]);
 
   // Explicit navigation (e.g. a reminder), independent of socket delivery.
@@ -557,7 +557,7 @@ const ChatPane = ({ onBack }) => {
     if (prevSelectedChatIdRef.current !== selectedChat?.id) {
       prevSelectedChatIdRef.current = selectedChat?.id;
       setActiveMedia(null);
-      setVisibleCount(initialCount);
+      setVisibleCount(openingRowCount(compact));
       setCountWhenScrolledUp(null);
       historyAnchor.current = null;
       historyGesture.current = false;
@@ -574,7 +574,7 @@ const ChatPane = ({ onBack }) => {
       setSelectedMessageIds([]);
       dragCounterRef.current = 0;
     }
-  }, [selectedChat?.id, initialCount]);
+  }, [selectedChat?.id, compact]);
 
   const handleStartCall = (type) => {
     if (!selectedChat) return;
@@ -1651,7 +1651,9 @@ const ChatPane = ({ onBack }) => {
             data-thread-scroll
             data-extended-history={visibleMessages.length > MESSAGE_PAGE_SIZE || undefined}
             className="flex-1 w-full h-full overflow-y-auto overflow-x-hidden custom-scrollbar overscroll-contain flex flex-col relative select-text"
-            style={{ overflowAnchor: "auto" }}
+            // Don't let an equal-height row replacement pull the bottom
+            // away from the viewport. Keep native anchoring for readers.
+            style={{ overflowAnchor: countWhenScrolledUp === null ? "none" : "auto" }}
           >
             <div ref={messagesContainerRef} className="mt-auto flex flex-col w-full shrink-0 overflow-clip">
               <div key={selectedChat.id} className="flex flex-col w-full">

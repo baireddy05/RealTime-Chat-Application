@@ -985,11 +985,13 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       scheduledDateIso = d.toISOString();
     }
 
-    if (typingShockwavesEnabled && !prefersReducedMotion() && window.innerWidth >= 768) {
-      if (sendBtnRef.current) {
+    if (typingShockwavesEnabled && !prefersReducedMotion()) {
+      if (typingAnimationStyle === "ripple") {
+        sendBtnRef.current?.parentElement?.animate([
+          { transform: "scale(.9)" }, { transform: "scale(1)" },
+        ], { duration: 190, easing: "cubic-bezier(.2,.85,.25,1)" });
+      } else if (window.innerWidth >= 768 && sendBtnRef.current) {
         emitPulseShockwave(sendBtnRef.current, undefined, "send");
-      } else if (inputRef.current) {
-        emitPulseShockwave(inputRef.current, undefined, "send");
       }
     }
     triggerHaptic("confirm");

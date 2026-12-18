@@ -167,6 +167,9 @@
   background: var(--mobile-tint) !important;
 }
 .inbox-stream .inbox-row[data-saved] .material-symbols-outlined { color: var(--mobile-accent) !important; }
+.inbox .inbox-stream.inbox-window { padding: 0; }
+.inbox-window [data-item-index] { padding-inline: 10px; }
+.inbox-window [data-item-index] .inbox-row { content-visibility: visible; animation: none; }
 .inbox-stream .inbox-row:not(:last-child)::before,
 .inbox-window [data-item-index]:not(:last-child) .inbox-row::before {
   content: ""; position: absolute; bottom: 0; left: 72px; right: 10px;
@@ -280,7 +283,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 :is(.account-art,.account-panel,.inbox,.web-start,[data-conversation],[data-welcome],.pc-identity) { isolation: isolate; }
 .account-art,.account-panel,.web-start { position: relative; }
 [data-chat-pane] > :is(.pulse-backdrop, [data-chat-wallpaper]) {
-  height: var(--chat-art-height, 100%);
+  height: 100%;
   bottom: auto;
 }
 .pulse-backdrop {
@@ -694,15 +697,11 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
     visibility: hidden;
     pointer-events: none;
   }
-  /* Clip at the chrome boundaries without a mask over the entire scroller.
-     Keep the glass highlights, with no live blur pass over moving text. */
+  /* Clip at the chrome boundaries without a mask over the entire scroller. */
   .thread-transcript { --composer-overlap: 0px; }
   .thread-head + .thread-transcript[data-empty=false] { --header-overlap: 0px; }
   .thread-transcript [data-thread-scroll] { mask-image: none; }
-  .pulse-workspace :is(.thread-person,.thread-head .thread-actions,.composer-shell,#attach-button,.chat-date-pill) {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
+
   .inbox-pager { position: relative; }
   .inbox-pager::after {
     content: "";
@@ -723,9 +722,6 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
   .thread-head .thread-avatar { width: 36px; height: 36px; }
   [data-chat-pane] .pulse-band { inset: 18% -22%; }
   .inbox .inbox-stream { padding: 10px; }
-  .inbox .inbox-window { padding: 0; }
-  .inbox-window [data-item-index] { padding-inline: 10px; }
-  .inbox-window [data-item-index] .inbox-row { content-visibility: visible; animation: none; }
   .inbox .inbox-stream .inbox-row { padding: 11px 9px; border-radius: 16px; }
   .inbox .inbox-filters button { padding-inline: 12px; }
   .inbox-stream .inbox-row:hover:not([data-saved],:active) { background-color: transparent; }
@@ -782,6 +778,19 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
   .thread-transcript { --composer-overlap: 0px; }
   .thread-head + .thread-transcript[data-empty=false] { --header-overlap: 0px; }
   .pulse-backdrop { display: none; }
+}
+/* These controls sit above moving text. Keep the highlights and tint
+   without re-sampling the whole backdrop on every scroll or IME frame. */
+.pulse-workspace [data-chat-pane] :is(.thread-person,.thread-head .thread-actions,
+    .composer-shell,#attach-button,.chat-date-pill,[title="Scroll to bottom"]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (min-width: 768px) {
+  .pulse-workspace [data-chat-pane] :is(.thread-person,.thread-head .thread-actions,
+      .composer-shell,#attach-button,.chat-date-pill) {
+    background: var(--sheet-glass);
+  }
 }
 /* A brief reflection travels inside the selected lens as it settles. */
 .tab-lens { overflow: hidden; }

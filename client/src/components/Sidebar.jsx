@@ -1235,7 +1235,9 @@ const Sidebar = ({
     all: visibleChatsList, archived: visibleChatsList, unread: unreadChats,
     groups: sortedRooms, direct: sortedFriends,
   }[activeFilter];
-  const windowed = compact && activeRows?.length > 30;
+  // Keep small inboxes available to browser Find. Large desktops need a
+  // wider buffer for Page Up/Down and trackpad flings.
+  const windowed = activeRows?.length > (compact ? 30 : 80);
   const totalUnreadCount = unreadChats.length;
   const roomsCount = filteredRooms.length;
   const directCount = filteredFriends.length;
@@ -2216,8 +2218,8 @@ const Sidebar = ({
                 key={JSON.stringify([activeFilter, activeLabelFilter, searchQuery])}
                 className="inbox-stream inbox-window custom-scrollbar"
                 data={activeRows}
-                defaultItemHeight={74}
-                increaseViewportBy={440}
+                defaultItemHeight={compact ? 74 : 70}
+                increaseViewportBy={compact ? 440 : 700}
                 computeItemKey={(_, item) => item._id || item.id}
                 itemContent={(index, item) => renderChatCard(item, index)}
               />

@@ -724,3 +724,125 @@ test("voice note animation follows playback, speed, pause and seeking", async ({
   await expect(page.locator("[data-bubble] [aria-hidden=true][style*=clip-path]")).toHaveCSS("clip-path", /50%/);
   expect(errors).toEqual([]);
 });
+
+test("desktop chat switches keep a large inbox bounded and its last contact reachable", async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  const { contact, errors } = await openInbox(page, ["Hello again"], 180);
+  await contact.click();
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  await field.fill("Tea at four");
+  const rows = page.locator(".inbox-stream .inbox-row");
+  expect(await rows.count()).toBeLessThan(50);
+  const inbox = page.locator(".inbox-window");
+  await inbox.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await inbox.getByText("Contact 179", { exact: true }).click();
+  await expect(field).toHaveValue("");
+  await inbox.evaluate(el => { el.scrollTop = 0; });
+  await contact.click();
+  await expect(field).toHaveValue("Tea at four");
+  expect(errors).toEqual([]);
+});
+
+test("desktop typing and sending use local feedback without measuring the caret", async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  const { contact, friend, user } = await openInbox(page);
+  await page.route("**/api/chat/send/" + friend._id, route => route.fulfill({ json: {
+    ...route.request().postDataJSON(), _id: "outgoing", senderId: user._id, receiverId: friend._id,
+    createdAt: new Date().toISOString(),
+  } }));
+  await contact.click();
+  const field = page.locator(".composer-field textarea");
+  await field.focus();
+  await field.evaluate(el => {
+    const measure = el.getBoundingClientRect.bind(el);
+    let reads = 0;
+    el.getBoundingClientRect = () => { reads++; return measure(); };
+    Object.defineProperty(el, "caretReads", { get: () => reads });
+  });
+  await field.pressSequentially("A longer draft", { delay: 26 });
+  expect.soft(await field.evaluate(el => Reflect.get(el, "caretReads"))).toBe(0);
+  await field.press("Enter");
+  await expect(page.locator("#msg-outgoing")).toContainText("A longer draft");
+  expect(await page.locator(".typing-fx > *").count()).toBe(0);
+  await expect(field).toBeFocused();
+});
+
+test("web scroll keeps glass controls free of live backdrop sampling over messages", async ({ page }) => {
+  const { contact } = await openInbox(page, Array.from({ length: 48 }, (_, i) => "Line " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  await thread.evaluate(el => { el.scrollTop = 0; });
+  await expect(page.getByTitle("Scroll to bottom")).toBeVisible();
+  const filters = await page.locator('.composer-shell, .thread-person, [title="Scroll to bottom"]').evaluateAll(nodes =>
+    nodes.map(el => getComputedStyle(el).backdropFilter).filter(filter => filter && filter !== "none"));
+  expect(filters).toEqual([]);
+});
+
+test("keyboard reversals follow the viewport without sliding the transcript twice", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const { contact } = await openInbox(page, Array.from({ length: 60 }, (_, i) => "Line " + i));
+  await contact.tap();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  await page.locator(".composer-field textarea").focus();
+  const frames = await thread.evaluate(async el => {
+    const vv = window.visualViewport!;
+    const samples = [];
+    const frame = () => new Promise(requestAnimationFrame);
+    for (const cover of [250, 278, 240, 90, 0]) {
+      Object.defineProperty(vv, "height", { configurable: true, value: innerHeight - cover });
+      vv.dispatchEvent(new Event("resize"));
+      await frame();
+      await frame();
+      samples.push({
+        shift: getComputedStyle(el.firstElementChild!).translate,
+        bottom: Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop),
+        error: Math.abs(document.querySelector("[data-chat-pane]")!.getBoundingClientRect().bottom - vv.height),
+      });
+    }
+    Reflect.deleteProperty(vv, "height");
+    return samples;
+  });
+  expect(frames.filter(frame => frame.bottom > 2 || frame.error > 2 || frame.shift !== "none")).toEqual([]);
+});
+
+test("a laptop opens a viewport of messages and leaves the rest available", async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const { contact } = await openInbox(page, Array.from({ length: 96 }, (_, i) => "Laptop " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeInViewport();
+  const rows = thread.locator('[id^="msg-"]');
+  expect(await rows.count()).toBeLessThanOrEqual(22);
+  expect(await thread.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await thread.getByRole("button", { name: /Show earlier messages/ }).click();
+  await expect(thread.getByText("Laptop 35", { exact: true })).toBeAttached();
+});
+
+test("a bottom-pinned send avoids an extra scroll command while changing row height", async ({ page }) => {
+  const { contact, friend, user } = await openInbox(page, Array.from({ length: 64 }, (_, i) => "Short " + i));
+  await page.route("**/api/chat/send/" + friend._id, route => route.fulfill({ json: {
+    ...route.request().postDataJSON(), _id: "outgoing", senderId: user._id, receiverId: friend._id,
+    createdAt: new Date().toISOString(),
+  } }));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeInViewport();
+  const field = page.locator(".composer-field textarea");
+  await field.fill("This message wraps across several lines. ".repeat(12));
+  await thread.evaluate(el => {
+    const scroll = el.scrollTo;
+    let calls = 0;
+    Object.defineProperty(el, "scrollTo", { value: (...args: unknown[]) => {
+      calls++;
+      Reflect.apply(scroll, el, args);
+    } });
+    Object.defineProperty(el, "commands", { get: () => calls });
+  });
+  await field.press("Enter");
+  await expect(page.locator("#msg-outgoing")).toBeInViewport();
+  await expect.poll(() => thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2);
+  expect(await thread.evaluate(el => Reflect.get(el, "commands"))).toBe(0);
+});
