@@ -274,21 +274,20 @@ const KeystrokePresetIcon = ({ styleId }) => (
 
 
 const SettingsModal = ({ isOpen, onClose, layerRef }) => {
-  const {
-    backgroundAnimationsEnabled,
-    setBackgroundAnimationsEnabled,
-    typingShockwavesEnabled,
-    setTypingShockwavesEnabled,
-    typingAnimationStyle,
-    setTypingAnimationStyle,
-    typingHapticsMode,
-    setTypingHapticsMode,
-    soundMuted,
-    toggleSound,
-  } = useChatStore();
+  const backgroundAnimationsEnabled = useChatStore(s => s.backgroundAnimationsEnabled);
+  const setBackgroundAnimationsEnabled = useChatStore(s => s.setBackgroundAnimationsEnabled);
+  const typingShockwavesEnabled = useChatStore(s => s.typingShockwavesEnabled);
+  const setTypingShockwavesEnabled = useChatStore(s => s.setTypingShockwavesEnabled);
+  const typingAnimationStyle = useChatStore(s => s.typingAnimationStyle);
+  const setTypingAnimationStyle = useChatStore(s => s.setTypingAnimationStyle);
+  const typingHapticsMode = useChatStore(s => s.typingHapticsMode);
+  const setTypingHapticsMode = useChatStore(s => s.setTypingHapticsMode);
+  const soundMuted = useChatStore(s => s.soundMuted);
+  const toggleSound = useChatStore(s => s.toggleSound);
   const { uiThemeId, setUiTheme, customVars, resetCustomVars } = useThemeStore();
   const customCount = Object.keys(customVars || {}).length;
-  const { authUser, updateProfile } = useAuthStore();
+  const authUser = useAuthStore(s => s.authUser);
+  const updateProfile = useAuthStore(s => s.updateProfile);
   const {
     nativeVersion,
     nativeBuild,
@@ -319,9 +318,8 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
   const [isDesktopLg, setIsDesktopLg] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
   );
-  // Defer mounting the 51 native <input type="color"> pickers until the modal entrance
-  // animation has finished so opening runs at steady 60/120fps on laptop and mobile.
-  const [customColorsReady, setCustomColorsReady] = useState(false);
+  const palette = useRef(null);
+  const [customColorsReady, setCustomColorsReady] = useState(typeof IntersectionObserver === "undefined");
   const [hasSwitchedTab, setHasSwitchedTab] = useState(false);
 
   const handleSelectTab = (tab) => {
@@ -345,10 +343,17 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
   }, []);
 
   useEffect(() => {
-    if (!isOpen || activeTab !== "appearance") return undefined;
-    const timer = setTimeout(() => setCustomColorsReady(true), 320);
+    if (!isOpen || activeTab !== "appearance" || typeof IntersectionObserver === "undefined") return undefined;
+    // The palette contains dozens of native pickers. Prepare them just
+    // before the user reaches this section, then keep their focus intact.
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      setCustomColorsReady(true);
+    }, { rootMargin: "320px 0px" });
+    observer.observe(palette.current);
     return () => {
-      clearTimeout(timer);
+      observer.disconnect();
       setCustomColorsReady(false);
     };
   }, [isOpen, activeTab]);
@@ -449,7 +454,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
 
   const isAppearance = activeTab === "appearance";
   const showSidePreview = isAppearance && previewVisible && isDesktopLg;
-  const rootComputedStyle = isAppearance ? getRootComputedStyle() : null;
+  const rootComputedStyle = isAppearance && customColorsReady ? getRootComputedStyle() : null;
 
   const previewName = (UI_THEMES.find(t => t.id === uiThemeId)?.name || "Theme") + (customCount ? " · Custom" : "");
   const previewPanel = (
@@ -843,7 +848,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
                           styleId={typingAnimationStyle}
                           enabled={typingShockwavesEnabled}
                           variant="sandbox"
-                          autoDemo={customColorsReady && !previewMobileOpen}
+                          autoDemo={isOpen && !previewMobileOpen}
                         />
                       </div>
                     )}
@@ -902,7 +907,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
               </div>
 
               {/* Section 3: Custom Colors (full UI control) */}
-              <div className="space-y-3">
+              <div ref={palette} className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Pipette size={15} className="text-zinc-500 dark:text-zinc-400 shrink-0" />

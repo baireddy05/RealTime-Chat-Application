@@ -221,9 +221,18 @@ export default function KeystrokePreview({
     };
   }, []);
 
+  const [inView, setInView] = useState(typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (!enabled || !autoDemo || !stageRef.current) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    observer.observe(stageRef.current);
+    return () => observer.disconnect();
+  }, [enabled, autoDemo, isMini]);
+
   // Play immediate sample burst when switching styles + gentle periodic auto-demo while idle
   useEffect(() => {
-    if (!enabled || !autoDemo || prefersReducedMotion()) return undefined;
+    if (!enabled || !autoDemo || !inView || prefersReducedMotion()) return undefined;
 
     const yAnchor = isMini ? "calc(100% - 14px)" : "74%";
     const kick = setTimeout(() => {
@@ -246,7 +255,7 @@ export default function KeystrokePreview({
       clearTimeout(kick);
       clearInterval(interval);
     };
-  }, [enabled, autoDemo, styleId, isMini, triggerPreviewPulse]);
+  }, [enabled, autoDemo, inView, styleId, isMini, triggerPreviewPulse]);
 
   const fireFromElement = (el, pulseVariant = "key") => {
     const stage = stageRef.current;

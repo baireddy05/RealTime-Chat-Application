@@ -84,8 +84,8 @@ img.emoji {
 :root,
 :root[data-theme="dark"] {
   --ease-surface: cubic-bezier(.18, .78, .2, 1);
-  --ease-bounce: cubic-bezier(.25, 1.12, .36, 1);
-  --ease-bounce-strong: cubic-bezier(.25, 1.26, .38, 1);
+  --ease-bounce: cubic-bezier(.22, 1, .36, 1);
+  --ease-bounce-strong: cubic-bezier(.22, 1.07, .36, 1);
   --ease-flow: cubic-bezier(0.22, 1, 0.36, 1);
   --bg-app-rgb: 25 24 22;
   --bg-chat-rgb: 25 24 22;
@@ -339,9 +339,9 @@ img.emoji {
   .animate-backdropIn, .animate-fade-in { animation: backdropIn 180ms ease-out backwards; }
   .animate-fadeIn { animation: fadeIn 190ms var(--ease-flow) backwards; }
   .animate-scaleIn { animation: scaleIn 210ms var(--ease-flow) backwards; }
-  .animate-slide-up, .animate-slideUp { animation: slideUp 280ms var(--ease-surface) backwards; }
+  .animate-slide-up, .animate-slideUp { animation: slideUp 210ms var(--ease-surface) backwards; }
   .animate-messageIn { animation: messageIn 210ms var(--ease-flow) backwards; }
-  .animate-modalIn { animation: modalIn 270ms var(--ease-surface) backwards; }
+  .animate-modalIn { animation: modalIn 205ms var(--ease-surface) backwards; }
   .animate-badge-pop { animation: badgePop 240ms var(--ease-bounce) backwards; }
 
   @keyframes backdropIn { from { opacity: 0; } }
@@ -649,23 +649,22 @@ img.emoji {
   @keyframes slideLeftDrawer { from { opacity: 0; transform: translateX(24px); } }
   @keyframes slideInRightPanel { from { transform: translateX(100%); } }
   @keyframes slideDownBar { from { opacity: 0; transform: translateY(-10px); } }
-  @keyframes chatPaneEnter { from { opacity: .25; transform: translateX(min(14%, 64px)); } }
-  @keyframes sidebarReturn { from { opacity: .4; transform: translateX(-24px); } }
+  @keyframes chatPaneEnter { from { opacity: .25; transform: translateX(min(9%, 40px)); } }
+  @keyframes sidebarReturn { from { opacity: .55; transform: translateX(-14px); } }
   @keyframes conversationFlow { from { opacity: 0; transform: translateY(5px); } }
   @keyframes headerFlow { from { opacity: 0; transform: translateX(5px); } }
-  @keyframes tabFlow { from { opacity: 0; transform: translateY(7px); } }
+  @keyframes tabFlow { from { opacity: .45; transform: translateY(3px); } }
   @keyframes iconPop { from { scale: .86; } }
 
-  .animate-slideLeft { animation: slideLeftDrawer 260ms var(--ease-surface) backwards; }
-  .animate-slideInRight { animation: slideInRightPanel 320ms var(--ease-surface) backwards; }
+  .animate-slideLeft { animation: slideLeftDrawer 220ms var(--ease-surface) backwards; }
+  .animate-slideInRight { animation: slideInRightPanel 230ms var(--ease-surface) backwards; }
   .animate-slideDown { animation: slideDownBar 200ms var(--ease-flow) backwards; }
-  .animate-scale-up { animation: modalIn 260ms var(--ease-surface) backwards; }
-  .animate-chat-enter { animation: chatPaneEnter 300ms var(--ease-surface) backwards; }
-  .animate-sidebar-return { animation: sidebarReturn 255ms var(--ease-surface) backwards; }
+  .animate-scale-up { animation: modalIn 205ms var(--ease-surface) backwards; }
+  .animate-chat-enter { animation: chatPaneEnter 220ms var(--ease-surface) backwards; }
+  .animate-sidebar-return { animation: sidebarReturn 195ms var(--ease-surface) backwards; }
   .animate-conversation-flow { animation: conversationFlow 210ms var(--ease-flow) backwards; }
   .animate-header-flow { animation: headerFlow 200ms var(--ease-flow) backwards; }
-  .animate-tab-flow { animation: tabFlow 230ms var(--ease-flow) backwards; }
-  .animate-card-enter { animation: modalIn 240ms var(--ease-flow) backwards; }
+  .animate-tab-flow { animation: tabFlow 155ms var(--ease-flow) backwards; }
   .animate-icon-pop { animation: iconPop 280ms var(--ease-bounce-strong) backwards; }
 
   .sliding-indicator {
@@ -1048,12 +1047,15 @@ img.emoji {
 
 /* Individual scale leaves transforms for placement and swipe gestures intact. */
 :is(button, [role="button"], .reaction-pill, .bouncy-icon, .bouncy-pill, .bouncy-card):not(.no-bounce, .transition-none) {
-  transition: scale 240ms var(--ease-bounce), color 150ms ease, background-color 170ms ease,
+  transition: scale 175ms var(--ease-bounce), color 150ms ease, background-color 170ms ease,
     border-color 170ms ease, opacity 150ms ease, transform 210ms var(--ease-flow), translate 210ms var(--ease-flow), rotate 210ms var(--ease-flow);
 }
-.bouncy-icon { --press-scale: .92; --hover-scale: 1.04; }
+.bouncy-icon { --press-scale: .94; --hover-scale: 1.025; }
 .bouncy-pill { --press-scale: .96; --hover-scale: 1.018; }
-.bouncy-card, .inbox-row { --press-scale: .986; --hover-scale: 1.004; }
+.bouncy-card { --press-scale: .99; --hover-scale: 1.003; }
+/* Keep text at its rasterized size as a tap turns into a scroll. */
+.inbox .inbox-row { --press-scale: none; --hover-scale: none; }
+.inbox .inbox-row.is-touch-pressing { background-color: var(--mobile-tonal); }
 @media (hover:hover) and (pointer:fine) {
   :is(.bouncy-icon, .bouncy-pill, .bouncy-card):not(:disabled, [aria-disabled=true]):hover {
     scale: var(--hover-scale);

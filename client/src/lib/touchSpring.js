@@ -22,7 +22,7 @@ export function initTouchSpringFeedback() {
   let startX = 0;
   let startY = 0;
   let downAt = 0;
-  let dragCancelled = false;
+  let pointerId;
   const releaseTimers = new WeakMap();
 
   const clearPendingTimer = (el) => {
@@ -77,7 +77,7 @@ export function initTouchSpringFeedback() {
       startX = e.clientX;
       startY = e.clientY;
       downAt = performance.now();
-      dragCancelled = false;
+      pointerId = e.pointerId;
       target.classList.add("is-touch-pressing");
     },
     { passive: true, capture: true }
@@ -86,11 +86,10 @@ export function initTouchSpringFeedback() {
   window.addEventListener(
     "pointermove",
     (e) => {
-      if (!activeTarget || dragCancelled) return;
+      if (!activeTarget || pointerId !== e.pointerId) return;
       if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
       const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
       if (dist > DRAG_CANCEL_PX) {
-        dragCancelled = true;
         releaseTarget(activeTarget, true);
         activeTarget = null;
       }
@@ -99,16 +98,13 @@ export function initTouchSpringFeedback() {
   );
 
   const handleRelease = (e) => {
-    if (!activeTarget) return;
-    if (e.pointerType && e.pointerType !== "touch" && e.pointerType !== "pen") return;
-    const target = activeTarget;
+    if (!activeTarget || (e.type !== "blur" && e.pointerId !== pointerId)) return;
+    releaseTarget(activeTarget, e.type !== "pointerup");
     activeTarget = null;
-    releaseTarget(target, dragCancelled);
   };
 
-  window.addEventListener("pointerup", handleRelease, { passive: true, capture: true });
-  window.addEventListener("pointercancel", (e) => {
-    dragCancelled = true;
-    handleRelease(e);
-  }, { passive: true, capture: true });
+  for (const type of ["pointerup", "pointercancel"]) {
+    window.addEventListener(type, handleRelease, { passive: true, capture: true });
+  }
+  window.addEventListener("blur", handleRelease);
 }

@@ -5,7 +5,7 @@ import { useExitMotion } from "../hooks/useExitMotion";
 import { scrollBehavior } from "../lib/motion";
 import { statusColors } from "../lib/statusColors";
 import PulseBackdrop from "./PulseBackdrop";
-import { memo, useEffect, useState, useRef, useMemo, useCallback, Suspense } from "react";
+import { memo, useLayoutEffect, useEffect, useState, useRef, useMemo, useCallback, Suspense } from "react";
 import InboxMenu from "./InboxMenu";
 import { Ellipsis, Ticket, X, Image as ImageIcon, Video, Send, Loader } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -137,6 +137,30 @@ const getResultChatName = (msg, rooms) => {
 
 const MOBILE_TABS = ["chats", "updates", "groups", "calls"];
 
+// Keep the same scroller, measurements and mounted rows as the query changes.
+// A new result set still starts at the top, even after a long scroll.
+const inboxComponents = { Header: ({ context }) => context };
+const rowKey = (_, item) => item._id || item.id;
+function InboxWindow({ rows, compact, query, renderCard, header = null, className }) {
+  const list = useRef(null);
+  useLayoutEffect(() => {
+    list.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [query]);
+  return (
+    <Virtuoso
+      ref={list}
+      className={className + " inbox-window custom-scrollbar"}
+      data={rows}
+      components={inboxComponents}
+      context={header}
+      defaultItemHeight={header ? (compact ? 84 : 78) : (compact ? 74 : 70)}
+      increaseViewportBy={compact ? 440 : 700}
+      computeItemKey={rowKey}
+      itemContent={(_, item) => renderCard(item)}
+    />
+  );
+}
+
 function activateChatRow(event) {
   if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
     event.preventDefault();
@@ -153,7 +177,7 @@ const InboxEmpty = ({ icon, title, children }) => (
 );
 
 const InboxCard = memo(function InboxCard({
-  item, isRoom, id, index, isSelected, locked, unread, lastMsg, authUser, online, story, actions,
+  item, isRoom, id, isSelected, locked, unread, lastMsg, authUser, online, story, actions,
 }) {
   const { selectChat, guardCardClick, openChatMenuAtCursor, startCardLongPress, cancelCardLongPress, openChatMenu } = actions;
   const typing = useChatStore(state => state.typingUsers[id]);
@@ -195,12 +219,11 @@ const InboxCard = memo(function InboxCard({
         onTouchEnd={cancelCardLongPress}
         onTouchCancel={cancelCardLongPress}
         data-current={isSelected} data-unread={unread > 0}
-        className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${index < 10 ? "animate-card-enter" : ""} ${
+        className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${
           isSelected
             ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
             : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
         }`}
-        style={index < 10 ? { animationDelay: `${index * 24}ms` } : undefined}
       >
         <button
           type="button"
@@ -334,12 +357,11 @@ const InboxCard = memo(function InboxCard({
       onTouchEnd={cancelCardLongPress}
       onTouchCancel={cancelCardLongPress}
       data-saved={isSelfChat || undefined} data-current={isSelected} data-unread={unread > 0}
-      className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${index < 10 ? "animate-card-enter" : ""} ${
+      className={`inbox-row group relative flex items-center gap-3 px-3 sm:px-4 py-2.5 md:rounded-2xl cursor-pointer bouncy-card ${
         isSelected
           ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-lg font-semibold border border-transparent"
           : "hover:bg-black/5 text-zinc-800 hover:text-zinc-950 dark:hover:bg-white/5 dark:text-zinc-300 dark:hover:text-white border border-transparent"
       }`}
-      style={index < 10 ? { animationDelay: `${index * 24}ms` } : undefined}
     >
       <button
         type="button"
@@ -565,9 +587,8 @@ const Sidebar = ({
   const setMobileTab = useChatStore((s) => s.setMobileTab);
   const mobileTabIndex = Math.max(0, MOBILE_TABS.indexOf(mobileTab));
   const tabLensRef = useRef(null);
-  const pagerViewportRef = useRef(null);
   const pagerTrackRef = useRef(null);
-  const gestureRef = useRef(null); // { startX, startY, dx, locked, startT, lastX, lastT, vel }
+  const gestureRef = useRef(null);
 
   // Both surfaces travel by their own width. Keep continuous drag updates out
   // of React so a pointer move never re-renders the contacts or call history.
@@ -583,10 +604,13 @@ const Sidebar = ({
   const handlePagerTouchStart = useCallback(
     (e) => {
       const t = e.touches?.[0];
-      if (!t || e.touches.length !== 1) return;
+      if (!t || e.touches.length !== 1) {
+        if (gestureRef.current?.locked === "h") movePager(mobileTabIndex, false);
+        gestureRef.current = null;
+        return;
+      }
       const now = performance.now();
       gestureRef.current = {
-        width: pagerViewportRef.current?.clientWidth || 1,
         startX: t.clientX,
         startY: t.clientY,
         dx: 0,
@@ -596,7 +620,7 @@ const Sidebar = ({
         vel: 0,
       };
     },
-    []
+    [mobileTabIndex, movePager]
   );
 
   const cancelCardLongPress = useCallback(() => {
@@ -619,6 +643,11 @@ const Sidebar = ({
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
         g.locked = Math.abs(dx) > Math.abs(dy) * 1.15 ? "h" : "v";
         if (g.locked === "v") return;
+        // A vertical scroll or tap never needs pager geometry. If a swipe
+        // interrupts a slide, take over at the currently painted offset.
+        g.width = track.clientWidth || 1;
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(track).transform);
+        g.origin = -matrix.m41 / g.width;
         cancelCardLongPress();
       }
       const now = performance.now();
@@ -626,15 +655,12 @@ const Sidebar = ({
       g.vel = 0.7 * g.vel + 0.3 * ((t.clientX - g.lastX) / dt);
       g.lastX = t.clientX;
       g.lastT = now;
-      // Rubber-band resistance past the first / last page
-      let rdx = dx;
-      if ((mobileTabIndex === 0 && dx > 0) || (mobileTabIndex === MOBILE_TABS.length - 1 && dx < 0)) {
-        rdx = dx * 0.35;
-      }
-      g.dx = rdx;
-      movePager(mobileTabIndex - rdx / g.width, true);
+      g.dx = dx;
+      const page = g.origin - dx / g.width;
+      const bounded = Math.max(0, Math.min(MOBILE_TABS.length - 1, page));
+      movePager(bounded + (page - bounded) * 0.35, true);
     },
-    [mobileTabIndex, movePager, cancelCardLongPress]
+    [movePager, cancelCardLongPress]
   );
 
   const handlePagerTouchEnd = useCallback(
@@ -646,8 +672,10 @@ const Sidebar = ({
       const dx = t ? t.clientX - g.startX : g.dx;
       const flick = performance.now() - g.lastT < 100 && Math.abs(dx) > 32 && Math.abs(g.vel) > 0.45;
       const crossed = Math.abs(dx) > g.width * .22;
-      const delta = e.type === "touchcancel" || (!crossed && !flick) ? 0 : -Math.sign(flick ? g.vel : dx);
-      const next = Math.max(0, Math.min(MOBILE_TABS.length - 1, mobileTabIndex + delta));
+      const target = e.type === "touchcancel" || (!crossed && !flick)
+        ? mobileTabIndex
+        : Math.round(g.origin) - Math.sign(flick ? g.vel : dx);
+      const next = Math.max(0, Math.min(MOBILE_TABS.length - 1, target));
       movePager(next, false);
       if (next !== mobileTabIndex) {
         setSearchQuery("");
@@ -1237,7 +1265,8 @@ const Sidebar = ({
   }[activeFilter];
   // Keep small inboxes available to browser Find. Large desktops need a
   // wider buffer for Page Up/Down and trackpad flings.
-  const windowed = activeRows?.length > (compact ? 30 : 80);
+  const rowLimit = compact ? 30 : 80;
+  const windowed = activeRows?.length > rowLimit;
   const totalUnreadCount = unreadChats.length;
   const roomsCount = filteredRooms.length;
   const directCount = filteredFriends.length;
@@ -1265,12 +1294,12 @@ const Sidebar = ({
   }), [selectChat, guardCardClick, openChatMenuAtCursor, startCardLongPress, cancelCardLongPress, openChatMenu]);
   const localLocks = new Set(getLockedChats());
   const blockedIds = useMemo(() => new Set((blockedUsers || []).map(b => String(b._id || b))), [blockedUsers]);
-  const renderChatCard = (item, idx) => {
+  const renderChatCard = (item) => {
     const id = (item._id || item.id)?.toString();
     const isRoom = roomSet.has(item);
     return (
       <InboxCard key={(isRoom ? "room-" : "friend-") + id} item={item} id={id} isRoom={isRoom}
-        index={Math.min(idx, 10)} authUser={authUser} actions={actions}
+        authUser={authUser} actions={actions}
         isSelected={(selectedChat?.id || selectedChat?._id)?.toString() === id}
         locked={isChatLockedAnywhere(id, authUser?.chatPreferences, unlockedChats, localLocks)}
         unread={unreadCounts[id] ?? item.unreadCount ?? 0}
@@ -1310,7 +1339,7 @@ const Sidebar = ({
             setIsCreatingStatus((prev) => !prev);
           }
         }}
-        className="flex items-center gap-3 p-2.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 cursor-pointer hover:bg-black/[0.05] dark:hover:bg-white/[0.08] bouncy-card animate-card-enter"
+        className="flex items-center gap-3 p-2.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 cursor-pointer hover:bg-black/[0.05] dark:hover:bg-white/[0.08] bouncy-card"
       >
         <div className="relative shrink-0">
           <div className="w-12 h-12"><ChatAvatar name={authUser?.username} src={authUser?.profilePic} story={myStatuses?.length > 0} /></div>
@@ -1471,8 +1500,7 @@ const Sidebar = ({
             <div
               key={person.id}
               onClick={() => onViewStatus?.({ type: "network", personIndex: idx, storyIndex: 0 })}
-              className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer bouncy-card animate-card-enter"
-              style={idx < 10 ? { animationDelay: `${idx * 24}ms` } : undefined}
+              className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer bouncy-card"
             >
               <div className="w-12 h-12 shrink-0">
                 <ChatAvatar name={person.user} src={person.stories?.[0]?.mediaUrl || person.avatar} story />
@@ -1490,8 +1518,8 @@ const Sidebar = ({
     </div>
   );
 
-  const renderGroupsTabContent = () => (
-    <div className="group-page space-y-2 p-1">
+  const groupHeader = (
+    <div className="group-header space-y-2">
       <div className="group-actions">
         <button type="button" onClick={handleOpenGroupModal}>
           <span className="material-symbols-outlined" aria-hidden="true">group_add</span>
@@ -1508,11 +1536,6 @@ const Sidebar = ({
         <span>Your groups</span>
         <span className="font-mono">{sortedRooms.length}</span>
       </div>
-      {sortedRooms.length === 0 ? (
-        <InboxEmpty icon="groups" title="No groups yet">Create a group above or join one with a code.</InboxEmpty>
-      ) : (
-        sortedRooms.map(renderChatCard)
-      )}
     </div>
   );
 
@@ -1695,6 +1718,7 @@ const Sidebar = ({
             </span>
             <input
               ref={searchInputRef}
+              data-no-global-ripple="true"
               aria-label="Search conversations and contacts"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -2196,7 +2220,6 @@ const Sidebar = ({
       {/* 4. Conversation List - desktop single pane, true swipeable pager on mobile */}
 
       <div
-        ref={pagerViewportRef}
         onTouchStart={handlePagerTouchStart}
         onTouchMove={handlePagerTouchMove}
         onTouchEnd={handlePagerTouchEnd}
@@ -2210,19 +2233,13 @@ const Sidebar = ({
           style={{ transform: `translate3d(${-mobileTabIndex * 100}%, 0, 0)` }}
         >
           {/* Page: Chats */}
-          <div
+          <div inert={mobileTab !== "chats"}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
             {windowed ? (
-              <Virtuoso
-                key={JSON.stringify([activeFilter, activeLabelFilter, searchQuery])}
-                className="inbox-stream inbox-window custom-scrollbar"
-                data={activeRows}
-                defaultItemHeight={compact ? 74 : 70}
-                increaseViewportBy={compact ? 440 : 700}
-                computeItemKey={(_, item) => item._id || item.id}
-                itemContent={(index, item) => renderChatCard(item, index)}
-              />
+              <InboxWindow key={JSON.stringify([activeFilter, activeLabelFilter])}
+                className="inbox-stream" rows={activeRows} compact={compact}
+                query={searchQuery} renderCard={renderChatCard} />
             ) : (
             <div key={activeFilter} className="inbox-stream space-y-1 px-0.5 pt-0.5 pb-1 animate-tab-flow">
         {/* Requests Tab Dedicated View */}
@@ -2368,19 +2385,29 @@ const Sidebar = ({
             )}
           </div>
           {/* Page: Updates */}
-          <div
+          <div inert={mobileTab !== "updates"}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
             {renderUpdatesTabContent()}
           </div>
           {/* Page: Groups */}
-          <div
+          <div inert={mobileTab !== "groups"}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar space-y-1"
           >
-            {renderGroupsTabContent()}
+            {sortedRooms.length > rowLimit ? (
+              <InboxWindow className="group-page" rows={sortedRooms} compact={compact}
+                header={groupHeader} query={searchQuery} renderCard={renderChatCard} />
+            ) : (
+              <div className="group-page space-y-2 p-1">
+                {groupHeader}
+                {sortedRooms.length ? sortedRooms.map(renderChatCard) : (
+                  <InboxEmpty icon="groups" title="No groups yet">Create a group above or join one with a code.</InboxEmpty>
+                )}
+              </div>
+            )}
           </div>
           {/* Page: Calls */}
-          <div
+          <div inert={mobileTab !== "calls"}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
             {renderCallsTabContent()}

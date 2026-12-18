@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test.use({ serviceWorkers: "block" });
 
-async function openInbox(page: import("@playwright/test").Page, history: string[] = [], extraFriends = 0) {
+async function openInbox(page: import("@playwright/test").Page, history: string[] = [], extraFriends = 0, extraRooms = 0) {
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -16,6 +16,12 @@ async function openInbox(page: import("@playwright/test").Page, history: string[
   const others = Array.from({ length: extraFriends }, (_, i) => ({
     _id: String(i + 1).padStart(24, "b"), username: "Contact " + i,
     lastMessage: { text: "Preview " + i, createdAt: previewAt },
+  }));
+  if (extraRooms) await page.route("**/api/chat/rooms", route => route.fulfill({
+    json: Array.from({ length: extraRooms }, (_, i) => ({
+      _id: String(i + 1).padStart(24, "c"), name: "Group " + i, members: [],
+      lastMessage: { text: "Hello", createdAt: new Date(Date.now() - 7200000 - i * 1000).toISOString() },
+    })),
   }));
   await page.route("**/api/friends", route => route.fulfill({ json: [friend, ...others] }));
   await page.route("**/api/chat/" + friend._id + "?type=user", route => route.fulfill({
@@ -899,4 +905,81 @@ test("timed Android keyboard motion moves the composer and pinned messages witho
   await begin(full, reduced);
   expect(await dock.evaluate(el => el.getAnimations().length)).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test("large groups stay windowed and search reuses the inbox scroller", async ({ page, isMobile }) => {
+  const { errors } = await openInbox(page, [], 180, 180);
+  const groupRows = page.locator(".group-page .inbox-row");
+  await expect(groupRows.first()).toBeAttached();
+  expect(await groupRows.count()).toBeLessThan(40);
+  const inbox = page.locator(".inbox-stream.inbox-window");
+  const original = await inbox.elementHandle();
+  await inbox.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(inbox.getByText("Group 179", { exact: true })).toBeInViewport();
+  const search = page.getByLabel("Search conversations and contacts");
+  await search.fill("Contact");
+  await expect(inbox.getByText("Contact 0", { exact: true })).toBeInViewport();
+  expect(await original!.evaluate(el => el.isConnected)).toBe(true);
+  await search.fill("");
+  await page.locator(isMobile ? '[data-mobile-nav="groups"]' : '[data-rail-tab="groups"]').click();
+  await expect(page.locator(".group-actions")).toBeInViewport();
+  await page.locator(".group-page").evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(page.locator(".group-page").getByText("Group 179", { exact: true })).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
+test("scroll gestures keep list text stable and release pressed controls on interruption", async ({ page }) => {
+  const { contact } = await openInbox(page);
+  const row = contact.locator("xpath=ancestor::*[contains(@class, 'inbox-row')][1]");
+  await expect(row).toHaveCSS("animation-name", "none");
+  const press = { pointerType: "touch", pointerId: 1, isPrimary: true };
+  await row.dispatchEvent("pointerdown", press);
+  await expect(row).toHaveCSS("scale", "none");
+  await row.dispatchEvent("pointercancel", press);
+  const menu = page.getByTitle("More options", { exact: true });
+  await menu.dispatchEvent("pointerdown", press);
+  await expect(menu).toHaveClass(/is-touch-pressing/);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(menu).not.toHaveClass(/is-touch-pressing/);
+});
+
+test("Settings loads native color pickers only when approaching the palette", async ({ page }) => {
+  await page.clock.install();
+  await openInbox(page);
+  await page.getByTitle("More options", { exact: true }).click();
+  await page.locator(".inbox-menu-content").getByText("Settings").click();
+  const panel = page.locator("[data-panel=Settings]");
+  await expect(panel).toBeVisible();
+  await page.clock.fastForward(1000);
+  const colors = panel.locator('input[type="color"]');
+  await expect(colors).toHaveCount(0);
+  await panel.getByText("Custom Colors", { exact: true }).scrollIntoViewIfNeeded();
+  await expect(colors.first()).toBeAttached();
+  await panel.locator(".settings-footer button").click();
+  await expect(panel).toHaveCount(0);
+});
+
+test("an interrupted tab slide resumes from the visible position", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await openInbox(page);
+  const drag = await page.locator(".inbox-pager").evaluate(async el => {
+    const track = el.querySelector("[data-inbox-pages]")!;
+    const read = () => new DOMMatrix(getComputedStyle(track).transform).m41;
+    const touch = (type: string, clientX: number) => {
+      const point = new Touch({ identifier: 1, target: el, clientX, clientY: 300 });
+      el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: [point], changedTouches: [point] }));
+    };
+    document.querySelector<HTMLButtonElement>('[data-mobile-nav="groups"]')!.click();
+    await new Promise(requestAnimationFrame);
+    const slide = track.getAnimations()[0];
+    slide.pause();
+    slide.currentTime = 30;
+    const start = read();
+    touch("touchstart", 160);
+    touch("touchmove", 195);
+    const end = read();
+    touch("touchcancel", 195);
+    return end - start;
+  });
+  expect(drag).toBeCloseTo(35, 0);
 });

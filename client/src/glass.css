@@ -168,7 +168,10 @@
 }
 .inbox-stream .inbox-row[data-saved] .material-symbols-outlined { color: var(--mobile-accent) !important; }
 .inbox .inbox-stream.inbox-window { padding: 0; }
-.inbox-window [data-item-index] { padding-inline: 10px; }
+.inbox-stream.inbox-window [data-item-index] { padding-inline: 10px; }
+.inbox .group-page.inbox-window { padding: 0; }
+.group-page.inbox-window [data-item-index] { padding: 4px 16px; }
+.group-page.inbox-window .group-header { padding: 14px 16px 4px; }
 .inbox-window [data-item-index] .inbox-row { content-visibility: visible; animation: none; }
 .inbox-stream .inbox-row:not(:last-child)::before,
 .inbox-window [data-item-index]:not(:last-child) .inbox-row::before {
@@ -205,7 +208,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
   position: absolute; inset: 6px auto 6px 6px; width: calc((100% - 12px) / 4);
   pointer-events: none; border-radius: 32px;
 }
-.tab-lens,[data-inbox-pages] { transition: transform 315ms var(--ease-surface); }
+.tab-lens,[data-inbox-pages] { transition: transform 225ms var(--ease-surface); }
 .inbox .inbox-nav button[aria-current] { color: var(--mobile-ink); }
 .inbox-nav .tab-lens,.pulse-workspace nav button[data-rail-tab][aria-current] {
   background: var(--polish),var(--mist-hover); color: var(--mobile-ink); box-shadow: var(--glint);
@@ -808,14 +811,14 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
 [data-chat-menu],dialog[data-inbox-menu] { transform-origin: top right; }
 [data-composer-options] { transform-origin: bottom center; }
 @media(prefers-reduced-motion:no-preference) {
-  .tab-lens > span { animation: lens-reflection 430ms ease-out; }
-  dialog[data-inbox-menu][open] { animation: scaleIn 235ms var(--ease-surface) backwards; }
+  .tab-lens > span { animation: lens-reflection 280ms ease-out; }
+  dialog[data-inbox-menu][open] { animation: scaleIn 180ms var(--ease-surface) backwards; }
   @media(max-width:767px) {
-    dialog[data-inbox-menu][open] { transform-origin: bottom center; animation: slideUp 275ms var(--ease-surface) backwards; }
+    dialog[data-inbox-menu][open] { transform-origin: bottom center; animation: slideUp 210ms var(--ease-surface) backwards; }
   }
   dialog[data-inbox-menu][open]::backdrop, .message-sheet[open]::backdrop { animation: backdropIn 175ms ease-out; }
   dialog[data-inbox-menu][inert]::backdrop, .chat-menu-scrim[inert] { animation: menu-shrink 145ms ease-in forwards; }
-  #attach-menu-popover .grid { animation: fadeIn 190ms var(--ease-flow) 32ms backwards; }
+  #attach-menu-popover .grid { animation: fadeIn 150ms var(--ease-flow) backwards; }
   [data-welcome] main > * { animation: pulse-arrive 360ms var(--ease-flow) backwards; }
   [data-welcome] main > :nth-child(2) { animation-delay: 45ms; }
   [data-welcome] main > :nth-child(n+3) { animation-delay: 90ms; }
