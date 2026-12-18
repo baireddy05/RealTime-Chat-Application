@@ -131,24 +131,7 @@ const ChatHeader = memo(() => (
 const ChatPane = ({ onBack }) => {
   const theme = useThemeStore((s) => s.theme);
 
-  useEffect(() => {
-    let cancelled = false;
-    const runPreload = () => {
-      if (!cancelled) preloadLazyComponents(CHAT_LAZY_MODALS);
-    };
-    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-      const idleId = window.requestIdleCallback(runPreload, { timeout: 1800 });
-      return () => {
-        cancelled = true;
-        window.cancelIdleCallback?.(idleId);
-      };
-    }
-    const timer = setTimeout(runPreload, 800);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, []);
+  useEffect(() => preloadLazyComponents(CHAT_LAZY_MODALS), []);
   // Selective subscriptions: each selector re-renders only when its own slice
   // changes. The previous whole-store subscription re-rendered this entire
   // pane (header, list, input) on every unrelated store write (tasks, events,
@@ -1125,7 +1108,7 @@ const ChatPane = ({ onBack }) => {
                       {(selectedChat.name || selectedChat.username || "Chat").replace(/^#/, "")}
                     </h2>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] sm:text-[11.5px] leading-tight mt-0.5 truncate text-theme-muted">
+                  <div className="thread-status flex items-center gap-1.5 text-[11px] sm:text-[11.5px] leading-tight mt-0.5 truncate text-theme-muted">
                     {activeTypers.length > 0 ? (
                       <span className="text-emerald-500 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 animate-fadeIn">
                         {selectedChat.type === "room" ? (

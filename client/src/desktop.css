@@ -81,7 +81,7 @@
   .web-start-content { width: min(100%,380px); margin: auto; text-align: center; }
   .web-start-content h2 { font-size: clamp(38px,6cqw,60px); font-weight: 680; letter-spacing: -.055em; }
   .web-start p { color: var(--mobile-soft); margin: 6px auto 28px; font-size: 15px; line-height: 1.5; }
-  .web-start-content > div:last-child, .web-start-content > div:last-child span { font-size: 12px; color: var(--mobile-soft); }
+  .web-start-content > .web-credits, .web-start-content > .web-credits span { font-size: 12px; color: var(--mobile-soft); }
   .web-launchers { display: grid; padding: 5px 12px; margin-bottom: 28px; border-radius: 24px; }
   .web-launchers button {
     display: flex; align-items: center; gap: 14px; padding: 16px 12px;

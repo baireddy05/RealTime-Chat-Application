@@ -5,7 +5,7 @@ import { useExitMotion } from "../hooks/useExitMotion";
 import { scrollBehavior } from "../lib/motion";
 import { statusColors } from "../lib/statusColors";
 import PulseBackdrop from "./PulseBackdrop";
-import { memo, useLayoutEffect, useEffect, useState, useRef, useMemo, useCallback, Suspense } from "react";
+import { memo, startTransition, useLayoutEffect, useEffect, useState, useRef, useMemo, useCallback, Suspense } from "react";
 import InboxMenu from "./InboxMenu";
 import { Ellipsis, Ticket, X, Image as ImageIcon, Video, Send, Loader } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -470,10 +470,10 @@ const Sidebar = ({
   onOpenStatus,
   onViewStatus,
   onOpenStarred,
-  onPreloadModals,
   handleInstallPWA,
   logout,
 }) => {
+  useEffect(() => preloadLazyComponents(SIDEBAR_LAZY_MODALS), []);
   // Selective subscriptions: this list never reads `messages`, so it must not
   // re-render on every incoming message. Whole-store subscription did that.
   const rooms = useChatStore((s) => s.rooms);
@@ -567,6 +567,10 @@ const Sidebar = ({
   const [activeLabelFilter, setActiveLabelFilter] = useState(null);
   const [showLabelsManager, setShowLabelsManager] = useState(false);
   const searchInputRef = useRef(null);
+  const clearSearch = useCallback(() => {
+    if (searchInputRef.current) searchInputRef.current.value = "";
+    setSearchQuery("");
+  }, []);
   const optionsDropdownRef = useRef(null);
   const chatMenuRef = useRef(null);
   const tabsRef = useRef(null);
@@ -678,11 +682,11 @@ const Sidebar = ({
       const next = Math.max(0, Math.min(MOBILE_TABS.length - 1, target));
       movePager(next, false);
       if (next !== mobileTabIndex) {
-        setSearchQuery("");
+        clearSearch();
         setMobileTab(MOBILE_TABS[next]);
       }
     },
-    [mobileTabIndex, movePager, setMobileTab]
+    [mobileTabIndex, movePager, setMobileTab, clearSearch]
   );
 
   // Inline data for Updates / Calls tabs (no modals on mobile)
@@ -1122,8 +1126,8 @@ const Sidebar = ({
   const onlineUsersSet = useMemo(() => new Set(onlineUsers || []), [onlineUsers]);
 
   // Clean groups: exclude Discord seed groups
-  const filteredRooms = useMemo(() => {
-    const nonDiscord = (rooms || []).filter((r) => {
+  const groups = useMemo(() => {
+    return (rooms || []).filter((r) => {
       const name = (r.name || "").toLowerCase().trim();
       return (
         name !== "#announcements" &&
@@ -1132,12 +1136,9 @@ const Sidebar = ({
         name !== "dev-hangout"
       );
     });
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return nonDiscord;
-    return nonDiscord.filter((r) => (r.name || "").toLowerCase().includes(q));
-  }, [rooms, searchQuery]);
+  }, [rooms]);
 
-  const filteredFriends = useMemo(() => {
+  const contacts = useMemo(() => {
     const allKnownUsers = new Map();
     
     // Add all friends
@@ -1152,11 +1153,8 @@ const Sidebar = ({
       }
     });
 
-    const chatList = Array.from(allKnownUsers.values());
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return chatList;
-    return chatList.filter((f) => (f.username || f.name || "").toLowerCase().includes(q));
-  }, [friends, users, lastMessages, searchQuery]);
+    return Array.from(allKnownUsers.values());
+  }, [friends, users, lastMessages]);
 
   // Sort helper by recent message
   const getChatTimestamp = useCallback((item) => {
@@ -1202,32 +1200,37 @@ const Sidebar = ({
     return [...selfItems, ...pinnedItems, ...regularItems];
   }, [authUser?._id, authUser?.pinnedChats]);
 
-  const filteredChannels = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    const list = channels || [];
-    if (!q) return list;
-    return list.filter((r) => (r.name || "").toLowerCase().includes(q));
-  }, [channels, searchQuery]);
-
-  // Sort once and keep the original row objects. A receipt for one chat
-  // should not invalidate every other card in the inbox.
-  const roomSet = useMemo(() => new Set([...filteredRooms, ...filteredChannels]), [filteredRooms, filteredChannels]);
-  const { allChats, sortedRooms, sortedFriends, sortedChannels } = useMemo(() => {
-    const items = [...filteredRooms, ...filteredChannels, ...filteredFriends];
-    const self = authUser && "saved messages".includes(searchQuery.trim().toLowerCase())
-      && !filteredFriends.some(f => String(f._id) === String(authUser._id)) ? authUser : null;
-    if (self) items.push(self);
+  // Sorting, parsing dates and normalizing names are independent of the
+  // search string. Keep the Groups page intact while filtering Chats.
+  const { ordered, allGroups, roomSet, channelSet } = useMemo(() => {
+    const channelSet = new Set(channels || []);
+    const roomSet = new Set([...groups, ...channelSet]);
+    const items = [...roomSet, ...contacts];
+    if (authUser && !contacts.some(f => String(f._id) === String(authUser._id))) items.push(authUser);
     const sorted = items.map(item => ({ item, time: getChatTimestamp(item) }));
     sorted.sort((a, b) => b.time - a.time);
-    const allChats = pinFirst(sorted.map(row => row.item));
-    const channelSet = new Set(filteredChannels);
+    const ordered = pinFirst(sorted.map(row => row.item)).map(item => ({
+      item,
+      name: (item === authUser ? "saved messages" : (item.username || item.name || "").toLowerCase()),
+    }));
     return {
-      allChats,
-      sortedRooms: allChats.filter(item => roomSet.has(item) && !channelSet.has(item)),
-      sortedChannels: allChats.filter(item => channelSet.has(item)),
-      sortedFriends: allChats.filter(item => item !== self && !roomSet.has(item)),
+      ordered, roomSet, channelSet,
+      allGroups: ordered.filter(({ item }) => roomSet.has(item) && !channelSet.has(item)).map(row => row.item),
     };
-  }, [filteredRooms, filteredChannels, filteredFriends, authUser, getChatTimestamp, pinFirst, searchQuery, roomSet]);
+  }, [groups, channels, contacts, authUser, getChatTimestamp, pinFirst]);
+
+  const query = searchQuery.trim().toLowerCase();
+  const { allChats, sortedRooms, sortedFriends, sortedChannels } = useMemo(() => {
+    const allChats = [], sortedRooms = [], sortedFriends = [], sortedChannels = [];
+    for (const { item, name } of ordered) {
+      if (query && !name.includes(query)) continue;
+      allChats.push(item);
+      if (channelSet.has(item)) sortedChannels.push(item);
+      else if (roomSet.has(item)) sortedRooms.push(item);
+      else if (item !== authUser) sortedFriends.push(item);
+    }
+    return { allChats, sortedRooms, sortedFriends, sortedChannels };
+  }, [ordered, query, authUser, channelSet, roomSet]);
 
   // Compute Unread lists
   const unreadChats = useMemo(() => {
@@ -1266,11 +1269,14 @@ const Sidebar = ({
   // Keep small inboxes available to browser Find. Large desktops need a
   // wider buffer for Page Up/Down and trackpad flings.
   const rowLimit = compact ? 30 : 80;
-  const windowed = activeRows?.length > rowLimit;
+  // A narrow query shouldn't swap a large virtual list for a different
+  // renderer and then rebuild the entire scroller on Backspace.
+  const windowed = activeRows?.length > 0 && (activeRows.length > rowLimit ||
+    (query && activeFilter === "all" && ordered.length > rowLimit));
   const totalUnreadCount = unreadChats.length;
-  const roomsCount = filteredRooms.length;
-  const directCount = filteredFriends.length;
-  const channelsCount = filteredChannels.length;
+  const roomsCount = sortedRooms.length;
+  const directCount = sortedFriends.length;
+  const channelsCount = sortedChannels.length;
   const allCount = roomsCount + directCount + channelsCount;
 
   const filterIndicator = useSlidingIndicator(
@@ -1534,7 +1540,7 @@ const Sidebar = ({
       </div>
       <div className="px-1 pt-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
         <span>Your groups</span>
-        <span className="font-mono">{sortedRooms.length}</span>
+        <span className="font-mono">{allGroups.length}</span>
       </div>
     </div>
   );
@@ -1565,7 +1571,7 @@ const Sidebar = ({
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="call-history-actions flex items-center gap-2">
             {(callHistory || []).length > 0 && !confirmClearCalls && (
               <button
                 type="button"
@@ -1687,19 +1693,7 @@ const Sidebar = ({
             {/* Options Dropdown Menu */}
             <div className="relative" ref={optionsDropdownRef}>
               <button
-                onPointerEnter={() => {
-                  preloadLazyComponents(SIDEBAR_LAZY_MODALS);
-                  onPreloadModals?.();
-                }}
-                onPointerDown={() => {
-                  preloadLazyComponents(SIDEBAR_LAZY_MODALS);
-                  onPreloadModals?.();
-                }}
-                onClick={() => {
-                  preloadLazyComponents(SIDEBAR_LAZY_MODALS);
-                  onPreloadModals?.();
-                  setShowOptionsDropdown(!showOptionsDropdown);
-                }}
+                onClick={() => setShowOptionsDropdown(!showOptionsDropdown)}
                 className="p-2 md:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
                 aria-haspopup="dialog" aria-expanded={showOptionsDropdown} aria-label="More options" title="More options"
                 type="button"
@@ -1720,8 +1714,12 @@ const Sidebar = ({
               ref={searchInputRef}
               data-no-global-ripple="true"
               aria-label="Search conversations and contacts"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(event) => {
+                // The native field owns the caret and IME. Results can yield
+                // to the next keystroke while a large inbox is being filtered.
+                const query = event.target.value;
+                startTransition(() => setSearchQuery(query));
+              }}
               className="w-full pl-9 pr-9 sm:pr-11 py-2 rounded-full text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-400/50 dark:focus:ring-white/40 transition-all bg-black/[0.04] dark:bg-white/5 border border-black/10 dark:border-white/10"
               placeholder="Search or start new chat..."
               type="text"
@@ -1729,7 +1727,7 @@ const Sidebar = ({
             {searchQuery ? (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={clearSearch}
                 className="absolute right-3 p-0.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-white bouncy-icon"
                 aria-label="Clear search" title="Clear search"
               >
@@ -2194,7 +2192,7 @@ const Sidebar = ({
                 key={m._id}
                 onClick={() => {
                   jumpToMessage(m);
-                  setSearchQuery("");
+                  clearSearch();
                 }}
                 className="p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
@@ -2394,13 +2392,13 @@ const Sidebar = ({
           <div inert={mobileTab !== "groups"}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar space-y-1"
           >
-            {sortedRooms.length > rowLimit ? (
-              <InboxWindow className="group-page" rows={sortedRooms} compact={compact}
-                header={groupHeader} query={searchQuery} renderCard={renderChatCard} />
+            {allGroups.length > rowLimit ? (
+              <InboxWindow className="group-page" rows={allGroups} compact={compact}
+                header={groupHeader} renderCard={renderChatCard} />
             ) : (
               <div className="group-page space-y-2 p-1">
                 {groupHeader}
-                {sortedRooms.length ? sortedRooms.map(renderChatCard) : (
+                {allGroups.length ? allGroups.map(renderChatCard) : (
                   <InboxEmpty icon="groups" title="No groups yet">Create a group above or join one with a code.</InboxEmpty>
                 )}
               </div>
@@ -2642,7 +2640,7 @@ const Sidebar = ({
           onClick={() => {
             setSelectedChat(null);
             setActiveFilter("all");
-            setSearchQuery("");
+            clearSearch();
             setMobileTab("chats");
           }}
           className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
@@ -2671,7 +2669,7 @@ const Sidebar = ({
         <button
           aria-current={mobileTab === "updates" ? "page" : undefined}
           type="button"
-          onClick={() => { setSearchQuery(""); setMobileTab("updates"); }}
+          onClick={() => { clearSearch(); setMobileTab("updates"); }}
           className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "updates" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
@@ -2696,7 +2694,7 @@ const Sidebar = ({
         <button
           aria-current={mobileTab === "groups" ? "page" : undefined}
           type="button"
-          onClick={() => { setSearchQuery(""); setMobileTab("groups"); }}
+          onClick={() => { clearSearch(); setMobileTab("groups"); }}
           className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "groups" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}
@@ -2718,7 +2716,7 @@ const Sidebar = ({
         <button
           aria-current={mobileTab === "calls" ? "page" : undefined}
           type="button"
-          onClick={() => { setSearchQuery(""); setMobileTab("calls"); }}
+          onClick={() => { clearSearch(); setMobileTab("calls"); }}
           className={`relative z-10 flex flex-col items-center gap-0.5 py-1 bouncy-pill ${
             mobileTab === "calls" ? "text-zinc-900 dark:text-white" : "text-zinc-500 dark:text-zinc-400"
           }`}

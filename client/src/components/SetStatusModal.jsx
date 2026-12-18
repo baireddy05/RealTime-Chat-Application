@@ -211,7 +211,7 @@ const SetStatusModal = ({ onClose }) => {
         </div>
 
         {/* Action Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-black/10 dark:border-white/10">
+        <div className="dialog-footer flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-black/10 dark:border-white/10">
           <button
             type="button"
             onClick={handleClear}

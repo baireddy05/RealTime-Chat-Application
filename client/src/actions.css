@@ -153,9 +153,9 @@
 [data-panel=Forward] .overflow-y-auto .w-7 { width: 42px; height: 42px; }
 [data-panel=Forward] .overflow-y-auto .w-4 { width: 22px; height: 22px; }
 [data-panel=Forward] .overflow-y-auto .truncate { font-size: 16px; font-weight: 600; }
-[data-panel=Forward] > div:last-child { padding: 12px; gap: 8px; flex-wrap: wrap; }
-[data-panel=Forward] > div:last-child > div { margin-left: auto; }
-[data-panel=Forward] > div:last-child button { min-height: 48px; border-radius: 16px; }
+[data-panel=Forward] > .dialog-footer { padding: 12px; gap: 8px; flex-wrap: wrap; }
+[data-panel=Forward] > .dialog-footer > div { margin-left: auto; }
+[data-panel=Forward] > .dialog-footer button { min-height: 48px; border-radius: 16px; }
 [data-panel=Remind] .space-y-1\.5 > button { background: var(--mobile-tonal); border-radius: 16px; min-height: 54px; font-size: 15px; }
 [data-panel=Remind] button svg { width: 20px; height: 20px; }
 .panel-sheet [data-panel=MessageInfo] { margin-block: 0; overflow-y: auto; }

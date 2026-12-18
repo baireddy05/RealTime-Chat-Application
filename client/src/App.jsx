@@ -165,8 +165,7 @@ function App() {
 
   useEffect(() => {
     if (authUser || isCheckingAuth) return;
-    // Warm up auth route chunks immediately when unauthenticated so Sign In / Create Account open instantaneously
-    preloadLazyComponents([LoginPage, SignUpPage, ForgotPasswordPage]);
+    return preloadLazyComponents([LoginPage, SignUpPage, ForgotPasswordPage]);
   }, [authUser, isCheckingAuth]);
 
   if (isCheckingAuth && !authUser)

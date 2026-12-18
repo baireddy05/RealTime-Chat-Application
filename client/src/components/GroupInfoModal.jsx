@@ -687,7 +687,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
         )}
 
         {/* Footer */}
-        <div className="p-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-hover)] flex items-center justify-between gap-2">
+        <div className="dialog-footer p-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-hover)] flex items-center justify-between gap-2">
           {isCreator ? (
             <button
               type="button"

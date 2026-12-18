@@ -920,6 +920,10 @@ test("large groups stay windowed and search reuses the inbox scroller", async ({
   await search.fill("Contact");
   await expect(inbox.getByText("Contact 0", { exact: true })).toBeInViewport();
   expect(await original!.evaluate(el => el.isConnected)).toBe(true);
+  await search.fill("Contact 179");
+  await expect(inbox.getByText("Contact 179", { exact: true })).toBeInViewport();
+  expect(await original!.evaluate(el => el.isConnected)).toBe(true);
+  await expect(groupRows.first()).toBeAttached();
   await search.fill("");
   await page.locator(isMobile ? '[data-mobile-nav="groups"]' : '[data-rail-tab="groups"]').click();
   await expect(page.locator(".group-actions")).toBeInViewport();
@@ -982,4 +986,25 @@ test("an interrupted tab slide resumes from the visible position", async ({ page
     return end - start;
   });
   expect(drag).toBeCloseTo(35, 0);
+});
+
+test("search accepts edits before rebuilding rows and can clear a pending result", async ({ page }) => {
+  const { errors } = await openInbox(page, [], 180);
+  const field = page.getByLabel("Search conversations and contacts");
+  const before = await field.evaluate((el: HTMLInputElement) => {
+    const edit = (text: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, text);
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text }));
+    };
+    edit("Contact 179");
+    return [el.value, Boolean(document.querySelector(".inbox-stream.inbox-window"))];
+  });
+  expect(before).toEqual(["Contact 179", true]);
+  await expect(page.locator(".inbox-stream .inbox-row")).toHaveCount(1);
+  await expect(page.locator(".inbox-stream")).toContainText("Contact 179");
+  await field.fill("Contact 15");
+  await page.getByLabel("Clear search").click();
+  await expect(field).toHaveValue("");
+  await expect(page.locator(".inbox-stream.inbox-window")).toBeVisible();
+  expect(errors).toEqual([]);
 });

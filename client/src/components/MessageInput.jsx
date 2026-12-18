@@ -1457,7 +1457,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
 
           <div className="h-px bg-[var(--glass-border)]" />
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="attach-options flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {

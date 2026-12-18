@@ -37,6 +37,7 @@ import { useBackHandler, backManager } from "../lib/backNavigation";
 import { getPendingNativeChat } from "../lib/backgroundSync";
 
 const MENU_MODALS = [
+  SettingsModal,
   ProfileModal,
   SetStatusModal,
   AddFriendModal,
@@ -45,7 +46,6 @@ const MENU_MODALS = [
   JoinGroupModal,
   BroadcastModal,
   CallsModal,
-  SettingsModal,
   ChatThemeModal,
   StatusModal,
 ];
@@ -365,28 +365,8 @@ const HomePage = () => {
     }
   }, [isInstallable, promptInstall]);
 
-  const preloadMenuModals = useCallback(() => {
-    preloadLazyComponents(MENU_MODALS);
-  }, []);
-
   useEffect(() => {
-    if (!authUser?._id) return;
-    let cancelled = false;
-    const runPreload = () => {
-      if (!cancelled) preloadLazyComponents(MENU_MODALS);
-    };
-    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-      const idleId = window.requestIdleCallback(runPreload, { timeout: 1500 });
-      return () => {
-        cancelled = true;
-        window.cancelIdleCallback?.(idleId);
-      };
-    }
-    const timer = setTimeout(runPreload, 600);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    if (authUser?._id) return preloadLazyComponents(MENU_MODALS);
   }, [authUser?._id]);
 
   // Stable callbacks so memoized Sidebar + ChatPane never re-render when unrelated modals open
@@ -580,7 +560,6 @@ const HomePage = () => {
           onViewStatus={handleViewStatus}
           onOpenStatus={handleOpenStatus}
           onOpenStarred={handleOpenStarred}
-          onPreloadModals={preloadMenuModals}
           handleInstallPWA={handleInstallPWA}
           logout={logout}
         />
@@ -651,7 +630,7 @@ const HomePage = () => {
               </div>
 
               {/* Creator Credits */}
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-400 dark:text-zinc-500 select-none">
+              <div className="web-credits flex items-center justify-center gap-1.5 text-[11px] text-zinc-400 dark:text-zinc-500 select-none">
                 <span>Created by</span>
                 <span className="font-semibold text-zinc-600 dark:text-zinc-300">Byreddy Rithwik Reddy</span>
               </div>

@@ -297,7 +297,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
             {forwardError}
           </div>
         )}
-        <div className="flex items-center justify-between px-6 py-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-hover)]">
+        <div className="dialog-footer flex items-center justify-between px-6 py-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-hover)]">
           <span className="text-xs text-theme-muted">
             {selectedTarget ? (
               <span>

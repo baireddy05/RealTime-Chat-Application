@@ -178,7 +178,7 @@ body, #root, #root .font-sans, input, textarea, button {
 }
 .thread-head > div:first-child { gap: 0; }
 .thread-head h2 { font-size: 16px; line-height: 22px; font-weight: 650; color: var(--mobile-ink); }
-.thread-head .animate-header-flow > div:last-child > div + div { font-size: 12px; color: var(--mobile-soft); }
+.thread-head .thread-status { font-size: 12px; color: var(--mobile-soft); }
 .thread-head .thread-actions { gap: 0; padding: 0; border: 0; background: none; }
 .thread-actions button { color: var(--mobile-accent); }
 .thread-actions > div button { color: var(--mobile-ink); }
@@ -426,7 +426,7 @@ body, #root, #root .font-sans, input, textarea, button {
 .status-choices button[aria-pressed=true] .font-mono { color: #fff; }
 .status-choices button .font-mono { font-family: inherit; white-space: normal; display: block; }
 .status-choices button > div:first-child { margin-bottom: 5px; }
-[data-panel=SetStatus] > div:last-child button { min-height: 44px; }
+[data-panel=SetStatus] > .dialog-footer button { min-height: 44px; }
 [data-panel=SetStatus] .font-mono { overflow-wrap: anywhere; }
 [data-panel] > .border-b:first-child > div { min-width: 0; }
 [data-panel] :is(button[title="Close Modal"], button[title="Edit Group Details"]) { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
@@ -509,8 +509,8 @@ body, #root, #root .font-sans, input, textarea, button {
   padding: 20px 12px 4px;
 }
 .profile-photo > div:first-child { width: 104px; height: 104px; background: var(--mobile-page); box-shadow: 0 3px 12px #10193321; font-size: 32px; }
-.profile-photo > div:last-child { width: 34px; height: 34px; border-color: var(--mobile-page); background: var(--mobile-action); color: white; }
-.profile-photo > div:last-child svg { width: 17px; height: 17px; }
+.profile-photo > .photo-badge { width: 34px; height: 34px; border-color: var(--mobile-page); background: var(--mobile-action); color: white; }
+.profile-photo > .photo-badge svg { width: 17px; height: 17px; }
 .profile-name { font-size: 21px; letter-spacing: -.035em; margin-top: 10px; }
 .avatar-choices { justify-content: center; flex-wrap: wrap; }
 .avatar-choices > span { display: none; }
@@ -554,14 +554,14 @@ body, #root, #root .font-sans, input, textarea, button {
 [data-panel=GroupInfo] .panel-tabs { padding-inline: 16px; }
 [data-panel=GroupInfo] > div:first-child > div { max-width: 100%; }
 [data-panel=GroupInfo] > div:first-child p { max-height: 64px; overflow-y: auto; }
-[data-panel=GroupInfo] > div:last-child button { min-height: 44px; }
+[data-panel=GroupInfo] > .dialog-footer button { min-height: 44px; }
 [data-panel=Calls] > div:first-child { padding-bottom: 4px; }
 [data-panel=Calls] > div:first-child > div:first-child { gap: 4px; }
 [data-panel=Calls] input { background: var(--mobile-tonal); border-radius: 16px; padding-left: 40px; }
 .call-filters { flex-wrap: wrap; }
 .call-page .call-filters button { font-size: 14px; padding-inline: 12px; border-radius: 20px; }
-.call-filters > div:last-child { gap: 0; }
-.call-filters > div:last-child button { padding-inline: 8px; color: var(--mobile-accent); }
+.call-filters > .call-history-actions { gap: 0; }
+.call-filters > .call-history-actions button { padding-inline: 8px; color: var(--mobile-accent); }
 .call-row { margin: 0; padding: 10px 2px; gap: 0; }
 .call-row strong { font-size: 16px; letter-spacing: -.02em; line-height: 22px; }
 .call-row .text-xs { font-size: 13px; line-height: 19px; white-space: nowrap; }

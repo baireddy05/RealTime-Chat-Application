@@ -217,7 +217,7 @@ const ProfileModal = ({ onClose }) => {
               </div>
 
               {/* Floating Camera Badge */}
-              <div className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] flex items-center justify-center shadow-lg border-2 border-[rgb(var(--bg-app-rgb))] group-hover:scale-110 transition-transform">
+              <div className="photo-badge absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] flex items-center justify-center shadow-lg border-2 border-[rgb(var(--bg-app-rgb))] group-hover:scale-110 transition-transform">
                 <Camera size={13} strokeWidth={2.5} />
               </div>
             </button>
