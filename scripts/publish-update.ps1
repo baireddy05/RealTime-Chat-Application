@@ -219,7 +219,7 @@ if ($Mode -eq "web" -or $Mode -eq "all") {
 }
 
 if ($Mode -eq "apk" -or $Mode -eq "all") {
-  Write-Host "`n[3b/5] Syncing Capacitor & assembling Android Debug APK v$($gradleInfo.Name) (Build $($gradleInfo.Code))..." -ForegroundColor Cyan
+  Write-Host "`n[3b/5] Syncing Capacitor & assembling Android distribution APK v$($gradleInfo.Name) (Build $($gradleInfo.Code))..." -ForegroundColor Cyan
   Push-Location $ClientDir
   try {
     & npx cap sync android
@@ -230,13 +230,13 @@ if ($Mode -eq "apk" -or $Mode -eq "all") {
 
   Push-Location (Join-Path $ClientDir "android")
   try {
-    & .\gradlew.bat assembleDebug
-    if ($LASTEXITCODE -ne 0) { throw "Gradle assembleDebug failed" }
+    & .\gradlew.bat assembleDistribution
+    if ($LASTEXITCODE -ne 0) { throw "Gradle assembleDistribution failed" }
   } finally {
     Pop-Location
   }
 
-  $builtApk = Join-Path $ClientDir "android\app\build\outputs\apk\debug\app-debug.apk"
+  $builtApk = Join-Path $ClientDir "android\app\build\outputs\apk\distribution\app-distribution.apk"
   $rootApk = Join-Path $RepoRoot "PulseChat.apk"
   Copy-Item $builtApk $rootApk -Force
 

@@ -7,8 +7,8 @@ android {
         applicationId "com.navodita.pulse"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 250
-        versionName "2.4.10"
+        versionCode 251
+        versionName "2.4.11"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -20,6 +20,14 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+        // Existing direct installs are signed by this machine's debug key.
+        // Retain that identity, but ship the release runtime and WebView settings.
+        distribution {
+            initWith release
+            matchingFallbacks = ['release']
+            signingConfig signingConfigs.debug
+            debuggable false
         }
     }
 }

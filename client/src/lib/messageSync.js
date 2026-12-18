@@ -34,6 +34,33 @@ export const mergeReceiptEntries = (a = [], b = []) => {
   return Array.from(byUser.values());
 };
 
+// History, optimistic inserts and receipts usually arrive in display order.
+// Keep the original array in that case, and reuse parsed times for unchanged
+// messages. A WeakMap lets discarded chats be collected normally.
+const displayTimes = new WeakMap();
+function displayTime(message) {
+  if (message.isOptimistic) return Infinity;
+  let time = displayTimes.get(message);
+  if (time === undefined) {
+    const stamp = message.createdAt ? new Date(message.createdAt).getTime() : NaN;
+    time = Number.isNaN(stamp) ? Number.MAX_SAFE_INTEGER : stamp;
+    displayTimes.set(message, time);
+  }
+  return time;
+}
+
+export function orderedMessages(messages) {
+  let previous = -Infinity;
+  for (const message of messages) {
+    const time = displayTime(message);
+    if (time < previous) {
+      return messages.slice().sort((a, b) => displayTime(a) - displayTime(b));
+    }
+    previous = time;
+  }
+  return messages;
+}
+
 const getMsgTimestamp = (msg) => {
   const t = msg?.createdAt ? new Date(msg.createdAt).getTime() : 0;
   return Number.isFinite(t) ? t : 0;

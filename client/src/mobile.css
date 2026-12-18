@@ -199,6 +199,7 @@ body, #root, #root .font-sans, input, textarea, button {
 .empty-thread h3 { font-size: 18px; color: var(--mobile-ink); }
 .empty-thread p { font-size: 14px; color: var(--mobile-soft); }
 .empty-thread button { min-height: 48px; font-size: 14px; }
+.message-bubble-touch .plain-message { font-size: 15.5px; line-height: 1.625; font-weight: 500; }
 .message-bubble-touch .prose { font-size: 15.5px; line-height: 1.46; font-weight: 500; }
 .message-bubble-touch .leading-relaxed { line-height: 1.46; }
 .chat-date-pill { font-size: 12px; line-height: 18px; color: var(--mobile-soft); background: var(--mobile-page); }
@@ -218,6 +219,7 @@ body, #root, #root .font-sans, input, textarea, button {
 .composer-shell .material-symbols-outlined, .composer-shell button > svg { font-size: 23px; }
 .composer-field {
   flex: 1; min-width: 0; position: relative; align-self: center;
+  contain: layout style;
   height: var(--field-height, 38px);
 
 }

@@ -456,7 +456,7 @@ class UnifiedNotificationManager {
     }
   }
 
-  async clearNotification(chatOrTagId) {
+  async clearNotification(chatOrTagId, { activating = false } = {}) {
     if (!chatOrTagId) return;
     const target = typeof chatOrTagId === "object" ? chatOrTagId : { id: chatOrTagId };
     const rawKeys = [
@@ -484,11 +484,14 @@ class UnifiedNotificationManager {
       }
     }
 
-    // Delete matching stacks
+    let changed = false;
     for (const k of matchedKeys) {
-      delete this._messageStacks[k];
+      if (Object.hasOwn(this._messageStacks, k)) {
+        delete this._messageStacks[k];
+        changed = true;
+      }
     }
-    saveStoredStacks(this._messageStacks);
+    if (changed) saveStoredStacks(this._messageStacks);
 
     if (this.isNative) {
       try {
@@ -503,6 +506,8 @@ class UnifiedNotificationManager {
         const { PulseBackground } = await import("./backgroundSync");
         if (PulseBackground) {
           for (const k of matchedKeys) {
+            // setActiveChat already clears this FCM stack on Android.
+            if (activating && k === chatOrTagId) continue;
             PulseBackground.clearNotificationStack({ chatId: k }).catch(() => {});
           }
         }

@@ -1048,42 +1048,42 @@ export const useChatStore = create((set, get) => ({
     try {
       notificationManager.clearNotification(chatKey);
     } catch {}
-    const prevUnread = get().unreadCounts?.[chatKey];
-    const prevRooms = get().rooms;
-    const prevChannels = get().channels;
-    const prevUsers = get().users;
-    const prevFriends = useFriendStore.getState()?.friends;
+    const before = get();
+    const prevUnread = before.unreadCounts[chatKey];
+    const prevFriends = useFriendStore.getState().friends;
+    // Most read receipts have no visible badge. Keep those list references
+    // stable so opening a chat doesn't re-sort and reconcile the inbox.
+    const clearBadge = rows => {
+      const index = rows?.findIndex(row => row.unreadCount && idStr(row._id || row.id) === chatKey);
+      if (index == null || index < 0) return rows;
+      const next = rows.slice();
+      next[index] = { ...rows[index], unreadCount: 0 };
+      return next;
+    };
+    const changed = {};
+    for (const field of ["users", "rooms", "channels"]) {
+      const rows = clearBadge(before[field]);
+      if (rows !== before[field]) changed[field] = rows;
+    }
+    const friends = clearBadge(prevFriends);
+    if (prevUnread || Object.keys(changed).length || friends !== prevFriends) {
+      changed.unreadCounts = { ...before.unreadCounts, [chatKey]: 0 };
+      set(changed);
+      if (friends !== prevFriends) useFriendStore.setState({ friends });
+    }
     try {
-      set((state) => ({
-        unreadCounts: {
-          ...state.unreadCounts,
-          [chatKey]: 0,
-        },
-        rooms: (state.rooms || []).map((r) => (idStr(r._id || r.id) === chatKey ? { ...r, unreadCount: 0 } : r)),
-        channels: (state.channels || []).map((c) => (idStr(c._id || c.id) === chatKey ? { ...c, unreadCount: 0 } : c)),
-        users: (state.users || []).map((u) => (idStr(u._id || u.id) === chatKey ? { ...u, unreadCount: 0 } : u)),
-      }));
-
-      const friendStore = useFriendStore.getState();
-      if (friendStore?.friends) {
-        useFriendStore.setState({
-          friends: friendStore.friends.map((f) => (idStr(f._id || f.id) === chatKey ? { ...f, unreadCount: 0 } : f)),
-        });
-      }
-
       await axiosInstance.post(`/chat/${chatKey}/read?type=${type}`);
     } catch (error) {
       console.error("Error marking messages as read:", error);
-      // Restore badge on failure so unread isn't silently lost.
-      try {
-        set((state) => ({
-          unreadCounts: { ...state.unreadCounts, [chatKey]: prevUnread ?? state.unreadCounts?.[chatKey] ?? 0 },
-          rooms: prevRooms ?? state.rooms,
-          channels: prevChannels ?? state.channels,
-          users: prevUsers ?? state.users,
-        }));
-        if (prevFriends) useFriendStore.setState({ friends: prevFriends });
-      } catch {}
+      // Never roll back events that arrived during the request.
+      const restore = {};
+      for (const field of Object.keys(changed)) {
+        if (get()[field] === changed[field]) restore[field] = before[field];
+      }
+      if (Object.keys(restore).length) set(restore);
+      if (friends !== prevFriends && useFriendStore.getState().friends === friends) {
+        useFriendStore.setState({ friends: prevFriends });
+      }
     }
   },
 
@@ -2736,12 +2736,11 @@ export const useChatStore = create((set, get) => ({
   setSelectedChat: (chat) => {
     const current = get().selectedChat;
     const socket = useAuthStore.getState().socket;
-    const unread = { ...get().unreadCounts };
+    const counts = get().unreadCounts;
     const activeId = chat ? idStr(chat.id || chat._id) || null : null;
-    if (chat?.id) unread[chat.id] = 0;
+    const unread = activeId && counts[activeId] !== 0 ? { ...counts, [activeId]: 0 } : counts;
     if (activeId) {
-      unread[activeId] = 0;
-      notificationManager.clearNotification(activeId);
+      notificationManager.clearNotification(activeId, { activating: true });
     }
     notificationManager.setActiveChat(activeId);
     setActiveNativeChat(activeId);

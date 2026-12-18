@@ -199,7 +199,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     selectedChatRef.current = selectedChat;
   }, [selectedChat]);
   const chatKey = selectedChat?.id || selectedChat?._id;
-  const remoteDraftForChat = useChatStore(state => state.drafts[chatKey] || "");
+  const hasTextRef = useRef(false);
   const unsentText = useChatStore(state => state.unsentTexts[chatKey]?.[0]);
   const draftTextRef = useRef("");
   const measureRef = useRef(null);
@@ -221,7 +221,11 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     const input = inputRef.current;
     if (input && input.value !== value) input.value = value;
     if (measureRef.current) measureRef.current.dataset.value = value;
-    setHasText(Boolean(value.trim()));
+    const ready = /\S/.test(value);
+    if (ready !== hasTextRef.current) {
+      hasTextRef.current = ready;
+      setHasText(ready);
+    }
     clearTimeout(draftTimer.current);
     if (chatKey && !isEditingRef.current && hydratedDraftChatRef.current === chatKey) {
       draftTimer.current = setTimeout(() => setDraft(chatKey, value), 500);
@@ -294,12 +298,14 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
 
   // A draft mirrored from my other device (phone <-> laptop): fill the empty
   // composer so I can continue there. Never clobbers in-flight typing.
-  useEffect(() => {
-    if (!editingMessage && remoteDraftForChat && draftTextRef.current === "") {
-      setText(remoteDraftForChat);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remoteDraftForChat]);
+  // A local autosave also changes drafts. Don't re-render the entire input
+  // for that write or run this effect again on unrelated store changes.
+  useEffect(() => useChatStore.subscribe((state, previous) => {
+    if (state.drafts === previous.drafts || !chatKey || isEditingRef.current ||
+        isComposingRef.current || draftTextRef.current) return;
+    const incoming = state.drafts[chatKey];
+    if (incoming && incoming !== previous.drafts[chatKey]) setText(incoming);
+  }), [chatKey, setText]);
 
   // Global outside click handler to close popups
   useEffect(() => {
@@ -421,12 +427,13 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
 
   const triggerComposerEcho = () => {
     const now = performance.now();
-    if (now - lastEchoAtRef.current < 250) return;
+    const duration = 440;
+    if (now - lastEchoAtRef.current < duration) return;
     lastEchoAtRef.current = now;
     echoRef.current?.animate([
       { opacity: .52, transform: "scale(.998,1)" },
       { opacity: 0, transform: "translateY(-3px) scale(1.014,1.17)" },
-    ], { duration: 440, easing: "cubic-bezier(.16,1,.3,1)" });
+    ], { duration, easing: "cubic-bezier(.16,1,.3,1)" });
   };
 
   const handleTextChange = (e) => {
@@ -988,15 +995,14 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     triggerHaptic("confirm");
     
     setText("");
-    if (selectedChat?.id) {
-      setDraft(selectedChat.id, "");
-    }
+    clearTimeout(draftTimer.current);
+    if (chatKey) setDraft(chatKey, "");
 
     removeImage();
     removeDocument();
     setIsViewOnce(false);
     setShowMediaPicker(false);
-    setReplyingTo(null);
+    if (currentReply) setReplyingTo(null);
     setScheduledFor(null);
 
     const restoreFailedSend = () => {

@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { getCaretCoordinates } from "../lib/pulseShockwave";
 import { KeystrokeShape } from "./KeystrokePreview";
 
-const MOBILE_BREAKPOINT = 768;
+const compact = window.matchMedia("(max-width: 767px)");
 const MOBILE_MAX_PULSES = 3;
 const DESKTOP_MAX_PULSES = 6;
 
@@ -23,7 +23,7 @@ export default function TypingPulseBackground({
     const pending = timeoutsRef.current;
     const spawnPulse = (position, variant = "key") => {
       if (document.hidden || prefersReducedMotion()) return;
-      const isMobile = window.innerWidth < MOBILE_BREAKPOINT;
+      const isMobile = compact.matches;
       const now = performance.now();
       // Measuring the caret can force a layout. Drop excess input events first.
       if (variant !== "send" && now - lastPulseRef.current < (isMobile ? 130 : 105)) return;
@@ -54,7 +54,7 @@ export default function TypingPulseBackground({
 
       // The compact composer already emits a local echo for the default style.
       // Avoid measuring the caret and compositing a second full-screen effect.
-      if (animationStyle === "ripple" && window.innerWidth < MOBILE_BREAKPOINT &&
+      if (animationStyle === "ripple" && compact.matches &&
           target.closest?.(".composer-field")) return;
 
       const isInput =

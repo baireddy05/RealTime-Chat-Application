@@ -7,14 +7,15 @@ async function openInbox(page: import("@playwright/test").Page, history: string[
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const user = { _id: "000000000000000000000001", username: "Maya Joshi", status: "⚡ Quick replies: Rapid response on weekdays" };
-  const friend = { _id: "aaaaaaaaaaaaaaaaaaaaa501", username: "Ava Roy" };
+  const friend = { _id: "aaaaaaaaaaaaaaaaaaaaa501", username: "Ava Roy", ...(extraFriends ? { lastMessage: { text: "Recent", createdAt: new Date().toISOString() } } : {}) };
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => localStorage.setItem("pulse_custom_server_url", location.origin));
   await page.route("**/api/**", route => route.fulfill({ json: [] }));
   await page.route("**/api/auth/check", route => route.fulfill({ json: user }));
+  const previewAt = new Date(Date.now() - 3600000).toISOString();
   const others = Array.from({ length: extraFriends }, (_, i) => ({
     _id: String(i + 1).padStart(24, "b"), username: "Contact " + i,
-    lastMessage: { text: "Preview " + i, createdAt: new Date(Date.now() - 3600000).toISOString() },
+    lastMessage: { text: "Preview " + i, createdAt: previewAt },
   }));
   await page.route("**/api/friends", route => route.fulfill({ json: [friend, ...others] }));
   await page.route("**/api/chat/" + friend._id + "?type=user", route => route.fulfill({
@@ -94,6 +95,31 @@ test("glass survives panel, attachment, and chat menu overrides", async ({ page,
   await page.getByTitle("Thread details").click();
   await check("[data-chat-menu]", "thread-menu");
   if (isMobile) await page.goBack();
+  expect(errors).toEqual([]);
+});
+
+test("mobile inbox keeps a bounded list and restores its position and drafts on Back", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const { contact, errors } = await openInbox(page, [], 160);
+  const inbox = page.locator(".inbox-window");
+  const rows = inbox.locator(".inbox-row");
+  await expect(inbox).toBeVisible();
+  expect(await rows.count()).toBeLessThan(32);
+  await contact.tap();
+  const field = page.getByRole("textbox", { name: "Message", exact: true });
+  await field.fill("Back in a minute");
+  await page.getByTitle("Back to conversations").tap();
+  await expect(rows.filter({ hasText: "Ava Roy" })).toContainText("Back in a minute");
+  await inbox.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const tail = inbox.getByText("Contact 159", { exact: true });
+  await expect(tail).toBeInViewport();
+  await tail.tap();
+  await expect(field).toHaveValue("");
+  await page.getByTitle("Back to conversations").tap();
+  await expect(tail).toBeInViewport();
+  await inbox.evaluate(el => { el.scrollTop = 0; });
+  await contact.tap();
+  await expect(field).toHaveValue("Back in a minute");
   expect(errors).toEqual([]);
 });
 
@@ -405,6 +431,7 @@ test("rapid sends keep keyboard focus, order and encryption even with delayed re
     await route.fulfill({ json: { ...body, _id: String(100 + index).padStart(24, "b"),
       senderId: user._id, receiverId: friend._id, createdAt: new Date(Date.now() + 1000 + index).toISOString() } });
   };
+  const chime = page.waitForResponse(response => new URL(response.url()).pathname === "/pulse-send.wav");
   await field.fill("First outgoing");
   await field.evaluate(el => {
     el.addEventListener("blur", () => el.setAttribute("data-lost-focus", "true"));
@@ -417,6 +444,7 @@ test("rapid sends keep keyboard focus, order and encryption even with delayed re
   await expect(field).not.toHaveAttribute("data-lost-focus", "true");
   await expect(thread.getByText("Second outgoing", { exact: true })).toBeVisible();
   expect(requests.length).toBe(1);
+  expect((await chime).ok()).toBe(true);
   await confirm(0);
   await expect.poll(() => requests.length).toBe(2);
   await expect(thread.locator("[data-bubble=out]").last()).toContainText("Second outgoing");

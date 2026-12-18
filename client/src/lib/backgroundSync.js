@@ -51,10 +51,18 @@ export async function triggerNativeHaptic(style = "tick") {
   }
 }
 
+// Older APKs return no capabilities. Keep their OTA on browser audio.
+let nativeSendSound = false;
+
+export function playNativeSendSound() {
+  return nativeSendSound ? PulseBackground.playSendSound() : null;
+}
+
 export async function setActiveNativeChat(chatId) {
   if (!Capacitor.isNativePlatform() || !PulseBackground) return;
   try {
-    await PulseBackground.setActiveChat({ chatId: chatId ? String(chatId) : "" });
+    const result = await PulseBackground.setActiveChat({ chatId: chatId ? String(chatId) : "" });
+    nativeSendSound = Boolean(result?.nativeSendSound);
   } catch (e) {
     console.warn("[Pulse Background Sync] setActiveChat error:", e);
   }

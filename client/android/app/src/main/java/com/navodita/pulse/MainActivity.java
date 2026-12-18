@@ -1,6 +1,7 @@
 package com.navodita.pulse;
 
 import android.content.Intent;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Display;
@@ -9,6 +10,17 @@ import androidx.core.view.WindowCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    // The display can change while resumed (foldables, external displays,
+    // resolution changes). Never poll the display from a scroll or key event.
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) {}
+        @Override public void onDisplayRemoved(int id) {}
+        @Override public void onDisplayChanged(int id) {
+            Display display = getWindow().getDecorView().getDisplay();
+            if (display != null && display.getDisplayId() == id) requestSmoothRefreshRate();
+        }
+    };
+
     public static volatile boolean isAppInForeground = false;
     public static volatile String activeChatId = null;
 
@@ -153,6 +165,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        getSystemService(DisplayManager.class).registerDisplayListener(displayListener, null);
         requestSmoothRefreshRate();
         isAppInForeground = true;
         try {
@@ -165,6 +178,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onPause() {
+        getSystemService(DisplayManager.class).unregisterDisplayListener(displayListener);
         super.onPause();
         isAppInForeground = false;
         try {
@@ -189,11 +203,18 @@ public class MainActivity extends BridgeActivity {
                 rates[i] = mode.getRefreshRate();
             }
         }
-        float preferred = RefreshRatePolicy.choose(rates);
+        float preferred = android.os.Build.VERSION.SDK_INT >= 31
+            ? RefreshRatePolicy.chooseSeamless(current.getRefreshRate(), current.getAlternativeRefreshRates(), rates)
+            : RefreshRatePolicy.choose(rates);
         // Adaptive refresh rate devices also take votes from individual views.
         if (android.os.Build.VERSION.SDK_INT >= 35 && getBridge() != null) {
             android.webkit.WebView webView = getBridge().getWebView();
-            if (webView != null && preferred > 0f) webView.setRequestedFrameRate(preferred);
+            // Some adaptive panels expose only a base mode. Let Android
+            // choose its high category for changing WebView content there.
+            float vote = preferred > 0f ? preferred : android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH;
+            if (webView != null && webView.getRequestedFrameRate() != vote) {
+                webView.setRequestedFrameRate(vote);
+            }
         }
         WindowManager.LayoutParams attrs = getWindow().getAttributes();
         if (attrs.preferredRefreshRate != preferred) {

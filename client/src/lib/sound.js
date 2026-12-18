@@ -1,3 +1,5 @@
+import { playNativeSendSound } from "./backgroundSync";
+
 // Web Audio API Apple Crystalline Glass Chime Generator for Pulse Chat
 
 class SoundEffects {
@@ -36,30 +38,25 @@ class SoundEffects {
     }
   }
 
-  // Apple-style Glass "Pop / Swoosh" sent sound
+  // Pre-rendered 130 ms sine sweep. Starting AudioContext on the first
+  // send used to block the optimistic bubble and the next keystroke.
   playSendSound() {
     if (this.muted) return;
-    try {
-      this.initContext();
-      if (!this.ctx) return;
+    const native = playNativeSendSound();
+    if (native) {
+      native.then(result => {
+        if (!result?.played) this.playBrowserSendSound();
+      }).catch(() => this.playBrowserSendSound());
+    } else {
+      this.playBrowserSendSound();
+    }
+  }
 
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(540, now);
-      osc.frequency.exponentialRampToValueAtTime(1080, now + 0.07);
-
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-
-      osc.start(now);
-      osc.stop(now + 0.13);
-    } catch {}
+  playBrowserSendSound() {
+    if (this.muted || typeof Audio === "undefined") return;
+    this.sendClip ??= new Audio("/pulse-send.wav");
+    this.sendClip.currentTime = 0;
+    this.sendClip.play().catch(() => {});
   }
 
   // Apple-style Crystalline Glass Chime for incoming messages.

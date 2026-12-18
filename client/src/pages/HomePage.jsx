@@ -1,3 +1,4 @@
+import { useCompactLayout } from "../hooks/useCompactLayout";
 import { LiveShareBar } from "../components/LocationStatus";
 import { showNotice } from "../lib/prompts";
 import { useExitMotion } from "../hooks/useExitMotion";
@@ -57,10 +58,19 @@ const MODAL_SUSPENSE_FALLBACK = (
 const clampInboxWidth = width => Math.max(310, Math.min(width, 680, window.innerWidth - 476));
 
 const HomePage = () => {
+  const compact = useCompactLayout();
+  const selectedChat = useChatStore((s) => s.selectedChat);
+  const compactChat = compact && Boolean(selectedChat);
   const workspaceRef = useRef(null);
   useEffect(() => {
     const workspace = workspaceRef.current;
     if (!workspace) return;
+    // In a full-screen chat, keep the wallpaper still. Avoid changing a
+    // workspace attribute or resetting a timer on every scroll and key.
+    if (compactChat) {
+      workspace.setAttribute("data-interacting", "");
+      return () => workspace.removeAttribute("data-interacting");
+    }
     // Freeze only the decorative backdrop while frames are needed for input.
     // CSS resumes at the same point, without restarting the waveform.
     let idleTimer;
@@ -79,10 +89,9 @@ const HomePage = () => {
       workspace.removeAttribute("data-interacting");
       for (const type of events) workspace.removeEventListener(type, markInteraction, true);
     };
-  }, []);
+  }, [compactChat]);
 
   // Selective subscriptions so header/rail don't re-render on every message.
-  const selectedChat = useChatStore((s) => s.selectedChat);
   const setSelectedChat = useChatStore((s) => s.setSelectedChat);
   const rooms = useChatStore((s) => s.rooms);
   const getRooms = useChatStore((s) => s.getRooms);
@@ -418,7 +427,7 @@ const HomePage = () => {
       {typingShockwavesEnabled && <TypingPulseBackground animationStyle={typingAnimationStyle} />}
 
       {/* 2. Zone 1: Slim Activity Rail (Floating Island: 64px width on md+) */}
-      <ActivityRail
+      {!compact && <ActivityRail
         user={authUser}
         className="hidden md:flex w-16 h-full flex-col items-center justify-between py-3.5 z-40 glass-panel rounded-2xl md:rounded-3xl border border-[var(--glass-border)] border-t-[var(--glass-border-top)] shadow-glass shrink-0 transition-all duration-200"
       >
@@ -549,7 +558,7 @@ const HomePage = () => {
             </div>
           </button>
         </div>
-      </ActivityRail>
+      </ActivityRail>}
 
       {/* 2. Zone 2: Conversation Sidebar */}
       <div
@@ -620,7 +629,7 @@ const HomePage = () => {
           <ErrorBoundary>
             <ChatPane onBack={handleBackToList} />
           </ErrorBoundary>
-        ) : (
+        ) : !compact && (
           <div className="web-start">
             <PulseBackdrop />
             <div className="web-start-content">

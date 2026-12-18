@@ -198,10 +198,8 @@ export const FormattedMessageText = memo(({ text, isMine, searchQuery, highlight
 
   if (plain) {
     return (
-      <div className={proseClass} style={{ color: "inherit" }}>
-        <div className="whitespace-pre-wrap leading-relaxed my-1">
-          {processText(text, searchQuery, highlightNames, isMine)}
-        </div>
+      <div className="plain-message select-text whitespace-pre-wrap leading-relaxed my-1 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
+        {processText(text, searchQuery, highlightNames, isMine)}
       </div>
     );
   }

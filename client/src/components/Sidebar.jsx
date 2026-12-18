@@ -1,3 +1,5 @@
+import { Virtuoso } from "react-virtuoso";
+import { useCompactLayout } from "../hooks/useCompactLayout";
 import { showNotice, confirmAction, requestReport } from "../lib/prompts";
 import { useExitMotion } from "../hooks/useExitMotion";
 import { scrollBehavior } from "../lib/motion";
@@ -460,7 +462,17 @@ const Sidebar = ({
   const selectedChat = useChatStore((s) => s.selectedChat);
   const setSelectedChat = useChatStore((s) => s.setSelectedChat);
   const unreadCounts = useChatStore((s) => s.unreadCounts);
-  const lastMessages = useChatStore((s) => s.lastMessages);
+  const compact = useCompactLayout();
+  // A send can produce optimistic, socket and HTTP updates. While the
+  // inbox is covered, keep its last snapshot and sort once on return.
+  const selectPreviews = useMemo(() => {
+    let snapshot;
+    return state => {
+      if (!compact || !state.selectedChat || !snapshot) snapshot = state.lastMessages;
+      return snapshot;
+    };
+  }, [compact]);
+  const lastMessages = useChatStore(selectPreviews);
   const setIsSettingsOpen = useChatStore((s) => s.setIsSettingsOpen);
   const archivedChats = useChatStore((s) => s.archivedChats);
   const labels = useChatStore((s) => s.labels);
@@ -1217,6 +1229,13 @@ const Sidebar = ({
     });
   }, [allChats, archivedChats, activeFilter, activeLabelFilter, chatLabels]);
 
+  // Keep variable row heights for labels and large fonts. Leave the
+  // virtual scroller mounted while the conversation covers the inbox.
+  const activeRows = {
+    all: visibleChatsList, archived: visibleChatsList, unread: unreadChats,
+    groups: sortedRooms, direct: sortedFriends,
+  }[activeFilter];
+  const windowed = compact && activeRows?.length > 30;
   const totalUnreadCount = unreadChats.length;
   const roomsCount = filteredRooms.length;
   const directCount = filteredFriends.length;
@@ -2192,6 +2211,17 @@ const Sidebar = ({
           <div
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
+            {windowed ? (
+              <Virtuoso
+                key={JSON.stringify([activeFilter, activeLabelFilter, searchQuery])}
+                className="inbox-stream inbox-window custom-scrollbar"
+                data={activeRows}
+                defaultItemHeight={74}
+                increaseViewportBy={440}
+                computeItemKey={(_, item) => item._id || item.id}
+                itemContent={(index, item) => renderChatCard(item, index)}
+              />
+            ) : (
             <div key={activeFilter} className="inbox-stream space-y-1 px-0.5 pt-0.5 pb-1 animate-tab-flow">
         {/* Requests Tab Dedicated View */}
         {activeFilter === "requests" && (
@@ -2333,6 +2363,7 @@ const Sidebar = ({
           </>
         )}
             </div>
+            )}
           </div>
           {/* Page: Updates */}
           <div

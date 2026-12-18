@@ -1,10 +1,12 @@
+import { orderedMessages } from "../lib/messageSync";
+import { useCompactLayout } from "../hooks/useCompactLayout";
 import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
 import { useExitMotion } from "../hooks/useExitMotion";
 import { scrollBehavior } from "../lib/motion";
 import { ChevronLeft } from "lucide-react";
 import PulseBackdrop from "./PulseBackdrop";
 import MessageSheet from "./MessageSheet";
-import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, memo, Suspense } from "react";
+import { startTransition, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, memo, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
@@ -97,7 +99,6 @@ const formatFileSize = (bytes) => {
 
 // Message list page size for windowing (see visibleMessages below).
 const MESSAGE_PAGE_SIZE = 60;
-const COMPACT_QUERY = "(max-width: 767px)";
 
 const highlightMessage = (msgId) => {
   const el = document.getElementById(`msg-${msgId}`);
@@ -202,13 +203,7 @@ const ChatPane = ({ onBack }) => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
-  const [compact, setCompact] = useState(() => window.matchMedia(COMPACT_QUERY).matches);
-  useEffect(() => {
-    const media = window.matchMedia(COMPACT_QUERY);
-    const resize = () => setCompact(media.matches);
-    media.addEventListener("change", resize);
-    return () => media.removeEventListener("change", resize);
-  }, []);
+  const compact = useCompactLayout();
   const mentionNames = useMemo(() => selectedChat?.type === "room"
     ? (selectedChat.members || []).map(member => member?.username).filter(Boolean)
     : [], [selectedChat]);
@@ -392,24 +387,7 @@ const ChatPane = ({ onBack }) => {
   );
 
   const displayedMessages = useMemo(() => {
-    // Stable chronological sort with O(N) pre-computed timestamps.
-    // Pre-calculating timestamp once per item prevents O(N log N) new Date() object allocations
-    // inside the comparator, saving thousands of allocations and GC pauses on mobile devices.
-    const withIdx = messages.map((m, i) => {
-      const raw = m?.createdAt ? new Date(m.createdAt).getTime() : NaN;
-      return { m, i, t: isNaN(raw) ? -1 : raw };
-    });
-    withIdx.sort((a, b) => {
-      // Server timestamps may postdate a second bubble still queued locally.
-      if (a.m.isOptimistic || b.m.isOptimistic) {
-        return Number(Boolean(a.m.isOptimistic)) - Number(Boolean(b.m.isOptimistic)) || a.i - b.i;
-      }
-      if (a.t === -1 && b.t === -1) return a.i - b.i;
-      if (a.t === -1) return 1;
-      if (b.t === -1) return -1;
-      return a.t - b.t || a.i - b.i;
-    });
-    const sorted = withIdx.map((x) => x.m);
+    const sorted = orderedMessages(messages);
     if (showAnnouncementsOnly) return sorted.filter((m) => m.isAnnouncement && !m.isDeleted);
     return sorted;
   }, [messages, showAnnouncementsOnly]);
@@ -436,8 +414,8 @@ const ChatPane = ({ onBack }) => {
   }, []);
 
   const isUserTouchScrollingRef = useRef(false);
-  const touchStartXRef = useRef(0);
-  const touchStartYRef = useRef(0);
+  const lastScrollTop = useRef(0);
+  const bottomOffset = useRef(0);
 
   // Keep a specific bubble in place even when the earlier-messages button
   // disappears or the browser has already applied scroll anchoring.
@@ -485,10 +463,12 @@ const ChatPane = ({ onBack }) => {
   const handleScroll = () => {
     const el = scrollerElementRef.current;
     if (!el) return;
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+    const top = el.scrollTop;
+    const atBottom = bottomOffset.current - top <= 24;
+    if (isUserTouchScrollingRef.current) historyGesture.current = top < lastScrollTop.current;
+    lastScrollTop.current = top;
     clearTimeout(historyTimer.current);
-    if (!atBottom && el.scrollTop < 320 && hiddenEarlierCount && visibleCount < MESSAGE_PAGE_SIZE &&
-        (historyGesture.current || isUserTouchScrollingRef.current)) {
+    if (!atBottom && top < 320 && hiddenEarlierCount && visibleCount < MESSAGE_PAGE_SIZE && historyGesture.current) {
       historyTimer.current = setTimeout(() => {
         historyGesture.current = false;
         if (el.isConnected && el.scrollTop < 320) showEarlier(Math.min(8, MESSAGE_PAGE_SIZE - visibleCount));
@@ -498,7 +478,8 @@ const ChatPane = ({ onBack }) => {
     }
     if (isAtBottomRef.current === atBottom) return;
     isAtBottomRef.current = atBottom;
-    setCountWhenScrolledUp(atBottom ? null : displayedMessages.length);
+    // Let WebView paint the scroll before rendering the jump control.
+    startTransition(() => setCountWhenScrolledUp(atBottom ? null : displayedMessages.length));
   };
 
   // One geometry observer covers keyboard, composer, fonts
@@ -510,8 +491,11 @@ const ChatPane = ({ onBack }) => {
     const content = messagesContainerRef.current;
     if (!viewport || !content) return;
     const observer = new ResizeObserver(() => {
-      if (openMenuMessageIdRef.current || !isAtBottomRef.current) return;
+      // Measure only when the viewport or transcript changes size. During
+      // a fling the scroll handler only needs the current offset.
       const bottom = viewport.scrollHeight - viewport.clientHeight;
+      bottomOffset.current = bottom;
+      if (openMenuMessageIdRef.current || !isAtBottomRef.current) return;
       if (bottom - viewport.scrollTop > 1) viewport.scrollTop = bottom;
     });
     observer.observe(viewport);
@@ -1654,28 +1638,10 @@ const ChatPane = ({ onBack }) => {
             onTouchStart={(e) => {
               clearTimeout(historyTimer.current);
               isUserTouchScrollingRef.current = true;
-              touchStartXRef.current = e.touches?.[0]?.clientX || 0;
-              touchStartYRef.current = e.touches?.[0]?.clientY || 0;
+              lastScrollTop.current = e.currentTarget.scrollTop;
             }}
-            onTouchMove={(e) => {
-              const currentX = e.touches?.[0]?.clientX || 0;
-              const currentY = e.touches?.[0]?.clientY || 0;
-              const dx = Math.abs(currentX - touchStartXRef.current);
-              const dy = Math.abs(currentY - touchStartYRef.current);
-              // Leave the IME alone during a fling. A resize mid-gesture
-              // cancels Android momentum and shifts the row under the finger.
-              if (dy > 32 && dy > dx * 1.4) {
-                historyGesture.current = currentY > touchStartYRef.current;
-              }
-            }}
-            onTouchEnd={() => {
-              setTimeout(() => {
-                isUserTouchScrollingRef.current = false;
-              }, 200);
-            }}
-            onTouchCancel={() => {
-              isUserTouchScrollingRef.current = false;
-            }}
+            onTouchEnd={() => { isUserTouchScrollingRef.current = false; }}
+            onTouchCancel={() => { isUserTouchScrollingRef.current = false; }}
             onScroll={(e) => {
               handleScroll(e);
               if (openMenuMessageId && isUserTouchScrollingRef.current && Date.now() - menuOpenedAtRef.current > 400) {
@@ -1756,7 +1722,7 @@ const ChatPane = ({ onBack }) => {
           <button
             type="button"
             onClick={() => scrollToBottom("smooth")}
-            className="absolute right-3.5 sm:right-6 bottom-3.5 z-30 flex items-center justify-center w-10 h-10 rounded-full bg-[var(--glass-heavy-opaque)] text-theme-main shadow-2xl border border-[var(--glass-border)] hover:border-accent-primary/45 backdrop-blur-xl animate-scaleIn bouncy-icon cursor-pointer"
+            className="absolute right-3.5 sm:right-6 bottom-3.5 z-30 flex items-center justify-center w-10 h-10 rounded-full bg-[var(--glass-heavy-opaque)] text-theme-main shadow-2xl border border-[var(--glass-border)] hover:border-accent-primary/45 md:backdrop-blur-xl animate-scaleIn bouncy-icon cursor-pointer"
             title="Scroll to bottom"
           >
             <span className="material-symbols-outlined text-[20px]">arrow_downward</span>

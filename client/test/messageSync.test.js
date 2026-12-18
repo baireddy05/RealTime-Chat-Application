@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { confirmMessage, reconcileHistory, mergeLastMessage, haveConversationMessagesChanged } from "../src/lib/messageSync.js";
+import { orderedMessages, confirmMessage, reconcileHistory, mergeLastMessage, haveConversationMessagesChanged } from "../src/lib/messageSync.js";
 
 test("identical sends from another device cannot consume a pending attachment", () => {
   const media = { image: "same.jpg", text: "" };
@@ -97,4 +97,16 @@ test("response order cannot replace a newer sidebar preview, even within 50ms", 
   const older = { _id: "a", createdAt: 100 };
   const newer = { _id: "b", createdAt: 101 };
   assert.equal(mergeLastMessage(newer, older), newer);
+});
+
+test("display order reuses sorted history and keeps queued sends stable", () => {
+  const first = { createdAt: 1 };
+  const second = { createdAt: 2 };
+  const missing = { createdAt: "unknown" };
+  const pending = { isOptimistic: true, createdAt: 1 };
+  const next = { isOptimistic: true, createdAt: 2 };
+  const sorted = [first, second, missing, pending, next];
+  assert.equal(orderedMessages(sorted), sorted);
+  const unordered = Object.freeze([second, pending, missing, first, next]);
+  assert.deepEqual(orderedMessages(unordered), sorted);
 });

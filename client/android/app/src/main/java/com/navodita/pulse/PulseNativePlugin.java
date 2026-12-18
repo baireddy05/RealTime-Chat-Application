@@ -2,6 +2,9 @@ package com.navodita.pulse;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.res.AssetFileDescriptor;
+import android.media.AudioAttributes;
+import android.media.SoundPool;
 import java.io.File;
 import java.io.IOException;
 import com.getcapacitor.PermissionState;
@@ -48,6 +51,37 @@ public class PulseNativePlugin extends Plugin {
         call.resolve();
     }
 
+    private SoundPool feedback;
+    private int sendSample;
+    private boolean destroyed;
+
+    // Capacitor invokes these methods on its plugin thread. Decode the
+    // short UI sound asynchronously once, before the first send.
+    private synchronized boolean prepareFeedback() {
+        if (destroyed) return false;
+        if (feedback != null) return sendSample != 0;
+        try (AssetFileDescriptor sound = getContext().getAssets().openFd("public/pulse-send.wav")) {
+            feedback = new SoundPool.Builder().setMaxStreams(2)
+                .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .build();
+            sendSample = feedback.load(sound, 1);
+            return sendSample != 0;
+        } catch (IOException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    @PluginMethod
+    public synchronized void playSendSound(PluginCall call) {
+        boolean played = feedback != null && sendSample != 0 &&
+            feedback.play(sendSample, 1f, 1f, 1, 0, 1f) != 0;
+        JSObject result = new JSObject();
+        result.put("played", played);
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void setActiveChat(PluginCall call) {
         String chatId = call.getString("chatId", null);
@@ -60,7 +94,9 @@ public class PulseNativePlugin extends Plugin {
             MainActivity.activeChatId = null;
             sp.edit().remove("active_chat_id").apply();
         }
-        call.resolve();
+        JSObject result = new JSObject();
+        result.put("nativeSendSound", MainActivity.activeChatId != null && prepareFeedback());
+        call.resolve(result);
     }
 
     private static final java.util.concurrent.atomic.AtomicReference<JSObject> pendingChat =
@@ -122,6 +158,11 @@ public class PulseNativePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        synchronized (this) {
+            destroyed = true;
+            if (feedback != null) feedback.release();
+            feedback = null;
+        }
         main.post(() -> {
             speech.stop();
             releaseAudio();
