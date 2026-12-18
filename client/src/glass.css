@@ -376,8 +376,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
   background: var(--polish),var(--mist); border: 1px solid var(--rim); box-shadow: var(--floating);
 }
 .web-launchers {
-  background: var(--polish),var(--frost); border: 1px solid var(--rim); box-shadow: var(--floating);
-  -webkit-backdrop-filter: var(--sheet-blur); backdrop-filter: var(--sheet-blur);
+  background: var(--sheet-glass); border: 1px solid var(--rim); box-shadow: var(--floating);
 }
 :is(.message-bubble-touch[data-bubble],.preview-transcript p) {
   position: relative;
@@ -441,6 +440,36 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
 .panel-overlay [data-panel] :is(.settings-footer,.panel-actions) { background: var(--mist); border-color: var(--rim); }
 .panel-overlay [data-panel] button[title=Close], .panel-overlay [data-panel] button[aria-label=Close] { background: var(--mist); }
 .panel-overlay [data-panel=Settings] [data-settings-tab][aria-pressed=true] { background: var(--mist); }
+/* Settings covers the viewport. Keep its tint and the moving sheet on
+   separate layers so each frame can reuse the pixels behind them. */
+.panel-overlay.settings-overlay {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Skip the secondary glass passes under the dim layer, including on
+   the first frame after a Settings tap from the desktop rail. */
+.pulse-workspace:has(~ .settings-overlay) :is(.inbox-head .search-pill-bounce input,.inbox-nav) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.settings-dim { background: rgb(13 11 9 / .62); }
+.settings-overlay .settings-layout :is([data-panel=Settings], .preview-panel) {
+  background-color: color-mix(in srgb, var(--mobile-page) 97%, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .settings-overlay .settings-layout :is([data-panel=Settings], .preview-panel) {
+    background-color: var(--mobile-page);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-dim { animation: backdropIn 160ms ease-out backwards; }
+  .settings-overlay[inert] .settings-dim { animation: menu-shrink 155ms ease-in forwards; }
+  .pulse-workspace:has(~ .settings-overlay) :is(.pulse-backdrop,.pulse-band,.pulse-echo)::before,
+  .pulse-workspace:has(~ .settings-overlay) .pulse-echo::after,
+  :root[data-ambient] .settings-overlay :is(.pulse-backdrop,.pulse-band,.pulse-echo)::before,
+  :root[data-ambient] .settings-overlay .pulse-echo::after { animation-play-state: paused; }
+}
 .panel-overlay .theme-sample {
   background-image: var(--polish),linear-gradient(125deg,transparent,color-mix(in srgb,var(--sample-accent) 26%,transparent));
   box-shadow: var(--glint);

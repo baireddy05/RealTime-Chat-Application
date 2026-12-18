@@ -1,5 +1,5 @@
 import { confirmAction } from "../lib/prompts";
-import { useState, useEffect, useRef } from "react";
+import { memo, useState, useEffect, useRef } from "react";
 import {
   X,
   Volume2,
@@ -273,7 +273,34 @@ const KeystrokePresetIcon = ({ styleId }) => (
 );
 
 
-const SettingsModal = ({ isOpen, onClose, layerRef }) => {
+// Resizing the indicator should not rerender the panel and live preview.
+function SettingsTabs({ activeTab, children }) {
+  const settingsTabsRef = useRef(null);
+  const settingsTabIndicator = useSlidingIndicator(
+    settingsTabsRef,
+    activeTab,
+    "data-settings-tab"
+  );
+  return (
+    <div
+      ref={settingsTabsRef} aria-label="Settings categories" role="group"
+      className="relative flex items-center gap-1 sm:gap-2 px-3 sm:px-6 pt-3 border-b border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] overflow-x-auto no-scrollbar shrink-0"
+    >
+      {settingsTabIndicator.visible && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-0 left-0 h-[2px] rounded-full bg-zinc-900 dark:bg-white z-20 ${
+            settingsTabIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
+          }`}
+          style={settingsTabIndicator.style}
+        />
+      )}
+      {children}
+    </div>
+  );
+}
+
+const SettingsModal = ({ onClose, layerRef }) => {
   const backgroundAnimationsEnabled = useChatStore(s => s.backgroundAnimationsEnabled);
   const setBackgroundAnimationsEnabled = useChatStore(s => s.setBackgroundAnimationsEnabled);
   const typingShockwavesEnabled = useChatStore(s => s.typingShockwavesEnabled);
@@ -305,13 +332,6 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
   } = useAppUpdateStore();
 
   const [activeTab, setActiveTab] = useState("appearance");
-  const settingsTabsRef = useRef(null);
-  const settingsTabIndicator = useSlidingIndicator(
-    settingsTabsRef,
-    activeTab,
-    "data-settings-tab",
-    isOpen ? "open" : "closed"
-  );
   const [previewVisible, setPreviewVisible] = useState(true);
   const [previewSide, setPreviewSide] = useState("right"); // "left" | "right"
   const [previewMobileOpen, setPreviewMobileOpen] = useState(false);
@@ -329,11 +349,6 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
     }
   };
 
-  const handleClose = () => {
-    setHasSwitchedTab(false);
-    onClose?.();
-  };
-
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const mq = window.matchMedia("(min-width: 1024px)");
@@ -343,7 +358,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
   }, []);
 
   useEffect(() => {
-    if (!isOpen || activeTab !== "appearance" || typeof IntersectionObserver === "undefined") return undefined;
+    if (activeTab !== "appearance" || typeof IntersectionObserver === "undefined") return undefined;
     // The palette contains dozens of native pickers. Prepare them just
     // before the user reaches this section, then keep their focus intact.
     const observer = new IntersectionObserver(entries => {
@@ -356,9 +371,8 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
       observer.disconnect();
       setCustomColorsReady(false);
     };
-  }, [isOpen, activeTab]);
+  }, [activeTab]);
 
-  useBackHandler(isOpen && !previewMobileOpen, handleClose, "settings-modal");
   useBackHandler(previewMobileOpen, () => setPreviewMobileOpen(false), "settings-preview-mobile");
   const [notificationsAllowed, setNotificationsAllowed] = useState(
     typeof Notification !== "undefined" && Notification.permission === "granted"
@@ -399,14 +413,10 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
   };
 
   useEffect(() => {
-    if (!isOpen) return undefined;
-    const timer = setTimeout(() => {
-      refreshPushStatus();
-    }, 300);
+    if (activeTab !== "sound") return;
+    const timer = setTimeout(refreshPushStatus, 180);
     return () => clearTimeout(timer);
-  }, [isOpen]);
-
-  if (!isOpen && !layerRef) return null;
+  }, [activeTab]);
 
   const handleRequestNotification = async () => {
     if (Capacitor.isNativePlatform()) {
@@ -498,12 +508,10 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
   );
 
   return (
-    <div ref={layerRef} inert={!isOpen} className="panel-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn">
-      {/* Backdrop */}
-      <div className="fixed inset-0" onClick={handleClose} />
+    <>
 
       {/* Settings + standalone preview — preview docks left / right on desktop */}
-      <div className={`settings-layout relative z-10 w-full flex flex-col lg:flex-row items-stretch justify-center gap-4 max-h-[92dvh] sm:max-h-[90vh] animate-slideUp sm:animate-modalIn smooth-gpu ${isAppearance ? "lg:max-w-6xl" : "lg:max-w-xl"}`}>
+      <div ref={layerRef} className={`settings-layout relative z-10 w-full flex flex-col lg:flex-row items-stretch justify-center gap-4 max-h-[92dvh] sm:max-h-[90vh] animate-slideUp ${isAppearance ? "lg:max-w-6xl" : "lg:max-w-xl"}`}>
         {showSidePreview && previewSide === "left" && previewPanel}
         {/* Main Modal Card — bottom sheet on mobile, centered dialog on desktop */}
         <div data-panel="Settings" role="dialog" aria-modal="true" aria-label="Settings" className="relative w-full lg:flex-1 lg:min-w-0 bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh]">
@@ -518,7 +526,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
             </div>
           </div>
           <button
-            onClick={handleClose}
+            onClick={onClose}
             className="p-2 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
             title="Close"
           >
@@ -527,19 +535,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
         </div>
 
         {/* Tab Navigation — horizontally scrollable on mobile */}
-        <div
-          ref={settingsTabsRef} aria-label="Settings categories" role="group"
-          className="relative flex items-center gap-1 sm:gap-2 px-3 sm:px-6 pt-3 border-b border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] overflow-x-auto no-scrollbar shrink-0"
-        >
-          {settingsTabIndicator.visible && (
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute top-0 left-0 h-[2px] rounded-full bg-zinc-900 dark:bg-white z-20 ${
-                settingsTabIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
-              }`}
-              style={settingsTabIndicator.style}
-            />
-          )}
+        <SettingsTabs activeTab={activeTab}>
           <button
             data-settings-tab="appearance" aria-pressed={activeTab === "appearance"}
             onClick={() => handleSelectTab("appearance")}
@@ -591,7 +587,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
               <span className="w-1.5 h-1.5 rounded-full bg-accent-primary" />
             )}
           </button>
-        </div>
+        </SettingsTabs>
 
         {/* Body Content */}
         <div key={activeTab} className="settings-body flex-1 overflow-y-auto p-4 sm:p-6 select-none">
@@ -848,7 +844,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
                           styleId={typingAnimationStyle}
                           enabled={typingShockwavesEnabled}
                           variant="sandbox"
-                          autoDemo={isOpen && !previewMobileOpen}
+                          autoDemo={!previewMobileOpen}
                         />
                       </div>
                     )}
@@ -1276,7 +1272,7 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
             Pulse v{otaVersion || nativeVersion} <span className="opacity-60">(Build {nativeBuild})</span>
           </div>
           <button
-            onClick={handleClose}
+            onClick={onClose}
             className="px-5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 active:scale-95 transition-all shadow-md cursor-pointer"
           >
             Done
@@ -1318,8 +1314,8 @@ const SettingsModal = ({ isOpen, onClose, layerRef }) => {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
 
-export default SettingsModal;
+export default memo(SettingsModal);

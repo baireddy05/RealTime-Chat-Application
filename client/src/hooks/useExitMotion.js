@@ -18,7 +18,7 @@ export function useExitMotion(open, ref, transform = "translateY(6px) scale(.975
     const node = ref.current;
     let exit = motion.current;
     if (open && !exit) return;
-    if (!node?.animate || prefersReducedMotion()) {
+    if (!node?.animate || node.matches("dialog:not([open])") || prefersReducedMotion()) {
       exit?.cancel();
       motion.current = null;
       setPresent(open);

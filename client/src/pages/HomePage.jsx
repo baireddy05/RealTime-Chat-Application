@@ -3,7 +3,7 @@ import { LiveShareBar } from "../components/LocationStatus";
 import { showNotice } from "../lib/prompts";
 import { useExitMotion } from "../hooks/useExitMotion";
 import PulseBackdrop from "../components/PulseBackdrop";
-import { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
+import { memo, useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
 import ActivityRail from "../components/ActivityRail";
 import Sidebar from "../components/Sidebar";
 import ChatPane from "../components/ChatPane";
@@ -57,6 +57,26 @@ const MODAL_SUSPENSE_FALLBACK = (
 
 const clampInboxWidth = width => Math.max(310, Math.min(width, 680, window.innerWidth - 476));
 
+// Keep Settings updates out of the workspace render. The sheet stays mounted
+// through its exit so the preview, palette and scroll position don't change
+// while the user can still see them.
+const SettingsLayer = memo(function SettingsLayer() {
+  const open = useChatStore(s => s.isSettingsOpen);
+  const setOpen = useChatStore(s => s.setIsSettingsOpen);
+  const close = useCallback(() => setOpen(false), [setOpen]);
+  const sheet = useRef(null);
+  const present = useExitMotion(open, sheet, "translateY(12px)");
+  useBackHandler(open, close, "home-modal-settings");
+
+  if (!present) return null;
+  return (
+    <div inert={!open} className="panel-overlay settings-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
+      <div className="settings-dim absolute inset-0" onClick={close} />
+      <SettingsModal layerRef={sheet} onClose={close} />
+    </div>
+  );
+});
+
 const HomePage = () => {
   const compact = useCompactLayout();
   const selectedChat = useChatStore((s) => s.selectedChat);
@@ -103,9 +123,6 @@ const HomePage = () => {
   const setIsStarredOpen = useChatStore((s) => s.setIsStarredOpen);
   const subscribeToMessages = useChatStore((s) => s.subscribeToMessages);
   const networkStatuses = useChatStore((s) => s.networkStatuses);
-  const isSettingsOpen = useChatStore((s) => s.isSettingsOpen);
-  const settingsLayer = useRef(null);
-  const renderSettings = useExitMotion(isSettingsOpen, settingsLayer, "none");
   const setIsSettingsOpen = useChatStore((s) => s.setIsSettingsOpen);
   const typingShockwavesEnabled = useChatStore((s) => s.typingShockwavesEnabled);
   const typingAnimationStyle = useChatStore((s) => s.typingAnimationStyle);
@@ -165,7 +182,6 @@ const HomePage = () => {
   useBackHandler(isCallsOpen, () => setIsCallsOpen(false), "home-modal-calls");
   useBackHandler(isStarredOpen, () => setIsStarredOpen(false), "home-modal-starred");
   useBackHandler(isChatThemeOpen, () => setIsChatThemeOpen(false), "home-modal-chat-theme");
-  useBackHandler(isSettingsOpen, () => setIsSettingsOpen(false), "home-modal-settings");
 
   // Draggable Resizable Sidebar
   const sidebarContainerRef = useRef(null);
@@ -667,7 +683,7 @@ const HomePage = () => {
           }}
         />
       )}
-      {renderSettings && <SettingsModal layerRef={settingsLayer} isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />}
+      <SettingsLayer />
     </Suspense>
 
     {/* WebRTC Video & Audio Call Overlays (mounted unconditionally, idle = null) */}

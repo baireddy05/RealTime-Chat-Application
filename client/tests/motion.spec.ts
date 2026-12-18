@@ -81,7 +81,10 @@ test("glass survives panel, attachment, and chat menu overrides", async ({ page,
   await page.getByTitle("More options", {exact:true}).click();
   await page.locator(".inbox-menu-content").getByText("Settings").click();
   await check("[data-panel=Settings]", "settings");
-  await expect(page.locator(".panel-overlay:has([data-panel=Settings])")).toHaveCSS("backdrop-filter", /blur/);
+  // A live filter over the full viewport repaints the inbox on each frame.
+  // Keep the reflected glass and translucent tint on the panel itself.
+  await expect(page.locator(".panel-overlay:has([data-panel=Settings])")).toHaveCSS("backdrop-filter", "none");
+  await expect(page.locator("[data-panel=Settings]")).toHaveCSS("background-color", /(?:rgba\(.*,[ ]*|color\(srgb .* \/ )0\.[0-9]+\)/);
   await page.locator("[data-panel=Settings]").getByRole("button", { name: /Arctic Daylight/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await check("[data-panel=Settings]", "light-settings");
@@ -1006,5 +1009,83 @@ test("search accepts edits before rebuilding rows and can clear a pending result
   await page.getByLabel("Clear search").click();
   await expect(field).toHaveValue("");
   await expect(page.locator(".inbox-stream.inbox-window")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("Settings moves one sheet and leaves the inbox menu behind", async ({ page }) => {
+  const { errors } = await openInbox(page);
+  await page.getByTitle("More options", { exact: true }).click();
+  const menu = page.locator("dialog[data-inbox-menu]");
+  await menu.getByText("Settings", { exact: true }).evaluate((button: HTMLElement) => {
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('[data-panel="Settings"]')) {
+        Reflect.set(window, "menuOverlap", !!document.querySelector("dialog[data-inbox-menu][open]"));
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    button.click();
+  });
+  const overlay = page.locator(".panel-overlay:has([data-panel=Settings])");
+  await expect(overlay).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "menuOverlap"))).toBe(false);
+  await expect(overlay).toHaveCSS("animation-name", "none");
+  const exit = await overlay.evaluate(async el => {
+    el.querySelector<HTMLButtonElement>(".settings-footer button")!.click();
+    await Promise.resolve();
+    const sheet = el.querySelector(".settings-layout")!;
+    return [el, sheet].map(node => node.getAnimations().some(a =>
+      !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)));
+  });
+  expect(exit).toEqual([false, true]);
+  await expect(overlay).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("Appearance doesn't check push configuration until Sound is opened", async ({ page }) => {
+  await openInbox(page);
+  await page.clock.install();
+  let requests = 0;
+  await page.route("**/api/push/config", route => {
+    requests++;
+    return route.fulfill({ json: {} });
+  });
+  await page.getByTitle("More options", { exact: true }).click();
+  await page.locator(".inbox-menu-content").getByText("Settings").click();
+  await expect(page.locator("[data-panel=Settings]")).toBeVisible();
+  await page.clock.fastForward(1000);
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  expect(requests).toBe(0);
+  await page.locator('[data-settings-tab="sound"]').click();
+  await expect.poll(() => requests).toBe(1);
+});
+
+test("Settings suspends decorative motion and releases it on dismissal", async ({ page, isMobile }) => {
+  const { errors } = await openInbox(page);
+  await page.evaluate(() => document.documentElement.setAttribute("data-ambient", ""));
+  const wave = page.locator(".inbox .pulse-band").first();
+  const playState = () => wave.evaluate(el => getComputedStyle(el, "::before").animationPlayState);
+  await expect.poll(playState).toBe("running");
+  if (isMobile) {
+    await page.getByTitle("More options", { exact: true }).click();
+    await page.locator(".inbox-menu-content").getByText("Settings").click();
+  } else {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+  }
+  const panel = page.locator("[data-panel=Settings]");
+  await expect(panel).toBeVisible();
+  await expect.poll(playState).toBe("paused");
+  const running = await page.evaluate(() => document.getAnimations().filter(a =>
+    a instanceof CSSAnimation && /^pulse-(bloom|cross|spread)$/.test(a.animationName) &&
+    a.playState === "running"
+  ).length);
+  expect(running).toBe(0);
+  const blurs = await page.locator(".web-launchers, .inbox-head input, .inbox-nav").evaluateAll(nodes =>
+    nodes.filter(el => el.clientWidth && getComputedStyle(el).backdropFilter !== "none").length);
+  expect(blurs).toBe(0);
+  if (isMobile) await page.goBack();
+  else await panel.getByTitle("Close", { exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(playState).toBe("running");
   expect(errors).toEqual([]);
 });

@@ -1720,7 +1720,7 @@ const Sidebar = ({
                 const query = event.target.value;
                 startTransition(() => setSearchQuery(query));
               }}
-              className="w-full pl-9 pr-9 sm:pr-11 py-2 rounded-full text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-400/50 dark:focus:ring-white/40 transition-all bg-black/[0.04] dark:bg-white/5 border border-black/10 dark:border-white/10"
+              className="w-full pl-9 pr-9 sm:pr-11 py-2 rounded-full text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-400/50 dark:focus:ring-white/40 transition-colors bg-black/[0.04] dark:bg-white/5 border border-black/10 dark:border-white/10"
               placeholder="Search or start new chat..."
               type="text"
             />

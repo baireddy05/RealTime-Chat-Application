@@ -28,6 +28,9 @@ export default function InboxMenu({
   }, [anchor, dialog]);
 
   const run = action => () => {
+    // Release the native modal and its backdrop before the next panel
+    // opens. A normal dismissal still plays the menu exit animation.
+    dialog.current.close();
     close();
     action();
   };
