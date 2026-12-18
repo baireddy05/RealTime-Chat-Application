@@ -5,15 +5,12 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Display;
 import android.view.WindowManager;
-import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     public static volatile boolean isAppInForeground = false;
     public static volatile String activeChatId = null;
-    private Boolean lastDispatchedImeOpen;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -88,23 +85,11 @@ public class MainActivity extends BridgeActivity {
                 }
             });
 
-            webView.post(() -> {
-                try {
-                    android.view.View parent = (android.view.View) webView.getParent();
-                    if (parent != null) {
-                        final float density = Math.max(1f, getResources().getDisplayMetrics().density);
-                        ViewCompat.setOnApplyWindowInsetsListener(parent, (v, insets) -> {
-                            v.setPadding(0, 0, 0, 0);
-                            boolean imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
-                            int imeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-                            int imeCssPx = imeVisible ? Math.max(0, Math.round(imeBottomPx / density)) : 0;
-                            dispatchImeState(webView, imeVisible, imeCssPx);
-                            return insets;
-                        });
-                        webView.requestApplyInsets();
-                    }
-                } catch (Exception ignored) {}
-            });
+            // API 30 introduced real, interruptible IME animation insets.
+            // Older releases keep Capacitor's adjustResize handling.
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                KeyboardInsets.install(getWindow(), webView);
+            }
         }
 
         handleIntent(getIntent());
@@ -215,21 +200,6 @@ public class MainActivity extends BridgeActivity {
             attrs.preferredRefreshRate = preferred;
             getWindow().setAttributes(attrs);
         }
-    }
-
-    // Android owns the animation. The WebView only needs visibility changes.
-    private void dispatchImeState(android.webkit.WebView webView, boolean open, int heightCssPx) {
-        if (lastDispatchedImeOpen != null && open == lastDispatchedImeOpen) return;
-        lastDispatchedImeOpen = open;
-        final String js = "(function(){window.__PULSE_NATIVE_IME__=true;" +
-            "var d={open:" + open + ",height:" + heightCssPx + ",animating:false};" +
-            "window.__PULSE_IME__=d;" +
-            "window.dispatchEvent(new CustomEvent('pulse:ime',{detail:d}));})();";
-        runOnUiThread(() -> {
-            try {
-                webView.evaluateJavascript(js, null);
-            } catch (Exception ignored) {}
-        });
     }
 
     @Override

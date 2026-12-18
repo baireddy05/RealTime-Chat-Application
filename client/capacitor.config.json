@@ -21,10 +21,6 @@
       "backgroundColor": "#00000000",
       "overlaysWebView": true
     },
-    "Keyboard": {
-      "resize": "none",
-      "resizeOnFullScreen": false
-    },
     "LocalNotifications": {
       "smallIcon": "ic_stat_pulse",
       "iconColor": "#00E5FF"
