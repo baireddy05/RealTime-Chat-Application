@@ -9,6 +9,16 @@ export const idStr = (val) => {
   return (val._id || val.id || val)?.toString() || "";
 };
 
+// Sending clears unread badges on all devices. On the device already
+// viewing this conversation, keep the existing list and row identities.
+export function clearUnreadCount(rows, chatId) {
+  const index = rows.findIndex(row => idStr(row) === chatId && row.unreadCount > 0);
+  if (index === -1) return rows;
+  const updated = rows.slice();
+  updated[index] = { ...rows[index], unreadCount: 0 };
+  return updated;
+}
+
 export const mergeIdList = (a = [], b = []) => {
   const seen = new Set();
   const out = [];

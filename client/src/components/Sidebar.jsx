@@ -1,28 +1,26 @@
 import { Virtuoso } from "react-virtuoso";
 import { useCompactLayout } from "../hooks/useCompactLayout";
+import { useInboxKeyboard } from "../hooks/useMobileKeyboard";
 import { showNotice, confirmAction, requestReport } from "../lib/prompts";
-import { useExitMotion } from "../hooks/useExitMotion";
 import { scrollBehavior } from "../lib/motion";
 import { statusColors } from "../lib/statusColors";
 import PulseBackdrop from "./PulseBackdrop";
-import { memo, startTransition, useLayoutEffect, useEffect, useState, useRef, useMemo, useCallback, Suspense } from "react";
+import { memo, startTransition, useLayoutEffect, useEffect, useState, useRef, useMemo, useCallback } from "react";
 import InboxMenu from "./InboxMenu";
-import { Ellipsis, Ticket, X, Image as ImageIcon, Video, Send, Loader } from "lucide-react";
+import { Ticket, X, Image as ImageIcon, Video, Send, Loader } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useFriendStore } from "../store/useFriendStore";
 import { useCallStore } from "../store/useCallStore";
 import { axiosInstance } from "../lib/axios";
-import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
-const CreateGroupModal = lazyWithRetry(() => import("./CreateGroupModal"));
-const LabelsManagerModal = lazyWithRetry(() => import("./LabelsManagerModal"));
-const ChannelsModal = lazyWithRetry(() => import("./ChannelsModal"));
+import { preloadLazyComponents } from "../lib/lazyWithRetry";
+import { lazyPanel } from "./lazyPanel";
+const CreateGroupModal = lazyPanel(() => import("./CreateGroupModal"));
+const LabelsManagerModal = lazyPanel(() => import("./LabelsManagerModal"));
+const ChannelsModal = lazyPanel(() => import("./ChannelsModal"));
 
 const SIDEBAR_LAZY_MODALS = [CreateGroupModal, LabelsManagerModal, ChannelsModal];
-const SIDEBAR_SUSPENSE_FALLBACK = (
-  <div className="fixed inset-0 z-50 bg-[var(--modal-backdrop)] animate-backdropIn" />
-);
 import ChatAvatar from "./ChatAvatar";
 import MessageTicks from "./MessageTicks";
 import { soundManager, CHAT_TONES } from "../lib/sound";
@@ -65,6 +63,7 @@ const ChatLabelDots = memo(({ chatId }) => {
   );
 });
 
+const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const formatTimeRelative = (dateStr) => {
   if (!dateStr) return "";
   const date = new Date(dateStr);
@@ -80,7 +79,7 @@ const formatTimeRelative = (dateStr) => {
   if (diffHours < 24) return `${diffHours}h`;
   if (diffHours < 48) return "Yesterday";
   try {
-    return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return shortDate.format(date);
   } catch {
     return "";
   }
@@ -141,7 +140,7 @@ const MOBILE_TABS = ["chats", "updates", "groups", "calls"];
 // A new result set still starts at the top, even after a long scroll.
 const inboxComponents = { Header: ({ context }) => context };
 const rowKey = (_, item) => item._id || item.id;
-function InboxWindow({ rows, compact, query, renderCard, header = null, className }) {
+function InboxWindow({ rows, compact, query, renderCard, header = null, className, estimatedHeight }) {
   const list = useRef(null);
   useLayoutEffect(() => {
     list.current?.scrollTo({ top: 0, behavior: "auto" });
@@ -153,10 +152,10 @@ function InboxWindow({ rows, compact, query, renderCard, header = null, classNam
       data={rows}
       components={inboxComponents}
       context={header}
-      defaultItemHeight={header ? (compact ? 84 : 78) : (compact ? 74 : 70)}
+      defaultItemHeight={estimatedHeight ?? (header ? (compact ? 84 : 78) : (compact ? 74 : 70))}
       increaseViewportBy={compact ? 440 : 700}
       computeItemKey={rowKey}
-      itemContent={(_, item) => renderCard(item)}
+      itemContent={(index, item) => renderCard(item, index)}
     />
   );
 }
@@ -561,9 +560,6 @@ const Sidebar = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [isLocalCreateGroupOpen, setIsLocalCreateGroupOpen] = useState(false);
-  const [showOptionsDropdown, setShowOptionsDropdown] = useState(false);
-  const optionsPanel = useRef(null);
-  const renderOptions = useExitMotion(showOptionsDropdown, optionsPanel, "scale(.96)");
   const [activeLabelFilter, setActiveLabelFilter] = useState(null);
   const [showLabelsManager, setShowLabelsManager] = useState(false);
   const searchInputRef = useRef(null);
@@ -571,7 +567,6 @@ const Sidebar = ({
     if (searchInputRef.current) searchInputRef.current.value = "";
     setSearchQuery("");
   }, []);
-  const optionsDropdownRef = useRef(null);
   const chatMenuRef = useRef(null);
   const tabsRef = useRef(null);
   const [tabsAtStart, setTabsAtStart] = useState(true);
@@ -588,6 +583,7 @@ const Sidebar = ({
   // The same store tab drives the mobile bottom nav and the desktop rail,
   // so both shells always show the exact same four options.
   const mobileTab = useChatStore((s) => s.mobileTab);
+  useInboxKeyboard(searchInputRef, compact && !selectedChat && mobileTab === "chats");
   const setMobileTab = useChatStore((s) => s.setMobileTab);
   const mobileTabIndex = Math.max(0, MOBILE_TABS.indexOf(mobileTab));
   const tabLensRef = useRef(null);
@@ -809,7 +805,6 @@ const Sidebar = ({
   }, []);
 
   useBackHandler(!!openMenuChat, closeChatMenu, "sidebar-chat-menu");
-  useBackHandler(showChannelsModal, () => setShowChannelsModal(false), "sidebar-channels");
 
   const getChatMenuStyle = () => {
     const menuWidth = 248;
@@ -1021,10 +1016,6 @@ const Sidebar = ({
     el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: scrollBehavior() });
   };
 
-  // Mobile Back Navigation handlers
-  useBackHandler(isLocalCreateGroupOpen, () => setIsLocalCreateGroupOpen(false), "sidebar-create-group");
-  useBackHandler(showOptionsDropdown, () => setShowOptionsDropdown(false), "sidebar-options-dropdown");
-  useBackHandler(showLabelsManager, () => setShowLabelsManager(false), "sidebar-labels-manager");
 
   useEffect(() => {
     getRooms();
@@ -1033,11 +1024,14 @@ const Sidebar = ({
     getFriendRequests();
     getLabels();
     getBlockedUsers();
+  }, [getRooms, getChannels, getFriends, getFriendRequests, getLabels, getBlockedUsers]);
+
+  useEffect(() => {
     subscribeToFriendEvents();
     return () => {
       unsubscribeFromFriendEvents();
     };
-  }, [getRooms, getChannels, getFriends, getFriendRequests, getLabels, getBlockedUsers, subscribeToFriendEvents, unsubscribeFromFriendEvents, socket]);
+  }, [subscribeToFriendEvents, unsubscribeFromFriendEvents, socket]);
 
   // Keyboard shortcut: Command+K or Ctrl+K focuses the search input
   useEffect(() => {
@@ -1315,8 +1309,8 @@ const Sidebar = ({
     );
   };
 
-  const renderUpdatesTabContent = () => (
-    <div className="updates-page space-y-3 p-1">
+  const updatesHeader = (
+    <div className="updates-header space-y-3">
       <div className="flex items-center justify-between px-1 pt-1">
         <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-900 dark:text-white">Status</span>
         <button
@@ -1498,30 +1492,24 @@ const Sidebar = ({
       <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
         Recent updates
       </div>
-      {(networkStatuses || []).length === 0 ? (
-        <InboxEmpty icon="motion_photos_on" title="No updates yet">New stories from your contacts will appear here.</InboxEmpty>
-      ) : (
-        <div className="space-y-1">
-          {(networkStatuses || []).map((person, idx) => (
-            <div
-              key={person.id}
-              onClick={() => onViewStatus?.({ type: "network", personIndex: idx, storyIndex: 0 })}
-              className="flex items-center gap-3 p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer bouncy-card"
-            >
-              <div className="w-12 h-12 shrink-0">
-                <ChatAvatar name={person.user} src={person.stories?.[0]?.mediaUrl || person.avatar} story />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{person.user}</p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  {(person.stories || []).length > 1 ? `${person.stories.length} updates` : person.stories?.[0]?.time || "Recently"}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
+  );
+
+  const renderStory = (person, idx) => (
+    <button key={person.id} type="button"
+      onClick={() => onViewStatus?.({ type: "network", personIndex: idx, storyIndex: 0 })}
+      className="flex w-full text-left items-center gap-3 p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer bouncy-card"
+    >
+      <span className="w-12 h-12 shrink-0">
+        <ChatAvatar name={person.user} src={person.stories?.[0]?.mediaUrl || person.avatar} story />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-xs font-semibold text-zinc-900 dark:text-white truncate">{person.user}</span>
+        <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+          {person.stories.length > 1 ? `${person.stories.length} updates` : person.stories[0]?.time || "Recently"}
+        </span>
+      </span>
+    </button>
   );
 
   const groupHeader = (
@@ -1545,12 +1533,11 @@ const Sidebar = ({
     </div>
   );
 
-  const renderCallsTabContent = () => {
-    const myId = authUser?._id?.toString();
-    const filteredCalls = (callHistory || []).filter((log) =>
-      matchesCallFilter(log, myId, callsFilter, searchQuery)
-    );
+  const filteredCalls = useMemo(() => (callHistory || []).filter(log =>
+    matchesCallFilter(log, authUser?._id, callsFilter, searchQuery)
+  ).slice(0, 30), [callHistory, authUser?._id, callsFilter, searchQuery]);
 
+  const renderCallsTabContent = () => {
     return (
       <div className="call-page space-y-2 p-1">
         <div className="call-filters flex items-center justify-between px-1 pt-1">
@@ -1624,7 +1611,7 @@ const Sidebar = ({
             {callHistory?.length ? "Try a different filter." : "Start a voice or video call from a chat."}
           </InboxEmpty>
         ) : (
-          filteredCalls.slice(0, 30).map(log => (
+          filteredCalls.map(log => (
             <CallLogRow key={log._id} log={log} user={authUser} />
           ))
         )}
@@ -1690,17 +1677,12 @@ const Sidebar = ({
               )}
             </button>
 
-            {/* Options Dropdown Menu */}
-            <div className="relative" ref={optionsDropdownRef}>
-              <button
-                onClick={() => setShowOptionsDropdown(!showOptionsDropdown)}
-                className="p-2 md:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
-                aria-haspopup="dialog" aria-expanded={showOptionsDropdown} aria-label="More options" title="More options"
-                type="button"
-              >
-                <Ellipsis aria-hidden="true" size={24} />
-              </button>
-            </div>
+            <InboxMenu
+              user={authUser} contacts={friends?.length || 0} pending={pendingCount}
+              profile={onOpenProfile} starred={onOpenStarred} calls={onOpenCalls} friends={onOpenAddFriend}
+              status={onOpenSetStatus} labels={() => setShowLabelsManager(true)} createGroup={handleOpenGroupModal}
+              joinGroup={onOpenJoinGroup} broadcasts={onOpenBroadcast} install={handleInstallPWA}
+              settings={() => setIsSettingsOpen(true)} logout={logout} version={<SidebarVersionLabel />} />
           </div>
         </div>
 
@@ -2386,7 +2368,17 @@ const Sidebar = ({
           <div inert={mobileTab !== "updates"}
             className="w-full shrink-0 h-full min-h-0 overflow-y-auto overflow-x-hidden px-1 pb-2.5 custom-scrollbar"
           >
-            {renderUpdatesTabContent()}
+            {networkStatuses.length > rowLimit ? (
+              <InboxWindow className="updates-page" rows={networkStatuses} compact={compact} estimatedHeight={72}
+                header={updatesHeader} renderCard={renderStory} />
+            ) : (
+              <div className="updates-page space-y-3 p-1">
+                {updatesHeader}
+                {networkStatuses.length ? <div className="space-y-1">{networkStatuses.map(renderStory)}</div> : (
+                  <InboxEmpty icon="motion_photos_on" title="No updates yet">New stories from your contacts will appear here.</InboxEmpty>
+                )}
+              </div>
+            )}
           </div>
           {/* Page: Groups */}
           <div inert={mobileTab !== "groups"}
@@ -2411,24 +2403,13 @@ const Sidebar = ({
             {renderCallsTabContent()}
           </div>
         </div>
+        <div aria-hidden="true" className="inbox-nav-fade" />
       </div>
 
-      <Suspense fallback={SIDEBAR_SUSPENSE_FALLBACK}>
-        {isLocalCreateGroupOpen && <CreateGroupModal onClose={() => setIsLocalCreateGroupOpen(false)} />}
-        {showLabelsManager && <LabelsManagerModal onClose={() => setShowLabelsManager(false)} />}
-        {showChannelsModal && (
-          <ChannelsModal onClose={() => setShowChannelsModal(false)} onOpenChannel={openChannelChat} />
-        )}
-      </Suspense>
-
-      {renderOptions && createPortal(
-        <InboxMenu dialog={optionsPanel} closing={!showOptionsDropdown} anchor={optionsDropdownRef} close={() => setShowOptionsDropdown(false)}
-          user={authUser} contacts={friends?.length || 0} pending={pendingCount}
-          profile={onOpenProfile} starred={onOpenStarred} calls={onOpenCalls} friends={onOpenAddFriend}
-          status={onOpenSetStatus} labels={() => setShowLabelsManager(true)} createGroup={handleOpenGroupModal}
-          joinGroup={onOpenJoinGroup} broadcasts={onOpenBroadcast} install={handleInstallPWA}
-          settings={() => setIsSettingsOpen(true)} logout={logout} version={<SidebarVersionLabel />} />,
-        document.body
+      {isLocalCreateGroupOpen && <CreateGroupModal onClose={() => setIsLocalCreateGroupOpen(false)} />}
+      {showLabelsManager && <LabelsManagerModal onClose={() => setShowLabelsManager(false)} />}
+      {showChannelsModal && (
+        <ChannelsModal onClose={() => setShowChannelsModal(false)} onOpenChannel={openChannelChat} />
       )}
 
       {/* Per-chat context menu (⋮ / right-click / long-press) */}

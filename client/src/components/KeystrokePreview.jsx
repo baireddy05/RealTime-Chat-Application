@@ -183,7 +183,7 @@ export default function KeystrokePreview({
 
       if (
         pulseVariant === "key" &&
-        (styleId === "ripple" || styleId === "sonic" || styleId === "minimal")
+        (styleId === "ripple" || styleId === "minimal")
       ) {
         const echoId = ++echoIdRef.current;
         setEchoes((prev) => [...prev.slice(-1), echoId]);

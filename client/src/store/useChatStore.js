@@ -20,6 +20,7 @@ import { normalizeTypingHapticsMode } from "../lib/haptics";
 import { markMessageTickJustSent } from "../lib/tickState";
 import {
   idStr,
+  clearUnreadCount,
   mergeIdList,
   mergeReceiptEntries,
   mergeLastMessage,
@@ -32,6 +33,12 @@ import {
 // Typing-indicator TTL timers (module scope: survives re-subscribes so a
 // lost `stopTyping` can never leave a permanent ghost "typing..." badge).
 const typingTimers = {};
+
+const storyClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const storyTime = value => {
+  const time = new Date(value);
+  return Number.isNaN(time.getTime()) ? "" : storyClock.format(time);
+};
 
 // Decrypt a single message doc with the key of ITS OWN conversation
 // (not the currently open chat) — used for starred messages & reminders.
@@ -485,7 +492,7 @@ export const useChatStore = create((set, get) => ({
         }
         networkMap[uId].stories.push({
           id: s._id,
-          time: new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: storyTime(s.createdAt),
           text: s.text,
           bg: s.bg,
           mediaUrl: s.mediaUrl || null,
@@ -497,7 +504,7 @@ export const useChatStore = create((set, get) => ({
       set({ 
         myStatuses: myStatuses.map(s => ({
           id: s._id,
-          time: new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: storyTime(s.createdAt),
           text: s.text,
           bg: s.bg,
           mediaUrl: s.mediaUrl || null,
@@ -522,7 +529,7 @@ export const useChatStore = create((set, get) => ({
       
       const newStory = {
         id: res.data._id,
-        time: new Date(res.data.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: storyTime(res.data.createdAt),
         text: res.data.text,
         bg: res.data.bg,
         mediaUrl: res.data.mediaUrl || null,
@@ -1636,10 +1643,10 @@ export const useChatStore = create((set, get) => ({
         if (isMyMessage) {
           return {
             lastMessages: nextLast,
-            users: newUsers.map((u) => (idStr(u._id || u.id) === chatId ? { ...u, unreadCount: 0 } : u)),
-            rooms: (state.rooms || []).map((r) => (idStr(r._id || r.id) === chatId ? { ...r, unreadCount: 0 } : r)),
-            channels: (state.channels || []).map((c) => (idStr(c._id || c.id) === chatId ? { ...c, unreadCount: 0 } : c)),
-            unreadCounts: { ...(state.unreadCounts || {}), [chatId]: 0 },
+            users: clearUnreadCount(newUsers, chatId),
+            rooms: clearUnreadCount(state.rooms, chatId),
+            channels: clearUnreadCount(state.channels, chatId),
+            unreadCounts: state.unreadCounts[chatId] === 0 ? state.unreadCounts : { ...state.unreadCounts, [chatId]: 0 },
           };
         }
 
@@ -1653,9 +1660,8 @@ export const useChatStore = create((set, get) => ({
         try {
           const fs = useFriendStore.getState();
           if (fs?.friends) {
-            useFriendStore.setState({
-              friends: fs.friends.map((f) => (idStr(f._id || f.id) === chatId ? { ...f, unreadCount: 0 } : f)),
-            });
+            const friends = clearUnreadCount(fs.friends, chatId);
+            if (friends !== fs.friends) useFriendStore.setState({ friends });
           }
         } catch {}
       }
@@ -1683,7 +1689,9 @@ export const useChatStore = create((set, get) => ({
           if (pending && !exists) markMessageTickJustSent(msgId);
           return {
             messages: confirmMessage(state.messages, processedMessage, tag),
-            scheduledMessages: state.scheduledMessages.filter(m => idStr(m._id) !== msgId),
+            scheduledMessages: state.scheduledMessages.some(m => idStr(m._id) === msgId)
+              ? state.scheduledMessages.filter(m => idStr(m._id) !== msgId)
+              : state.scheduledMessages,
           };
         });
 
@@ -1891,7 +1899,7 @@ export const useChatStore = create((set, get) => ({
         
         const newStory = {
           id: status._id,
-          time: new Date(status.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: storyTime(status.createdAt),
           text: status.text,
           bg: status.bg,
           mediaUrl: status.mediaUrl || null,

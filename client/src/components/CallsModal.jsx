@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -22,19 +23,21 @@ const FILTERS = [
 ];
 
 const CallsModal = ({ onClose }) => {
-  const { callHistory, isCallHistoryLoading, getCallHistory, clearCallHistory } =
-    useCallStore();
-  const { authUser } = useAuthStore();
+  const callHistory = useCallStore(s => s.callHistory);
+  const isCallHistoryLoading = useCallStore(s => s.isCallHistoryLoading);
+  const getCallHistory = useCallStore(s => s.getCallHistory);
+  const clearCallHistory = useCallStore(s => s.clearCallHistory);
+  const authUser = useAuthStore(s => s.authUser);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
 
-  useBackHandler(true, onClose, "calls-history");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "calls-history");
 
   useEffect(() => {
     getCallHistory();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [getCallHistory]);
 
   const myId = authUser?._id?.toString();
 
@@ -51,12 +54,12 @@ const CallsModal = ({ onClose }) => {
   const modalContent = (
     <div
       data-testid="calls-modal"
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-[999] bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn select-none"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-[999] bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 motion-panel select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="Calls" role="dialog" aria-modal="true" aria-label="Calls" className="bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-modalIn smooth-gpu text-theme-main flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none max-md:border-0"
+        data-panel="Calls" role="dialog" aria-modal="true" aria-label="Calls" className="bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl smooth-gpu text-theme-main flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none max-md:border-0"
       >
         {/* Header */}
         <div className="px-5 py-4 max-md:pt-[max(1rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] bg-[var(--glass-hover)] shrink-0 space-y-3">
@@ -83,7 +86,7 @@ const CallsModal = ({ onClose }) => {
               )}
               <button aria-label="Close"
                 type="button"
-                onClick={onClose}
+                onClick={dismiss}
                 className="p-2 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
               >
                 <X size={16} />

@@ -13,8 +13,11 @@ import { CallDock, CallHeader, CallSurface, FlipCamera, Media, MiniCall } from "
 
 function Participant({ member, pinned, onPin }) {
   const { stream, isMuted, isVideoOff, name, mirror, profilePic } = member;
-  const level = useAudioLevel(stream, !isMuted);
-  const speaking = level > 0.08;
+  const [speaking, setSpeaking] = useState(false);
+  useAudioLevel(stream, !isMuted, level => {
+    const active = level > 0.08;
+    if (speaking !== active) setSpeaking(active);
+  });
   const visible = !isVideoOff && stream?.getVideoTracks().some(t => t.readyState === "live");
   return (
     <button className="pc-tile" onClick={onPin} data-speaking={speaking} data-pinned={pinned}

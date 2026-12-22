@@ -11,6 +11,7 @@ import android.view.WindowInsetsAnimation;
 import android.webkit.WebView;
 import androidx.annotation.RequiresApi;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** Keep the top of Capacitor's WebView stationary throughout an IME transition. */
 @RequiresApi(30)
@@ -21,17 +22,18 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
     private final View web;
     private final ViewGroup host;
     private final boolean webSafeAreas;
+    private final BooleanSupplier inboxSearchFocused;
     private WindowInsetsAnimation awaitingStart;
     private float previousRate;
-    private boolean timedChat;
+    private boolean timedMotion;
     private int expandedInset;
     private int destination;
     private boolean replacingMotion;
 
-    static void install(Window window, View web) {
+    static void install(Window window, View web, BooleanSupplier inboxSearchFocused) {
         if (!(web.getParent() instanceof ViewGroup host)) return;
         final View decor = window.getDecorView();
-        final KeyboardInsets keyboard = new KeyboardInsets(web, host);
+        final KeyboardInsets keyboard = new KeyboardInsets(web, host, inboxSearchFocused);
         // Replace SystemBars' final-height decor padding. Keeping that listener
         // would shrink the host before the first progress frame.
         decor.setOnApplyWindowInsetsListener(keyboard::apply);
@@ -39,10 +41,11 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
         decor.requestApplyInsets();
     }
 
-    private KeyboardInsets(View web, ViewGroup host) {
+    private KeyboardInsets(View web, ViewGroup host, BooleanSupplier inboxSearchFocused) {
         super(DISPATCH_MODE_STOP);
         this.web = web;
         this.host = host;
+        this.inboxSearchFocused = inboxSearchFocused;
         // On dismissal the child grows into the old keyboard padding before
         // the final layout. Clipping there would hide the entire close motion.
         host.setClipToPadding(false);
@@ -89,9 +92,9 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
         }
         // A reversal can start before the previous host padding commits.
         // Retain the existing surface and replace its transform atomically.
-        replacingMotion |= timedChat;
+        replacingMotion |= timedMotion;
         expandedInset = Math.max(0, host.getHeight() - web.getBottom());
-        timedChat = false;
+        timedMotion = false;
         motion.prepare(animation);
         if (Build.VERSION.SDK_INT == 30) {
             // Android 11 omits onEnd when cancelled before the first draw.
@@ -110,20 +113,22 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
         // the unused pixels. Expand once on close, shrink once after open.
         // A user-controlled animation has no timeline; follow its pixels.
         if (!motion.owns(animation)) return bounds;
-        if (MainActivity.activeChatId != null &&
+        // Only screens that follow the supplied timeline can stay expanded.
+        // Other forms still need their focused input kept above the IME.
+        if ((MainActivity.activeChatId != null || inboxSearchFocused.getAsBoolean()) &&
                 animation.getDurationMillis() > 0 && host.getHeight() > 0) {
             int available = host.getHeight() - web.getTop();
             int from = Math.max(1, available - motion.inset());
             destination = motion.targetInset();
             int to = Math.max(1, available - destination);
             if (from != to) {
-                timedChat = true;
+                timedMotion = true;
                 expandedInset = Math.min(expandedInset, destination);
                 dispatchMotion(timeline(animation, from, to));
                 positionWebView();
             }
         }
-        if (replacingMotion && !timedChat) dispatchMotion("{cancel:true}");
+        if (replacingMotion && !timedMotion) dispatchMotion("{cancel:true}");
         replacingMotion = false;
         return bounds;
     }
@@ -152,7 +157,7 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
     @Override public WindowInsets onProgress(WindowInsets insets, List<WindowInsetsAnimation> animations) {
         if (!motion.animating()) return insets;
         motion.progress(insets.getInsets(BARS).bottom, insets.getInsets(IME).bottom);
-        if (!timedChat) positionWebView();
+        if (!timedMotion) positionWebView();
         return insets;
     }
 
@@ -164,9 +169,9 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
         // initial target. Always reconcile with the window before settling.
         WindowInsets actual = web.getRootWindowInsets();
         if (actual != null) motion.apply(actual.getInsets(BARS).bottom, actual.getInsets(IME).bottom);
-        if (replacingMotion || (timedChat && motion.inset() != destination)) dispatchMotion("{cancel:true}");
+        if (replacingMotion || (timedMotion && motion.inset() != destination)) dispatchMotion("{cancel:true}");
         replacingMotion = false;
-        timedChat = false;
+        timedMotion = false;
         settle();
     }
 
@@ -181,7 +186,7 @@ final class KeyboardInsets extends WindowInsetsAnimation.Callback {
 
     private void positionWebView() {
         if (host.getHeight() > 0) {
-            int bottom = timedChat
+            int bottom = timedMotion
                 ? Math.max(web.getTop() + 1, host.getHeight() - expandedInset)
                 : motion.bottom(host.getHeight(), web.getTop());
             if (web.getBottom() != bottom) web.setBottom(bottom);

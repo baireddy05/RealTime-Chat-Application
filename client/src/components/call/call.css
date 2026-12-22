@@ -58,7 +58,7 @@ dialog.pc-call[open], .pc-layout {
   touch-action: manipulation;
   color: inherit;
   font: inherit;
-  transition: scale 180ms var(--ease-flow), background-color 150ms, opacity 150ms;
+  transition: scale var(--motion-feedback) var(--ease-flow), background-color 150ms, opacity 150ms;
 }
 .pc-call button:active { scale: .95; }
 .pc-call button:focus-visible { outline: 3px solid var(--aqua); outline-offset: 2px; }
@@ -187,9 +187,9 @@ dialog.pc-call[open], .pc-layout {
   90%, to { transform: scale(1.38); opacity: 0; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .pc-call[open] .pc-dock, .pc-call[open] .pc-answer-actions { animation: slideUp 310ms var(--ease-surface) backwards; }
-  .pc-call[open] .pc-orbit { animation: modalIn 330ms var(--ease-surface) backwards; }
-  .pc-call[open] .pc-options, .pc-sheet[open] section { animation: slideUp 270ms var(--ease-surface) backwards; }
+  .pc-call[open] .pc-dock, .pc-call[open] .pc-answer-actions { animation: slideUp 230ms var(--ease-surface) backwards; }
+  .pc-call[open] .pc-orbit { animation: modalIn 245ms var(--ease-surface) backwards; }
+  .pc-call[open] .pc-options, .pc-sheet[open] section { animation: slideUp var(--motion-surface) var(--ease-surface) backwards; }
 }
 
 /* Call controls and overflow */

@@ -28,7 +28,6 @@ import { hasChatPin, setChatPin, clearChatPin, verifyChatPin, getLockedChats } f
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { useBackHandler } from "../lib/backNavigation";
-import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
 import { useThemeStore } from "../store/useThemeStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { UI_THEMES } from "../lib/uiThemes";
@@ -273,28 +272,18 @@ const KeystrokePresetIcon = ({ styleId }) => (
 );
 
 
-// Resizing the indicator should not rerender the panel and live preview.
+// The four equal columns already define the indicator's size and position.
+// Avoid forcing layout of the entire sheet just to read its tab rectangles.
 function SettingsTabs({ activeTab, children }) {
-  const settingsTabsRef = useRef(null);
-  const settingsTabIndicator = useSlidingIndicator(
-    settingsTabsRef,
-    activeTab,
-    "data-settings-tab"
-  );
+  const index = ["appearance", "sound", "privacy", "updates"].indexOf(activeTab);
   return (
     <div
-      ref={settingsTabsRef} aria-label="Settings categories" role="group"
-      className="relative flex items-center gap-1 sm:gap-2 px-3 sm:px-6 pt-3 border-b border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] overflow-x-auto no-scrollbar shrink-0"
+      aria-label="Settings categories" role="group"
+      className="relative grid grid-cols-4 items-stretch border-b border-black/5 dark:border-white/5 shrink-0"
     >
-      {settingsTabIndicator.visible && (
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute top-0 left-0 h-[2px] rounded-full bg-zinc-900 dark:bg-white z-20 ${
-            settingsTabIndicator.animate ? "sliding-indicator" : "sliding-indicator-static"
-          }`}
-          style={settingsTabIndicator.style}
-        />
-      )}
+      <span aria-hidden="true"
+        className="sliding-indicator pointer-events-none absolute col-start-1 col-end-2 inset-x-0 bottom-0 h-[2px] rounded-full z-20"
+        style={{ transform: `translateX(${index * 100}%)` }} />
       {children}
     </div>
   );
@@ -534,7 +523,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
           </button>
         </div>
 
-        {/* Tab Navigation — horizontally scrollable on mobile */}
+        {/* Tab navigation */}
         <SettingsTabs activeTab={activeTab}>
           <button
             data-settings-tab="appearance" aria-pressed={activeTab === "appearance"}
@@ -657,7 +646,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                         key={t.id} aria-pressed={isActive}
                         type="button"
                         onClick={() => setUiTheme(t.id)}
-                        className={`flex items-center gap-3 p-3 rounded-2xl border transition-all text-left cursor-pointer active:scale-[0.98] ${
+                        className={`flex items-center gap-3 p-3 rounded-2xl border transition-transform text-left cursor-pointer active:scale-[0.98] ${
                           isActive
                             ? "border-accent-primary bg-accent-primary/10 shadow-sm ring-1 ring-accent-primary/40"
                             : "border-black/5 dark:border-white/5 hover:border-black/10 dark:hover:border-white/10 bg-black/[0.01] dark:bg-white/[0.01]"

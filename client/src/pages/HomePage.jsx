@@ -9,21 +9,22 @@ import Sidebar from "../components/Sidebar";
 import ChatPane from "../components/ChatPane";
 import ErrorBoundary from "../components/ErrorBoundary";
 import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
+import { lazyPanel } from "../components/lazyPanel";
 // Secondary modals/drawers are code-split: they load on first open or idle preload
 // instead of inflating the initial HomePage bundle. Sidebar + ChatPane stay eager.
-const ProfileModal = lazyWithRetry(() => import("../components/ProfileModal"));
+const ProfileModal = lazyPanel(() => import("../components/ProfileModal"));
 const CallModal = lazyWithRetry(() => import("../components/CallModal"));
 const IncomingCallModal = lazyWithRetry(() => import("../components/IncomingCallModal"));
 const GroupCallModal = lazyWithRetry(() => import("../components/GroupCallModal"));
-const SetStatusModal = lazyWithRetry(() => import("../components/SetStatusModal"));
-const ChatThemeModal = lazyWithRetry(() => import("../components/ChatThemeModal"));
-const AddFriendModal = lazyWithRetry(() => import("../components/AddFriendModal"));
-const StatusModal = lazyWithRetry(() => import("../components/StatusModal"));
-const StarredDrawer = lazyWithRetry(() => import("../components/StarredDrawer"));
-const CreateGroupModal = lazyWithRetry(() => import("../components/CreateGroupModal"));
-const JoinGroupModal = lazyWithRetry(() => import("../components/JoinGroupModal"));
-const BroadcastModal = lazyWithRetry(() => import("../components/BroadcastModal"));
-const CallsModal = lazyWithRetry(() => import("../components/CallsModal"));
+const SetStatusModal = lazyPanel(() => import("../components/SetStatusModal"));
+const ChatThemeModal = lazyPanel(() => import("../components/ChatThemeModal"));
+const AddFriendModal = lazyPanel(() => import("../components/AddFriendModal"));
+const StatusModal = lazyPanel(() => import("../components/StatusModal"));
+const StarredDrawer = lazyPanel(() => import("../components/StarredDrawer"));
+const CreateGroupModal = lazyPanel(() => import("../components/CreateGroupModal"));
+const JoinGroupModal = lazyPanel(() => import("../components/JoinGroupModal"));
+const BroadcastModal = lazyPanel(() => import("../components/BroadcastModal"));
+const CallsModal = lazyPanel(() => import("../components/CallsModal"));
 const SettingsModal = lazyWithRetry(() => import("../components/SettingsModal"));
 import ChatAvatar from "../components/ChatAvatar";
 import PulseLogo from "../components/PulseLogo";
@@ -114,8 +115,6 @@ const HomePage = () => {
   // Selective subscriptions so header/rail don't re-render on every message.
   const setSelectedChat = useChatStore((s) => s.setSelectedChat);
   const rooms = useChatStore((s) => s.rooms);
-  const getRooms = useChatStore((s) => s.getRooms);
-  const getChannels = useChatStore((s) => s.getChannels);
   const isChatThemeOpen = useChatStore((s) => s.isChatThemeOpen);
   const setIsChatThemeOpen = useChatStore((s) => s.setIsChatThemeOpen);
   const unreadCounts = useChatStore((s) => s.unreadCounts);
@@ -132,8 +131,6 @@ const HomePage = () => {
 
   const friends = useFriendStore((s) => s.friends);
 
-  const getFriends = useFriendStore((s) => s.getFriends);
-  const getFriendRequests = useFriendStore((s) => s.getFriendRequests);
   const { isInstallable, promptInstall } = usePWAInstall();
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -165,23 +162,6 @@ const HomePage = () => {
 
   // Mobile Back Navigation handlers: Intercept phone back button/gestures
   useBackHandler(!!selectedChat, () => setSelectedChat(null), "home-chat-view");
-  useBackHandler(isProfileOpen, () => setIsProfileOpen(false), "home-modal-profile");
-  useBackHandler(isSetStatusOpen, () => setIsSetStatusOpen(false), "home-modal-status");
-  useBackHandler(
-    isAddFriendOpen || isContactsModalOpen,
-    () => {
-      setIsAddFriendOpen(false);
-      setIsContactsModalOpen(false);
-    },
-    "home-modal-contacts"
-  );
-  useBackHandler(isStatusStoriesOpen, () => setIsStatusStoriesOpen(false), "home-modal-stories");
-  useBackHandler(isCreateGroupOpen, () => setIsCreateGroupOpen(false), "home-modal-create-group");
-  useBackHandler(isJoinGroupOpen, () => setIsJoinGroupOpen(false), "home-modal-join-group");
-  useBackHandler(isBroadcastOpen, () => setIsBroadcastOpen(false), "home-modal-broadcast");
-  useBackHandler(isCallsOpen, () => setIsCallsOpen(false), "home-modal-calls");
-  useBackHandler(isStarredOpen, () => setIsStarredOpen(false), "home-modal-starred");
-  useBackHandler(isChatThemeOpen, () => setIsChatThemeOpen(false), "home-modal-chat-theme");
 
   // Draggable Resizable Sidebar
   const sidebarContainerRef = useRef(null);
@@ -277,13 +257,6 @@ const HomePage = () => {
   }, [socket, authUser, subscribeToMessages]);
 
   useEffect(() => {
-    getRooms();
-    getChannels();
-    getFriends();
-    getFriendRequests();
-  }, [getRooms, getChannels, getFriends, getFriendRequests]);
-
-  useEffect(() => {
     const closeOverlays = () => {
       setIsProfileOpen(false);
       setIsSetStatusOpen(false);
@@ -358,9 +331,9 @@ const HomePage = () => {
   useEffect(() => {
     const handleStoryViewed = () => {
       try {
-        const viewed = JSON.parse(localStorage.getItem("viewedStories") || "[]");
+        const viewed = new Set(JSON.parse(localStorage.getItem("viewedStories") || "[]"));
         const hasUnread = (networkStatuses || []).some((person) =>
-          (person?.stories || []).some((story) => !viewed.includes(story.id))
+          (person?.stories || []).some((story) => !viewed.has(story.id))
         );
         setHasUnreadStories(hasUnread);
       } catch {

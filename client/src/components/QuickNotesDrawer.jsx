@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import { useState, useEffect } from "react";
 import { 
   X, 
@@ -24,7 +25,8 @@ const DEFAULT_NOTES = [
 ];
 
 const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
-  useBackHandler(isOpen, onClose, "quick-notes-drawer");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(isOpen, dismiss, "quick-notes-drawer");
   const [notes, setNotes] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -117,11 +119,11 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
 
   return (
     <div 
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-50 flex justify-end bg-[var(--modal-backdrop)] animate-backdropIn cursor-pointer"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-50 flex justify-end bg-[var(--modal-backdrop)] motion-panel cursor-pointer"
     >
       <div 
-        data-panel="QuickNotes" role="dialog" aria-modal="true" aria-label="Quick Notes" className="w-full max-w-md h-full bg-[var(--glass-heavy-opaque)] border-l border-[var(--glass-border)] text-theme-main shadow-2xl flex flex-col overflow-hidden animate-slideInRight cursor-default"
+        data-panel="QuickNotes" role="dialog" aria-modal="true" aria-label="Quick Notes" className="w-full max-w-md h-full bg-[var(--glass-heavy-opaque)] border-l border-[var(--glass-border)] text-theme-main shadow-2xl flex flex-col overflow-hidden cursor-default"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}
@@ -153,7 +155,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={dismiss}
               className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all cursor-pointer"
               title="Close Drawer"
             >

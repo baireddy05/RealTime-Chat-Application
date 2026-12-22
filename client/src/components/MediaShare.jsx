@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Search, Send, X } from "lucide-react";
 import ChatAvatar from "./ChatAvatar";
+import { usePanelMotion } from "../hooks/usePanelMotion";
+import { useBackHandler } from "../lib/backNavigation";
 import { useChatStore } from "../store/useChatStore";
 import { useFriendStore } from "../store/useFriendStore";
 import { useAuthStore } from "../store/useAuthStore";
 
 export default function MediaShare({ item, onClose }) {
-  const dialog = useRef(null);
+  const { panelRef: dialog, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "media-share");
   const timer = useRef(null);
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState(null);
@@ -24,7 +27,7 @@ export default function MediaShare({ item, onClose }) {
       clearTimeout(timer.current);
       node.close();
     };
-  }, []);
+  }, [dialog]);
 
   const choices = [
     ...(me ? [{ id: me._id, name: "Saved Messages", type: "user", icon: "bookmark" }] : []),
@@ -47,11 +50,11 @@ export default function MediaShare({ item, onClose }) {
   }
 
   return (
-    <dialog ref={dialog} className="media-share" aria-label="Forward media"
-      onCancel={e => { e.preventDefault(); e.stopPropagation(); onClose(); }}
-      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <dialog ref={dialog} className="media-share motion-panel" aria-label="Forward media"
+      onCancel={e => { e.preventDefault(); e.stopPropagation(); dismiss(); }}
+      onClick={e => { if (e.target === e.currentTarget) dismiss(); }}>
       <form onSubmit={send}>
-        <header><strong>Forward to</strong><button type="button" aria-label="Close forwarding" onClick={onClose}><X /></button></header>
+        <header><strong>Forward to</strong><button type="button" aria-label="Close forwarding" onClick={dismiss}><X /></button></header>
         <label><Search /><input type="search" placeholder="Search contacts and groups" aria-label="Search contacts and groups"
           value={query} onChange={e => setQuery(e.target.value)} /></label>
         <section>

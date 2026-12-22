@@ -40,18 +40,38 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
   const THRESHOLD = 38;
   const MAX_SWIPE = 75;
 
+  // A second horizontal drag can catch a bubble on its way back.
+  // Read its painted offset once, only on that interrupted gesture.
+  const beginDrag = () => {
+    const content = contentRef.current;
+    let pickup = 0;
+    if (resetTimerRef.current && content) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+      const transform = getComputedStyle(content).transform;
+      if (transform !== "none") pickup = Math.max(0, new DOMMatrixReadOnly(transform).m41);
+    }
+    isHorizontalRef.current = true;
+    setShowBadge(true);
+    return pickup;
+  };
+
+  const dragOffset = (distance, pickup) => {
+    const x = Math.max(0, distance + pickup);
+    const limit = Math.max(THRESHOLD, pickup);
+    return Math.min(x > limit ? limit + (x - limit) * .35 : x, MAX_SWIPE);
+  };
+
   const applySwipeDOM = (offset) => {
     const contentEl = contentRef.current;
     const badgeEl = badgeRef.current;
-    const met = offset >= THRESHOLD;
+    const met = currentOffsetRef.current >= THRESHOLD;
     if (contentEl) {
       contentEl.style.transition = "none";
-      contentEl.style.willChange = "transform";
       contentEl.style.transform = `translate3d(${offset}px, 0, 0)`;
     }
     if (badgeEl) {
       badgeEl.style.transition = "none";
-      badgeEl.style.willChange = "transform, opacity";
       badgeEl.style.opacity = String(Math.min(1, Math.max(0, (offset - 6) / 28)));
       const scale = .7 + .34 * Math.min(1, offset / THRESHOLD);
       badgeEl.style.transform = `translate3d(${Math.min(offset * 0.6, 26)}px, -50%, 0) scale(${scale})`;
@@ -83,7 +103,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     const contentEl = contentRef.current;
     const badgeEl = badgeRef.current;
     if (contentEl) {
-      contentEl.style.transition = "transform 240ms var(--ease-bounce)";
+      contentEl.style.transition = "transform 195ms var(--ease-surface)";
       contentEl.style.transform = "translate3d(0, 0, 0)";
     }
     if (badgeEl) {
@@ -101,13 +121,11 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       if (contentRef.current) {
         contentRef.current.style.transition = "";
         contentRef.current.style.transform = "";
-        contentRef.current.style.willChange = "auto";
       }
       if (badgeRef.current) {
         badgeRef.current.style.transition = "";
-        badgeRef.current.style.willChange = "auto";
       }
-    }, 260);
+    }, 210);
   };
 
   // Explicit scroll containers opt out without forcing layout on touchstart.
@@ -125,7 +143,13 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     const el = containerRef.current;
     if (!el) return;
 
+    let pickup = 0;
     const onTouchStart = (e) => {
+      if (e.touches.length > 1 && isHorizontalRef.current) {
+        snapBackDOM();
+        isHorizontalRef.current = null;
+        currentOffsetRef.current = 0;
+      }
       onScrollableRef.current = true;
       if (disabled || e.touches.length > 1) return;
 
@@ -147,10 +171,6 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       currentOffsetRef.current = 0;
       isHorizontalRef.current = null;
       hasVibratedRef.current = false;
-      if (resetTimerRef.current) {
-        clearTimeout(resetTimerRef.current);
-        resetTimerRef.current = null;
-      }
     };
 
     const onTouchMove = (e) => {
@@ -168,8 +188,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         if (absX > 6 || absY > 6) {
           // If swiping right with clear horizontal dominance
           if (deltaX > 6 && deltaX > absY * 0.85) {
-            isHorizontalRef.current = true;
-            setShowBadge(true);
+            pickup = beginDrag();
           } else {
             isHorizontalRef.current = false;
           }
@@ -177,16 +196,13 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       }
 
       if (isHorizontalRef.current === true) {
-        const clampedX = Math.max(0, deltaX);
-        const damped = clampedX > THRESHOLD 
-          ? THRESHOLD + (clampedX - THRESHOLD) * 0.35 
-          : clampedX;
-        const finalOffset = Math.min(damped, MAX_SWIPE);
+        const finalOffset = dragOffset(deltaX, pickup);
 
-        currentOffsetRef.current = finalOffset;
+        // Momentum from a cancelled swipe must not trigger a new reply.
+        currentOffsetRef.current = Math.max(0, deltaX);
         scheduleSwipeFrame(finalOffset);
 
-        const met = finalOffset >= THRESHOLD;
+        const met = currentOffsetRef.current >= THRESHOLD;
         if (met && !hasVibratedRef.current) {
           hasVibratedRef.current = true;
           triggerHaptic("tick", { webDuration: 12 });
@@ -198,7 +214,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
 
     const onTouchEnd = (event) => {
       if (onScrollableRef.current) {
-        onScrollableRef.current = false;
+        onScrollableRef.current = event.touches.length > 0;
         return;
       }
       const didTrigger = event.type !== "touchcancel" && isHorizontalRef.current === true && currentOffsetRef.current >= THRESHOLD;
@@ -244,8 +260,9 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
     isPointerDownRef.current = true;
     hasVibratedRef.current = false;
 
+    let pickup = 0;
     const onWindowPointerMove = (ev) => {
-      if (!isPointerDownRef.current) return;
+      if (!isPointerDownRef.current || ev.pointerId !== e.pointerId) return;
       const deltaX = ev.clientX - startXRef.current;
       const deltaY = ev.clientY - startYRef.current;
 
@@ -254,8 +271,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         const absY = Math.abs(deltaY);
         if (absX > 7 || absY > 7) {
           if (deltaX > 7 && deltaX > absY * 0.85) {
-            isHorizontalRef.current = true;
-            setShowBadge(true);
+            pickup = beginDrag();
           } else {
             isHorizontalRef.current = false;
             isPointerDownRef.current = false;
@@ -264,19 +280,16 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
       }
 
       if (isHorizontalRef.current === true) {
-        const clampedX = Math.max(0, deltaX);
-        const damped = clampedX > THRESHOLD 
-          ? THRESHOLD + (clampedX - THRESHOLD) * 0.35 
-          : clampedX;
-        const finalOffset = Math.min(damped, MAX_SWIPE);
+        const finalOffset = dragOffset(deltaX, pickup);
 
-        currentOffsetRef.current = finalOffset;
+        currentOffsetRef.current = Math.max(0, deltaX);
         scheduleSwipeFrame(finalOffset);
       }
     };
 
-    const onWindowPointerUp = () => {
-      if (isPointerDownRef.current && isHorizontalRef.current === true && currentOffsetRef.current >= THRESHOLD) {
+    const onWindowPointerUp = event => {
+      if (event.pointerId !== e.pointerId) return;
+      if (event.type === "pointerup" && isPointerDownRef.current && isHorizontalRef.current === true && currentOffsetRef.current >= THRESHOLD) {
         onReply?.();
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("pulse:focus-input"));
@@ -332,7 +345,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         }}
       >
         {showBadge && <div
-          className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,background-color,box-shadow] duration-150 shadow-md ${
+          className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 shadow-md ${
             isThresholdMet
               ? "bg-accent-primary text-white shadow-accent-primary/40 ring-2 ring-accent-primary/30 scale-105"
               : "bg-[var(--glass-heavy)] border border-[var(--glass-border)] text-theme-muted"

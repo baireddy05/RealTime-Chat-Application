@@ -56,19 +56,17 @@ const MessageTicks = memo(({
 
     const storedRank = getSettledTickRank(storeKey);
     const prevRank = prevRankRef.current !== null ? prevRankRef.current : storedRank;
-    const isElementVisible = el.offsetParent !== null;
-
     const classesToAdd = [];
 
     if (prevRank === undefined) {
       // Initial mount of this message in this scope: animate ONLY if it literally
       // just transitioned out of the optimistic sending state right now.
-      if (rawId && consumeMessageTickJustSent(rawId) && isElementVisible) {
+      if (rawId && consumeMessageTickJustSent(rawId)) {
         if (currentRank === 1) classesToAdd.push("tick-anim-sent");
         else if (currentRank === 2) classesToAdd.push("tick-anim-sent", "tick-anim-delivered");
         else if (currentRank === 3) classesToAdd.push("tick-anim-delivered", "tick-anim-read");
       }
-    } else if (currentRank > prevRank && isElementVisible) {
+    } else if (currentRank > prevRank) {
       // Live upgrade while already known and visible: draw 2nd tick and/or ignite read
       if (prevRank === 1 && currentRank >= 2) {
         classesToAdd.push("tick-anim-delivered");
@@ -81,11 +79,12 @@ const MessageTicks = memo(({
     setSettledTickRank(storeKey, currentRank);
     prevRankRef.current = currentRank;
 
-    if (classesToAdd.length === 0) return undefined;
+    // Historical rows need no layout read. Each live upgrade draws a
+    // different path, so there is no need to force a reflow to restart it.
+    if (classesToAdd.length === 0 || el.offsetParent === null) return undefined;
 
     if (timerRef.current) clearTimeout(timerRef.current);
     el.classList.remove(...ANIM_CLASSES);
-    void el.offsetWidth;
     el.classList.add(...classesToAdd);
 
     timerRef.current = setTimeout(() => {

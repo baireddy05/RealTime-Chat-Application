@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pulse · Design review</title>
+<style>
+*{box-sizing:border-box} body{margin:0;color:#ecfaff;background:#081721;font:15px/1.5 system-ui,sans-serif}
+main{display:grid;grid-template-columns:244px 1fr;max-width:1720px;margin:auto;min-height:100dvh}
+aside{padding:26px 18px;background:#112631}h1{font-size:28px;margin:0;letter-spacing:-.04em}
+h1 span{color:#82f1dc;font-weight:500;font-size:14px;letter-spacing:0;margin-left:8px}
+nav{display:flex;gap:6px;margin:22px 0 14px}button{font:inherit;color:inherit;padding:9px 14px;border-radius:14px;border:0;cursor:pointer;background:transparent;text-align:left}
+nav button{flex:1;text-align:center;background:#ffffff12;font-weight:600}
+button:hover{background:#ffffff12}button[aria-pressed=true]{background:#214852;color:#91ffdc}
+nav button[aria-pressed=true]{background:#96f5dd;color:#062829}
+section{display:flex;flex-direction:column;gap:2px}p{font-size:13px;color:#b0cbd4;margin:20px 6px}
+article{padding:24px;display:grid;place-items:center;background:radial-gradient(ellipse at 55% 48%,#1d4250,transparent 70%)}
+img{display:block;max-width:100%;max-height:calc(100dvh - 48px);border-radius:19px;box-shadow:0 0 0 1px #ffffff24,0 18px 55px #0004}
+a{min-width:0;cursor:zoom-in}button:focus-visible,a:focus-visible{outline:2px solid #93ffe1}
+@media(max-width:800px){main{display:block}aside{padding:10px 14px}h1{font-size:22px}nav{margin:8px 0}section{flex-direction:row;overflow:auto}button{flex:none}p{margin:8px 0}article{padding:10px}img{max-height:calc(100dvh - 216px)}}
+</style>
+<main>
+<aside><h1>Pulse <span>Design review</span></h1>
+<nav aria-label="Format"></nav><section aria-label="Screens"></section>
+<p>Local Chrome captures with sample data. Phone views use mobile emulation. Select an image for full size.</p></aside>
+<article><a><img alt="Preview"></a></article>
+</main>
+<script>
+const shots={"Phone":{"Conversation":"pulse-chat-phone","Daylight":"pulse-day-phone","Inbox":"pulse-inbox-phone","Options":"pulse-options-phone","Theme preview":"glass-preview-phone","Colors":"glass-colors-phone","Voice call":"voice390","Incoming call":"incoming390","Message actions":"actions390","Attachments":"attachments390","Welcome":"pulse-welcome-phone"},"Web":{"Conversation":"pulse-chat-web","Daylight":"pulse-day-web","Inbox":"pulse-inbox-web","Options":"pulse-options-web","Theme preview":"glass-preview-web","Colors":"glass-colors-web","Groups":"web-groups","Updates":"web-updates","Calls":"web-calls","Sign in":"web-login","Welcome":"pulse-welcome-web"}};
+let format="Phone",screen="Conversation";
+function choices(parent,values,selected,action){
+ const node=document.querySelector(parent);
+ node.replaceChildren(...values.map(value=>{
+   const b=document.createElement('button'); b.textContent=value;
+   b.setAttribute("aria-pressed",value===selected);
+   b.onclick=()=>{action(value);draw();document.querySelector(parent+' [aria-pressed=true]').focus()};
+   return b;
+ }));
+}
+function draw(){
+ choices('nav',Object.keys(shots),format,v=>{format=v;if(!shots[v][screen])screen="Conversation"});
+ choices('section',Object.keys(shots[format]),screen,v=>screen=v);
+ const img=document.querySelector("img");
+ img.src=shots[format][screen]+".png"; img.alt=format+" · "+screen;
+ img.parentElement.href=img.src;
+}
+draw();
+</script>
+</html>

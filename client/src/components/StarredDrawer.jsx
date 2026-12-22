@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import { useEffect } from "react";
 import { X, Star, Loader, ExternalLink, Trash2, Paperclip } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
@@ -14,7 +15,8 @@ const formatStarredDate = (value) => {
 };
 
 const StarredDrawer = ({ onClose, onJumpToMessage }) => {
-  useBackHandler(true, onClose, "starred-drawer");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "starred-drawer");
   const {
     selectedChat,
     starredMessages,
@@ -34,12 +36,12 @@ const StarredDrawer = ({ onClose, onJumpToMessage }) => {
 
   return (
     <div
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex justify-end animate-backdropIn"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex justify-end motion-panel"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="Starred" role="dialog" aria-modal="true" aria-label="Starred" className="w-full max-w-sm sm:max-w-md bg-[var(--glass-heavy-opaque)] h-full sm:h-auto sm:max-h-[92dvh] sm:m-3 sm:rounded-3xl shadow-glass border-l sm:border border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main overflow-hidden"
+        data-panel="Starred" role="dialog" aria-modal="true" aria-label="Starred" className="w-full max-w-sm sm:max-w-md bg-[var(--glass-heavy-opaque)] h-full sm:h-auto sm:max-h-[92dvh] sm:m-3 sm:rounded-3xl shadow-glass border-l sm:border border-[var(--glass-border)] flex flex-col text-theme-main overflow-hidden"
       >
         {/* Header */}
         <div className="px-4 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-[var(--glass-divider)] flex items-center justify-between bg-[var(--glass-header)] flex-shrink-0">
@@ -56,7 +58,7 @@ const StarredDrawer = ({ onClose, onJumpToMessage }) => {
           </div>
 
           <button
-            onClick={onClose}
+            onClick={dismiss}
             className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors shrink-0"
             title="Close"
           >

@@ -120,13 +120,12 @@ export function useSlidingIndicator(
 
   // A stable reference width lets CSS interpolate position and extent as one
   // transform, including when the user selects another tab during the slide.
-  const underline = selectorAttr === "data-settings-tab";
   const { width, height, left, top } = indicator;
   const style = {
     width: 64,
-    height: underline ? 2 : height,
+    height,
     transformOrigin: "left top",
-    transform: `translate3d(${left}px, ${underline ? top + height - 2 : top}px, 0) scaleX(${width / 64})`,
+    transform: `translate3d(${left}px, ${top}px, 0) scaleX(${width / 64})`,
   };
   return { ...indicator, style };
 }

@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import { useEffect, useState } from "react";
 import { useChatStore } from "../store/useChatStore";
 import { X, Clock, Trash2, Calendar, Loader, BellRing, ExternalLink } from "lucide-react";
@@ -32,7 +33,8 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
     // changes on unrelated store updates and used to refire these fetches.
   }, [isOpen, selectedChat?.id, selectedChat?.type, getScheduledMessages, getReminders]);
 
-  useBackHandler(isOpen, onClose, "scheduled-messages-modal");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(isOpen, dismiss, "scheduled-messages-modal");
 
   if (!isOpen) return null;
 
@@ -71,11 +73,11 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
 
   return (
     <div 
-      className="panel-overlay panel-sheet fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-backdrop)] animate-backdropIn"
-      onClick={onClose}
+      ref={panelRef} className="panel-overlay panel-sheet fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--modal-backdrop)] motion-panel"
+      onClick={dismiss}
     >
       <div
-        data-panel="ScheduledMessages" role="dialog" aria-modal="true" aria-label="Scheduled Messages" className="w-full max-w-md bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[80vh] animate-scaleIn smooth-gpu"
+        data-panel="ScheduledMessages" role="dialog" aria-modal="true" aria-label="Scheduled Messages" className="w-full max-w-md bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[80vh] smooth-gpu"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -92,7 +94,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
             </div>
           </div>
           <button aria-label="Close"
-            onClick={onClose}
+            onClick={dismiss}
             className="p-1.5 rounded-full hover:bg-[var(--glass-hover)] text-theme-muted hover:text-theme-main transition-colors"
           >
             <X size={17} />
@@ -218,7 +220,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
         {/* Footer */}
         <div className="px-5 py-3 border-t border-[var(--glass-border)] flex justify-end">
           <button
-            onClick={onClose}
+            onClick={dismiss}
             className="px-4 py-1.5 rounded-xl bg-accent-primary text-white text-[12px] font-medium hover:bg-accent-primary/90 transition-all shadow"
           >
             Close

@@ -631,7 +631,7 @@ const MessageBubble = memo(({
                     : isCleanPhotoCard
                     ? "p-1.5"
                     : "py-2 px-3.5"
-                } ${bubbleRadius} relative group/bubble transition-[box-shadow,border-color,opacity,transform] duration-150 w-fit max-w-full min-w-0 ${
+                } ${bubbleRadius} relative group/bubble transition-[border-color,opacity,transform] duration-150 w-fit max-w-full min-w-0 ${
                   message.isDeleted
                     ? "bg-black/[0.04] dark:bg-white/[0.04] border border-[var(--glass-border)] text-theme-muted italic"
                     : isMine && !isTransparentBubble

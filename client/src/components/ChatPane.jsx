@@ -1,13 +1,13 @@
 import { orderedMessages } from "../lib/messageSync";
 import { useCompactLayout } from "../hooks/useCompactLayout";
 import { useMobileKeyboard } from "../hooks/useMobileKeyboard";
-import { useExitMotion } from "../hooks/useExitMotion";
-import { scrollBehavior } from "../lib/motion";
+import ThreadMenu from "./ThreadMenu";
+import { prefersReducedMotion, scrollBehavior } from "../lib/motion";
 import { ChevronLeft } from "lucide-react";
 import PulseBackdrop from "./PulseBackdrop";
 import MessageSheet from "./MessageSheet";
 import { startTransition, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, memo, Suspense } from "react";
-import { createPortal } from "react-dom";
+import { Virtuoso } from "react-virtuoso";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
@@ -16,31 +16,28 @@ import { useGroupCallStore } from "../store/useGroupCallStore";
 import ChatAvatar from "./ChatAvatar";
 import MessageInput from "./MessageInput";
 import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
+import { lazyPanel } from "./lazyPanel";
 // Modals and secondary drawers are code-split to keep ChatPane initial mount fast and lean
 const MediaViewer = lazyWithRetry(() => import("./MediaViewer"));
-const ForwardModal = lazyWithRetry(() => import("./ForwardModal"));
-const StarredDrawer = lazyWithRetry(() => import("./StarredDrawer"));
-const TasksDrawer = lazyWithRetry(() => import("./TasksDrawer"));
-const GroupInfoModal = lazyWithRetry(() => import("./GroupInfoModal"));
-const ContactInfoModal = lazyWithRetry(() => import("./ContactInfoModal"));
+const ForwardModal = lazyPanel(() => import("./ForwardModal"));
+const TasksDrawer = lazyPanel(() => import("./TasksDrawer"));
+const GroupInfoModal = lazyPanel(() => import("./GroupInfoModal"));
+const ContactInfoModal = lazyPanel(() => import("./ContactInfoModal"));
 const EmojiPicker = lazyWithRetry(() => import("emoji-picker-react"));
-const QuickNotesDrawer = lazyWithRetry(() => import("./QuickNotesDrawer"));
-const ScheduledMessagesModal = lazyWithRetry(() => import("./ScheduledMessagesModal"));
-const ChatThemeModal = lazyWithRetry(() => import("./ChatThemeModal"));
-const ThreadDrawer = lazyWithRetry(() => import("./ThreadDrawer"));
-const MessageInfoModal = lazyWithRetry(() => import("./MessageInfoModal"));
-const RemindModal = lazyWithRetry(() => import("./RemindModal"));
+const QuickNotesDrawer = lazyPanel(() => import("./QuickNotesDrawer"));
+const ScheduledMessagesModal = lazyPanel(() => import("./ScheduledMessagesModal"));
+const ThreadDrawer = lazyPanel(() => import("./ThreadDrawer"));
+const MessageInfoModal = lazyPanel(() => import("./MessageInfoModal"));
+const RemindModal = lazyPanel(() => import("./RemindModal"));
 
 const CHAT_LAZY_MODALS = [
   MediaViewer,
   ForwardModal,
-  StarredDrawer,
   TasksDrawer,
   GroupInfoModal,
   ContactInfoModal,
   QuickNotesDrawer,
   ScheduledMessagesModal,
-  ChatThemeModal,
   ThreadDrawer,
   MessageInfoModal,
   RemindModal,
@@ -99,6 +96,7 @@ const formatFileSize = (bytes) => {
 
 // Message list page size for windowing (see visibleMessages below).
 const MESSAGE_PAGE_SIZE = 60;
+const MESSAGE_TRIM_BATCH = 8;
 
 // Leave a few rows beyond a desktop viewport. Recalculate on chat switch,
 // never during keyboard motion.
@@ -128,6 +126,31 @@ const ChatHeader = memo(() => (
   </div>
 ));
 
+const matchKey = (_, message) => message.tempId || message._id;
+const searchParts = { Header: ChatHeader, Footer: () => <div data-thread-end /> };
+
+// The result list has its own scroll position. Its rows can change size as
+// media loads, and jumping across the list must not mount intervening rows.
+function SearchResults({ matches, active, query, renderMessage }) {
+  const list = useRef(null);
+  useLayoutEffect(() => {
+    // Every jump, including wrapping back to zero, must cancel the
+    // virtualizer's pending size correction for the previous result.
+    list.current?.scrollToIndex({ index: active, align: "center" });
+  }, [active, query]);
+  return (
+    <Virtuoso ref={list} data-thread-scroll="" className="custom-scrollbar overscroll-contain"
+      components={searchParts} data={matches} computeItemKey={matchKey}
+      defaultItemHeight={78} increaseViewportBy={160}
+      itemContent={(index, message) => (
+        <div className="flex flex-col" aria-current={index === active ? "true" : undefined}>
+          {renderMessage(message, index, matches)}
+        </div>
+      )}
+    />
+  );
+}
+
 const ChatPane = ({ onBack }) => {
   const theme = useThemeStore((s) => s.theme);
 
@@ -154,14 +177,12 @@ const ChatPane = ({ onBack }) => {
   const setEditingMessage = useChatStore((s) => s.setEditingMessage);
   const forwardingMessage = useChatStore((s) => s.forwardingMessage);
   const setForwardingMessage = useChatStore((s) => s.setForwardingMessage);
-  const isStarredOpen = useChatStore((s) => s.isStarredOpen);
   const setIsStarredOpen = useChatStore((s) => s.setIsStarredOpen);
   const isGroupInfoOpen = useChatStore((s) => s.isGroupInfoOpen);
   const setIsGroupInfoOpen = useChatStore((s) => s.setIsGroupInfoOpen);
   const chatTypers = useChatStore(s => s.typingUsers[selectedChat?.id]);
   const soundMuted = useChatStore((s) => s.soundMuted);
   const toggleSound = useChatStore((s) => s.toggleSound);
-  const isChatThemeOpen = useChatStore((s) => s.isChatThemeOpen);
   const setIsChatThemeOpen = useChatStore((s) => s.setIsChatThemeOpen);
   const effectiveTheme = useChatStore(s => s.getEffectiveChatTheme(selectedChat?.id));
   const themeStyles = useMemo(() => resolveThemeStyles(effectiveTheme, theme !== "light"), [effectiveTheme, theme]);
@@ -182,7 +203,8 @@ const ChatPane = ({ onBack }) => {
   const showAnnouncementsOnly = useChatStore((s) => s.showAnnouncementsOnly);
   const setShowAnnouncementsOnly = useChatStore((s) => s.setShowAnnouncementsOnly);
   const authUser = useAuthStore((s) => s.authUser);
-  const onlineUsers = useAuthStore((s) => s.onlineUsers);
+  const isUserOnline = useAuthStore(s => selectedChat?.type === "user" &&
+    s.onlineUsers.includes((selectedChat.id || selectedChat._id)?.toString()));
   const startCall = useCallStore((s) => s.startCall);
   const activeGroupCalls = useGroupCallStore((s) => s.activeGroupCalls);
   const groupCallState = useGroupCallStore((s) => s.groupCallState);
@@ -191,12 +213,23 @@ const ChatPane = ({ onBack }) => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
+  const searchInput = useRef(null);
+  const clearSearch = useCallback(() => {
+    if (searchInput.current) searchInput.current.value = "";
+    setSearchQuery("");
+    setSearchMatchIndex(0);
+  }, []);
+  const closeSearch = useCallback(() => {
+    setIsSearchOpen(false);
+    clearSearch();
+  }, [clearSearch]);
   const compact = useCompactLayout();
   const mentionNames = useMemo(() => selectedChat?.type === "room"
     ? (selectedChat.members || []).map(member => member?.username).filter(Boolean)
     : [], [selectedChat]);
   const [visibleCount, setVisibleCount] = useState(() => openingRowCount(compact));
   const historyAnchor = useRef(null);
+  const restoreScroll = useRef(false);
   const pendingJump = useRef(null);
   const currentHistory = useRef([]);
   const [fullReactionPickerMsgId, setFullReactionPickerMsgId] = useState(null);
@@ -206,8 +239,7 @@ const ChatPane = ({ onBack }) => {
 
   const scrollerElementRef = useRef(null);
   const messagesContainerRef = useRef(null);
-  const chatOptionsRef = useRef(null);
-  const chatOptionsMenuRef = useRef(null);
+  const messageStackRef = useRef(null);
   const isAtBottomRef = useRef(true);
   const [countWhenScrolledUp, setCountWhenScrolledUp] = useState(null);
   // Load on first use and keep the selected note when the drawer closes.
@@ -230,8 +262,6 @@ const ChatPane = ({ onBack }) => {
   const [contactInfoUserId, setContactInfoUserId] = useState(null);
   const [remindMessage, setRemindMessage] = useState(null);
   const [taskPrefill, setTaskPrefill] = useState(null);
-  const [showChatOptions, setShowChatOptions] = useState(false);
-  const renderChatOptions = useExitMotion(showChatOptions, chatOptionsMenuRef, "scale(.965)");
   const [hasNotificationPermission, setHasNotificationPermission] = useState(
     notificationManager.hasPermission()
   );
@@ -269,45 +299,9 @@ const ChatPane = ({ onBack }) => {
   };
 
   // Mobile Back Navigation handlers for ChatPane overlays
-  useBackHandler(!!forwardingMessage, () => setForwardingMessage(null), "chat-modal-forward");
-  useBackHandler(!!bulkForwardMessages, () => setBulkForwardMessages(null), "chat-modal-bulk-forward");
-  useBackHandler(isGroupInfoOpen, () => setIsGroupInfoOpen(false), "chat-modal-group-info");
-  useBackHandler(!!contactInfoUserId, () => setContactInfoUserId(null), "chat-modal-contact-info");
-  useBackHandler(isScheduledOpen, () => setIsScheduledOpen(false), "chat-modal-scheduled");
-  useBackHandler(isThreadOpen, () => closeThread(), "chat-drawer-thread");
-  useBackHandler(!!infoModalMessage, () => setInfoModalMessage(null), "chat-modal-message-info");
-  useBackHandler(!!remindMessage, () => setRemindMessage(null), "chat-modal-remind");
-  useBackHandler(isTasksOpen, () => setIsTasksOpen(false), "chat-drawer-tasks");
-  useBackHandler(isStarredOpen, () => setIsStarredOpen(false), "chat-drawer-starred");
-  useBackHandler(isChatThemeOpen, () => setIsChatThemeOpen(false), "chat-modal-theme");
-  useBackHandler(isSearchOpen, () => setIsSearchOpen(false), "chat-search-bar");
-  useBackHandler(showChatOptions, () => setShowChatOptions(false), "chat-dropdown-options");
-
+  useBackHandler(isSearchOpen, closeSearch, "chat-search-bar");
   useBackHandler(isSelectionMode, () => setSelectedMessageIds([]), "chat-selection-mode");
 
-  // Close the header options dropdown on outside click / tap, anywhere on
-  // screen. Document-level capture listener (not an overlay div): overlay
-  // divs get clipped to their own pane by ancestor backdrop-filters, so taps
-  // in the sidebar would never dismiss this menu.
-  useEffect(() => {
-    if (!showChatOptions) return;
-    const handlePointerDown = (e) => {
-      if (
-        chatOptionsRef.current &&
-        !chatOptionsRef.current.contains(e.target) &&
-        chatOptionsMenuRef.current &&
-        !chatOptionsMenuRef.current.contains(e.target)
-      ) {
-        setShowChatOptions(false);
-      }
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-    };
-  }, [showChatOptions]);
-
-  useBackHandler(isQuickNotesOpen, () => setIsQuickNotesOpen(false), "chat-quick-notes");
 
   const handleSendNoteToChat = (noteText) => {
     if (!noteText?.trim()) return;
@@ -315,9 +309,6 @@ const ChatPane = ({ onBack }) => {
     setIsQuickNotesOpen(false);
   };
 
-  const onlineUsersSet = useMemo(() => new Set(onlineUsers || []), [onlineUsers]);
-  const selectedUserId = (selectedChat?.id || selectedChat?._id)?.toString();
-  const isUserOnline = selectedChat?.type === "user" && onlineUsersSet.has(selectedUserId);
   // Keep typing status in the header so it never displaces the last row.
   const activeTypers = (chatTypers || []).filter(name => name && name !== authUser?.username);
 
@@ -330,42 +321,14 @@ const ChatPane = ({ onBack }) => {
       return messageText.toLowerCase().includes(q);
     });
   }, [messages, searchQuery]);
+  const searching = Boolean(searchQuery.trim());
+  const activeMatch = Math.min(searchMatchIndex, Math.max(0, searchMatches.length - 1));
 
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
 
   const previousThread = useRef(null);
-
-  const [chatOptionsStyle, setChatOptionsStyle] = useState({
-    position: "fixed",
-    top: "50px",
-    right: "12px",
-    width: "230px",
-    zIndex: 99999,
-  });
-
-  const openChatOptions = (e) => {
-    e.stopPropagation();
-    if (showChatOptions) {
-      setShowChatOptions(false);
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const menuWidth = 230;
-    const padding = 12;
-    const winWidth = typeof window !== "undefined" ? window.innerWidth : 400;
-    const right = rect ? Math.max(padding, winWidth - rect.right) : padding;
-    const top = rect ? rect.bottom + 6 : 50;
-    setChatOptionsStyle({
-      position: "fixed",
-      top: `${top}px`,
-      right: `${right}px`,
-      width: `${menuWidth}px`,
-      zIndex: 99999,
-    });
-    setShowChatOptions(true);
-  };
 
   const isSelectedChatLocked = isChatLockedAnywhere(
     selectedChat?.id,
@@ -383,7 +346,25 @@ const ChatPane = ({ onBack }) => {
   // Resume the rolling window when they return to the bottom.
   const pageEnd = Math.min(countWhenScrolledUp ?? Infinity, displayedMessages.length);
   const unreadBelowCount = displayedMessages.length - pageEnd;
-  const hiddenEarlierCount = searchQuery.trim() ? 0 : Math.max(0, pageEnd - visibleCount);
+  // Keep existing rows at the same coordinates on their composited layer.
+  // Evicting the first row on every append repaints all the rows below it.
+  const [windowEnd, setWindowEnd] = useState(0);
+  const buffered = pageEnd - windowEnd;
+  const resetWindow = !windowEnd || buffered < 0 || buffered >= MESSAGE_TRIM_BATCH * 2;
+  const stableEnd = resetWindow ? pageEnd : windowEnd;
+  const hiddenEarlierCount = searchQuery.trim() ? 0 : Math.max(0, stableEnd - visibleCount);
+  useEffect(() => {
+    if (resetWindow) {
+      setWindowEnd(pageEnd);
+      return;
+    }
+    // Wait for the last bubble to settle, and never trim while reading.
+    if (buffered < MESSAGE_TRIM_BATCH || countWhenScrolledUp !== null || searching) return;
+    const timer = setTimeout(() => {
+      if (isAtBottomRef.current && !openMenuMessageIdRef.current) setWindowEnd(pageEnd);
+    }, 750);
+    return () => clearTimeout(timer);
+  }, [resetWindow, pageEnd, buffered, countWhenScrolledUp, searching]);
   const visibleMessages = useMemo(() => {
     if (searchQuery.trim()) return searchMatches;
     return hiddenEarlierCount ? displayedMessages.slice(hiddenEarlierCount) : displayedMessages;
@@ -392,17 +373,22 @@ const ChatPane = ({ onBack }) => {
   const scrollToBottom = useCallback((behavior = "instant") => {
     const el = scrollerElementRef.current;
     if (!el) return;
-    el.scrollTo({
-      top: el.scrollHeight,
-      behavior: behavior === "smooth" ? scrollBehavior() : "instant",
-    });
+    const motion = behavior === "smooth" ? scrollBehavior() : "instant";
+    const bottom = el.scrollHeight - el.clientHeight;
+    const moving = motion === "smooth" && bottom - el.scrollTop > 24;
+    el.scrollTo({ top: bottom, behavior: motion });
+    // Leave the history window and jump button intact during the scroll.
+    // handleScroll releases both at the bottom, even if the user pauses
+    // or reverses the trip. Dropping rows here would shift the target.
+    if (moving) return;
     isAtBottomRef.current = true;
     setCountWhenScrolledUp(null);
   }, []);
 
   const isUserTouchScrollingRef = useRef(false);
   const lastScrollTop = useRef(0);
-  const bottomOffset = useRef(0);
+  const geometry = useRef({ bottom: 0, height: 0 });
+  const stackMotion = useRef(null);
 
   // Keep a specific bubble in place even when the earlier-messages button
   // disappears or the browser has already applied scroll anchoring.
@@ -416,6 +402,10 @@ const ChatPane = ({ onBack }) => {
     currentHistory.current = displayedMessages;
     const anchor = historyAnchor.current;
     const viewport = scrollerElementRef.current;
+    if (restoreScroll.current && viewport && !isAtBottomRef.current && !pendingJump.current) {
+      viewport.scrollTop = lastScrollTop.current;
+    }
+    restoreScroll.current = searching;
     if (anchor && viewport && viewport.contains(anchor.row)) {
       viewport.scrollTop += anchor.row.getBoundingClientRect().top - anchor.top;
     }
@@ -424,7 +414,7 @@ const ChatPane = ({ onBack }) => {
       highlightMessage(pendingJump.current);
       pendingJump.current = null;
     }
-  }, [visibleCount, displayedMessages, searchQuery, isMessagesLoading]);
+  }, [visibleCount, displayedMessages, searching, isMessagesLoading]);
 
   const scrollToMessage = useCallback((id) => {
     if (highlightMessage(id)) return;
@@ -436,9 +426,9 @@ const ChatPane = ({ onBack }) => {
     isAtBottomRef.current = false;
     setCountWhenScrolledUp(history.length);
     pendingJump.current = id;
-    setSearchQuery("");
+    clearSearch();
     setVisibleCount(count => Math.max(count, history.length - index + 4));
-  }, []);
+  }, [clearSearch]);
 
   // Expand near the top only once scrolling settles. Adding DOM above the
   // viewport during a fling interrupts native momentum on Android WebView.
@@ -451,7 +441,17 @@ const ChatPane = ({ onBack }) => {
     const el = scrollerElementRef.current;
     if (!el) return;
     const top = el.scrollTop;
-    const atBottom = bottomOffset.current - top <= 24;
+    let atBottom = geometry.current.bottom - top <= 24;
+    // Native textarea sizing can clamp scrollTop between two draft heights
+    // before ResizeObserver runs. Leave the pin and the previous height
+    // intact for that callback unless the reader is scrolling away.
+    if (isAtBottomRef.current !== atBottom) {
+      const height = el.clientHeight;
+      if (isAtBottomRef.current && height !== geometry.current.height &&
+          !isUserTouchScrollingRef.current && !historyGesture.current) return;
+      // Trimming older rows after a jump can also clamp the scroll position.
+      atBottom = el.scrollHeight - height - top <= 24;
+    }
     if (isUserTouchScrollingRef.current) historyGesture.current = top < lastScrollTop.current;
     lastScrollTop.current = top;
     clearTimeout(historyTimer.current);
@@ -469,50 +469,119 @@ const ChatPane = ({ onBack }) => {
     startTransition(() => setCountWhenScrolledUp(atBottom ? null : displayedMessages.length));
   };
 
-  // One geometry observer covers keyboard, composer, fonts
-  // and late media. ResizeObserver runs after layout and before the paint.
-  const paneRef = useMobileKeyboard(isSelectedChatLocked, themeStyles, isAtBottomRef);
-  const threadVisible = !isSelectedChatLocked && !isMessagesLoading && visibleMessages.length > 0;
+  // Start from the visible position even if another message arrives, the
+  // composer wraps, or a reply banner opens before the previous move ends.
+  const shiftStack = useCallback((delta, duration) => {
+    const stack = messageStackRef.current;
+    if (!stack?.animate || !delta || prefersReducedMotion()) return;
+    const running = stackMotion.current;
+    const transform = running && getComputedStyle(stack).transform;
+    const carry = transform && transform !== "none" ? new DOMMatrixReadOnly(transform).m42 : 0;
+    const distance = delta + carry;
+    running?.cancel();
+    if (Math.abs(distance) < 1) return;
+    // Clip inside the scroll area. Its parent follows the Android keyboard.
+    const animation = stack.animate([
+      { transform: `translateY(${distance}px)` }, { transform: "none" },
+    ], { duration, easing: "cubic-bezier(.22,.74,.24,1)" });
+    stackMotion.current = animation;
+    animation.onfinish = animation.oncancel = () => {
+      if (stackMotion.current === animation) stackMotion.current = null;
+    };
+  }, []);
+
+  // Read the final size before scrolling. A rolling window can shrink as a
+  // long oldest row leaves it. Its clamped scroll event must see the new bottom.
+  const syncBottom = useCallback(() => {
+    const viewport = scrollerElementRef.current;
+    if (!viewport) return;
+    const height = viewport.clientHeight;
+    const bottom = viewport.scrollHeight - height;
+    geometry.current = { bottom, height };
+    if (openMenuMessageIdRef.current || !isAtBottomRef.current) return;
+    if (bottom - viewport.scrollTop > 1) viewport.scrollTop = bottom;
+  }, []);
+
+  const paneRef = useMobileKeyboard(isSelectedChatLocked, themeStyles, isAtBottomRef, syncBottom);
+  const threadVisible = !searching && !isSelectedChatLocked && !isMessagesLoading && visibleMessages.length > 0;
   useLayoutEffect(() => {
     const viewport = scrollerElementRef.current;
     const content = messagesContainerRef.current;
     if (!viewport || !content) return;
+    // Establish the initial position before the first paint or gesture.
+    // The first observer delivery can arrive after a reader scrolls up.
+    syncBottom();
+    const dock = paneRef.current?.querySelector(":scope > .composer-dock-wrapper");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stop = () => stackMotion.current?.cancel();
+    reduced.addEventListener("change", stop);
+    let dockHeight;
     const observer = new ResizeObserver(() => {
-      // Measure only when the viewport or transcript changes size. During
-      // a fling the scroll handler only needs the current offset.
-      const bottom = viewport.scrollHeight - viewport.clientHeight;
-      bottomOffset.current = bottom;
-      if (openMenuMessageIdRef.current || !isAtBottomRef.current) return;
-      if (bottom - viewport.scrollTop > 1) viewport.scrollTop = bottom;
+      const previousHeight = geometry.current.height;
+      const previousDock = dockHeight;
+      dockHeight = dock?.offsetHeight;
+      syncBottom();
+      // A dock resize takes space from the thread. A viewport resize is
+      // handled by the keyboard instead, never add a second slide to it.
+      const delta = previousHeight - geometry.current.height;
+      if (previousDock && delta && Math.abs(dockHeight - previousDock - delta) <= 1 &&
+          isAtBottomRef.current && !openMenuMessageIdRef.current) {
+        shiftStack(delta, 165);
+      }
     });
     observer.observe(viewport);
     observer.observe(content);
-    return () => observer.disconnect();
-  }, [selectedChat?.id, threadVisible]);
+    return () => {
+      observer.disconnect();
+      reduced.removeEventListener("change", stop);
+      stop();
+      stackMotion.current = null;
+    };
+  }, [selectedChat?.id, threadVisible, syncBottom, shiftStack, paneRef]);
 
   useLayoutEffect(() => {
     const previous = previousThread.current;
-    const latest = messages.at(-1);
+    // While A is being confirmed, B can already be the last visible send.
+    // Use the same order as the rendered list, including pending messages.
+    const latest = displayedMessages.at(-1);
     const chatId = selectedChat?.id;
     if (!threadVisible || !chatId || !latest) {
       previousThread.current = null;
       return;
     }
-    previousThread.current = { chatId, count: messages.length, lastId: latest._id };
-    // The resize observer pins the first page and new bubbles before
-    // paint. Reading scrollHeight here would force a second layout.
+    previousThread.current = { chatId, count: displayedMessages.length, lastId: latest._id };
     if (previous?.chatId !== chatId) return;
-    if (messages.length <= previous.count || previous.lastId === latest._id) return;
+    // A confirmation replaces the pending ID without appending another row.
+    if (displayedMessages.length <= previous.count || previous.lastId === latest._id) return;
 
-    // Animate just the arriving bubble. Moving the entire history promotes
-    // a large layer and also shifts short conversations that never scrolled.
-    const mine = (latest.senderId?._id ?? latest.senderId) === authUser?._id;
-    if (!mine && isAtBottomRef.current && previous.lastId === messages.at(-2)?._id) {
-      document.getElementById("msg-" + latest._id)
-        ?.querySelector('[data-bubble="in"]')?.classList.add("animate-incoming-glide");
+    const mine = latest.isOptimistic || (latest.senderId?._id ?? latest.senderId) === authUser?._id;
+    if (mine) {
+      // Make room for the outgoing row once, before paint. Animating the
+      // entire history here also moves every already-visible text glyph.
+      // The new bubble owns the send animation, even during rapid sends.
+      stackMotion.current?.cancel();
+      stackMotion.current = null;
+      if (isAtBottomRef.current) syncBottom();
+      else scrollToBottom("smooth");
+      return;
     }
-    if (mine && !isAtBottomRef.current) scrollToBottom("smooth");
-  }, [messages, threadVisible, selectedChat?.id, authUser?._id, scrollToBottom]);
+    const appended = displayedMessages.at(-2)?._id === previous.lastId;
+    if (appended && isAtBottomRef.current && !openMenuMessageIdRef.current) {
+      const stack = messageStackRef.current;
+      const before = document.getElementById("msg-" + previous.lastId);
+      const after = document.getElementById("msg-" + latest._id);
+      const oldHeight = geometry.current.height;
+      if (!stack?.animate || !oldHeight || !stack.contains(before) || !stack.contains(after) || prefersReducedMotion()) {
+        syncBottom();
+        return;
+      }
+      // The top row may have been discarded as the new message arrived.
+      after.querySelector('[data-bubble="in"]')?.classList.add("animate-incoming-glide");
+      const added = after.getBoundingClientRect().bottom - before.getBoundingClientRect().bottom;
+      syncBottom();
+      shiftStack(added + oldHeight - geometry.current.height, 185);
+    }
+  }, [displayedMessages, threadVisible, selectedChat?.id, authUser?._id, scrollToBottom, syncBottom, shiftStack]);
 
   // Explicit navigation (e.g. a reminder), independent of socket delivery.
   useEffect(() => {
@@ -546,10 +615,7 @@ const ChatPane = ({ onBack }) => {
       historyGesture.current = false;
       pendingJump.current = null;
       isAtBottomRef.current = true;
-      setIsSearchOpen(false);
-      setSearchQuery("");
-      setSearchMatchIndex(0);
-      setShowChatOptions(false);
+      closeSearch();
       setContactInfoUserId(null);
       setOpenMenuMessageId(null);
       setFullReactionPickerMsgId(null);
@@ -557,7 +623,7 @@ const ChatPane = ({ onBack }) => {
       setSelectedMessageIds([]);
       dragCounterRef.current = 0;
     }
-  }, [selectedChat?.id, compact]);
+  }, [selectedChat?.id, compact, closeSearch]);
 
   const handleStartCall = (type) => {
     if (!selectedChat) return;
@@ -687,19 +753,16 @@ const ChatPane = ({ onBack }) => {
 
   const handleNextMatch = () => {
     if (searchMatches.length === 0) return;
-    const next = (searchMatchIndex + 1) % searchMatches.length;
-    setSearchMatchIndex(next);
-    scrollToMessage(searchMatches[next]._id);
+    setSearchMatchIndex((activeMatch + 1) % searchMatches.length);
   };
 
   const handlePrevMatch = () => {
     if (searchMatches.length === 0) return;
-    const prev = (searchMatchIndex - 1 + searchMatches.length) % searchMatches.length;
-    setSearchMatchIndex(prev);
-    scrollToMessage(searchMatches[prev]._id);
+    setSearchMatchIndex((activeMatch - 1 + searchMatches.length) % searchMatches.length);
   };
 
   const handleSearchKeyDown = (e) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
       if (e.shiftKey) {
@@ -708,9 +771,7 @@ const ChatPane = ({ onBack }) => {
         handleNextMatch();
       }
     } else if (e.key === "Escape") {
-      setIsSearchOpen(false);
-      setSearchQuery("");
-      setSearchMatchIndex(0);
+      closeSearch();
     }
   };
 
@@ -913,6 +974,45 @@ const ChatPane = ({ onBack }) => {
     triggerBlobDownload(blob, `pulse-chat-${cleanName}-${dateStr}.txt`);
   };
 
+  const renderMessage = (message, index, currentList) => (
+    <MessageBubble
+      compact={compact}
+      mentionNames={mentionNames}
+      key={message.tempId || message._id || `${message.createdAt || index}-${index}`}
+      message={message}
+      prevMessage={currentList[index - 1]}
+      nextMessage={currentList[index + 1]}
+      authUser={authUser}
+      selectedChat={selectedChat}
+      searchQuery={searchQuery}
+      isMenuOpen={openMenuMessageId === message._id}
+      setOpenMenuMessageId={setOpenMenuMessageId}
+      setFullReactionPickerMsgId={setFullReactionPickerMsgId}
+      reactToMessage={reactToMessage}
+      setReplyingTo={setReplyingTo}
+      toggleStarMessage={toggleStarMessage}
+      setEditingMessage={setEditingMessage}
+      deleteMessage={setMessageToDelete}
+      forwardMessage={setForwardingMessage}
+      setRemindMessage={setRemindMessage}
+      onCreateTask={(message) => { setTaskPrefill(message); setIsTasksOpen(true); }}
+      togglePinMessage={togglePinMessage}
+      openMessageInfo={setInfoModalMessage}
+      setActiveMedia={setActiveMedia}
+      setDownloadingFileId={setDownloadingFileId}
+      downloadingFileId={downloadingFileId}
+      downloadFile={downloadFile}
+      scrollToMessage={scrollToMessage}
+      isSelectionMode={isSelectionMode}
+      isSelected={selectedMessageIds.includes(message._id)}
+      toggleSelection={(id) => {
+        setSelectedMessageIds(prev =>
+          prev.includes(id) ? prev.filter(mid => mid !== id) : [...prev, id]
+        );
+      }}
+    />
+  );
+
   const isSavedMessages = selectedChat.type === "user" &&
     (selectedChat.id || selectedChat._id)?.toString() === (authUser?._id || authUser?.id)?.toString();
   const conversationAvatar = (
@@ -1010,11 +1110,7 @@ const ChatPane = ({ onBack }) => {
           <div className="flex items-center gap-2 w-full animate-fadeIn">
             <button
               type="button"
-              onClick={() => {
-                setIsSearchOpen(false);
-                setSearchQuery("");
-                setSearchMatchIndex(0);
-              }}
+              onClick={closeSearch}
               className="w-9 h-9 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-95 transition-all shrink-0 cursor-pointer"
               title="Close search"
             >
@@ -1025,10 +1121,13 @@ const ChatPane = ({ onBack }) => {
               <input
                 type="text"
                 placeholder="Search in conversation..."
-                value={searchQuery}
+                ref={searchInput}
                 onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setSearchMatchIndex(0);
+                  const value = e.target.value;
+                  startTransition(() => {
+                    setSearchQuery(value);
+                    setSearchMatchIndex(0);
+                  });
                 }}
                 onKeyDown={handleSearchKeyDown}
                 autoFocus
@@ -1037,7 +1136,7 @@ const ChatPane = ({ onBack }) => {
               {searchQuery && (
                 <div className="flex items-center gap-1 shrink-0">
                   <span className="text-[10.5px] font-mono tabular-nums px-1.5 py-0.5 rounded-full bg-[var(--glass-hover)] text-theme-muted select-none">
-                    {searchMatches.length > 0 ? `${searchMatchIndex + 1}/${searchMatches.length}` : "0"}
+                    {searchMatches.length > 0 ? `${activeMatch + 1}/${searchMatches.length}` : "0"}
                   </span>
                   {searchMatches.length > 0 && (
                     <div className="flex items-center gap-0.5">
@@ -1061,10 +1160,8 @@ const ChatPane = ({ onBack }) => {
                   )}
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setSearchMatchIndex(0);
-                    }}
+                    aria-label="Clear conversation search"
+                    onClick={clearSearch}
                     className="p-1 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                   >
                     <X size={13} />
@@ -1187,218 +1284,189 @@ const ChatPane = ({ onBack }) => {
                 <span className="material-symbols-outlined text-[18px]">task_alt</span>
               </button>
 
-          <div className="relative" ref={chatOptionsRef}>
-            <button
-              onClick={openChatOptions}
-              className={`w-8 h-8 rounded-full flex items-center justify-center bouncy-icon cursor-pointer ${
-                showChatOptions
-                  ? "bg-accent-primary/15 text-accent-primary"
-                  : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
-              }`}
-              aria-label="Thread details" title="Thread details"
-              type="button"
-            >
-              <span className="material-symbols-outlined text-[18px]">more_vert</span>
-            </button>
-            {renderChatOptions && typeof document !== "undefined" && createPortal(
-                <>
-                  <div
-                    inert={!showChatOptions} className="chat-menu-scrim fixed inset-0 z-[99998] bg-black/40 animate-backdropIn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowChatOptions(false);
+          <ThreadMenu key={selectedChat.id}>
+            {closeMenu => (
+              <>
+                {selectedChat.type === "room" && (
+                  <button
+                    onClick={() => {
+                      setIsGroupInfoOpen(true);
+                      closeMenu();
                     }}
-                  />
-                  <div
-                    ref={chatOptionsMenuRef} inert={!showChatOptions} data-chat-menu=""
-                    className="rounded-2xl text-theme-main py-1.5 animate-scaleIn smooth-gpu text-[13px] overflow-hidden"
-                    style={chatOptionsStyle}
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
+                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
                   >
-                  {selectedChat.type === "room" && (
+                    <Info size={14} className="text-accent-primary" /> Group Info
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setIsStarredOpen(true);
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
+                >
+                  <Star size={14} className="text-accent-primary" /> Starred Messages
+                </button>
+                <button
+                  onClick={() => {
+                    setIsSearchOpen(true);
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
+                >
+                  <Search size={14} className="text-theme-muted" /> Find in Chat
+                </button>
+                <button
+                  onClick={() => {
+                    setIsQuickNotesOpen(true);
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors lg:hidden"
+                >
+                  <StickyNote size={14} className="text-amber-500" /> Scratchpad & Notes
+                </button>
+                <button
+                  onClick={() => {
+                    setIsTasksOpen(true);
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors lg:hidden"
+                >
+                  <span className="material-symbols-outlined text-[15px] text-accent-primary">task_alt</span> Tasks
+                </button>
+
+                <div className="h-px bg-[var(--glass-border)] my-1" />
+
+                {/* Sound FX Toggle */}
+                <button
+                  onClick={() => {
+                    toggleSound();
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center justify-between text-theme-main transition-colors"
+                >
+                  <div className="flex items-center gap-2.5">
+                    {soundMuted ? (
+                      <VolumeX size={14} className="text-red-400" />
+                    ) : (
+                      <Volume2 size={14} className="text-accent-primary" />
+                    )}
+                    <span>{soundMuted ? "Unmute Sound FX" : "Mute Sound FX"}</span>
+                  </div>
+                  <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${soundMuted ? "bg-red-500/15 text-red-400" : "bg-accent-primary/15 text-accent-primary"}`}>
+                    {soundMuted ? "Off" : "On"}
+                  </span>
+                </button>
+
+                {/* Desktop Push Notifications */}
+                <button
+                  onClick={() => {
+                    handleToggleNotifications();
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center justify-between text-theme-main transition-colors"
+                >
+                  <div className="flex items-center gap-2.5">
+                    {hasNotificationPermission ? (
+                      <Bell size={14} className="text-accent-primary" />
+                    ) : (
+                      <BellOff size={14} className="text-theme-muted" />
+                    )}
+                    <span>Desktop Alerts</span>
+                  </div>
+                  <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${hasNotificationPermission ? "bg-status-online/15 text-status-online" : "bg-[var(--glass-hover)] text-theme-muted"}`}>
+                    {hasNotificationPermission ? "Enabled" : "Off"}
+                  </span>
+                </button>
+
+                {/* Chat Theme Option */}
+                <button
+                  onClick={() => {
+                    setIsChatThemeOpen(true);
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors cursor-pointer"
+                >
+                  <Palette size={14} className="text-accent-primary" /> Chat Theme
+                </button>
+
+                <button
+                  onClick={async () => {
+                    const success = await toggleArchiveChat(selectedChat.id);
+                    if (success) {
+                      closeMenu();
+                      onBack?.();
+                    }
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px] text-accent-primary leading-none">archive</span>
+                  {archivedChats.includes((selectedChat.id)?.toString()) ? "Unarchive Chat" : "Archive Chat"}
+                </button>
+
+                {/* Scheduled Messages Option */}
+                <button
+                  onClick={() => {
+                    setIsScheduledOpen(true);
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
+                >
+                  <Clock size={14} className="text-accent-primary" /> Scheduled Messages
+                </button>
+
+                {/* Chat History Export */}
+                <div className="px-3.5 pt-2 pb-1 text-[10px] font-bold text-theme-muted uppercase tracking-wider">
+                  Export Chat
+                </div>
+                <button
+                  onClick={() => {
+                    handleExportChat("html");
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2 text-theme-main hover:text-accent-primary transition-colors text-xs"
+                >
+                  <DownloadCloud size={13} className="text-accent-primary" />
+                  <span>Export Styled HTML</span>
+                </button>
+                <button
+                  onClick={() => {
+                    handleExportChat("json");
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2 text-theme-main hover:text-accent-primary transition-colors text-xs"
+                >
+                  <FileCode size={13} className="text-accent-primary" />
+                  <span>Export JSON Data</span>
+                </button>
+                <button
+                  onClick={() => {
+                    handleExportChat("txt");
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2 text-theme-main hover:text-accent-primary transition-colors text-xs"
+                >
+                  <FileText size={13} className="text-zinc-400" />
+                  <span>Export Plain Text (.txt)</span>
+                </button>
+
+                {pinnedMessages.length > 0 && (
+                  <>
+                    <div className="h-px bg-[var(--glass-border)] my-1" />
                     <button
                       onClick={() => {
-                        setIsGroupInfoOpen(true);
-                        setShowChatOptions(false);
+                        scrollToMessage(pinnedMessages[0]._id);
+                        closeMenu();
                       }}
                       className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
                     >
-                      <Info size={14} className="text-accent-primary" /> Group Info
+                      <Pin size={14} className="text-accent-primary" /> Pinned ({pinnedMessages.length})
                     </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      setIsStarredOpen(true);
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
-                  >
-                    <Star size={14} className="text-accent-primary" /> Starred Messages
-                  </button>
-                  <button
-                    onClick={() => {
-                      setIsSearchOpen(true);
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
-                  >
-                    <Search size={14} className="text-theme-muted" /> Find in Chat
-                  </button>
-                  <button
-                    onClick={() => {
-                      setIsQuickNotesOpen(true);
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors lg:hidden"
-                  >
-                    <StickyNote size={14} className="text-amber-500" /> Scratchpad & Notes
-                  </button>
-                  <button
-                    onClick={() => {
-                      setIsTasksOpen(true);
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors lg:hidden"
-                  >
-                    <span className="material-symbols-outlined text-[15px] text-accent-primary">task_alt</span> Tasks
-                  </button>
-
-                  <div className="h-px bg-[var(--glass-border)] my-1" />
-
-                  {/* Sound FX Toggle */}
-                  <button
-                    onClick={() => {
-                      toggleSound();
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center justify-between text-theme-main transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      {soundMuted ? (
-                        <VolumeX size={14} className="text-red-400" />
-                      ) : (
-                        <Volume2 size={14} className="text-accent-primary" />
-                      )}
-                      <span>{soundMuted ? "Unmute Sound FX" : "Mute Sound FX"}</span>
-                    </div>
-                    <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${soundMuted ? "bg-red-500/15 text-red-400" : "bg-accent-primary/15 text-accent-primary"}`}>
-                      {soundMuted ? "Off" : "On"}
-                    </span>
-                  </button>
-
-                  {/* Desktop Push Notifications */}
-                  <button
-                    onClick={() => {
-                      handleToggleNotifications();
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center justify-between text-theme-main transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      {hasNotificationPermission ? (
-                        <Bell size={14} className="text-accent-primary" />
-                      ) : (
-                        <BellOff size={14} className="text-theme-muted" />
-                      )}
-                      <span>Desktop Alerts</span>
-                    </div>
-                    <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${hasNotificationPermission ? "bg-status-online/15 text-status-online" : "bg-[var(--glass-hover)] text-theme-muted"}`}>
-                      {hasNotificationPermission ? "Enabled" : "Off"}
-                    </span>
-                  </button>
-
-                  {/* Chat Theme Option */}
-                  <button
-                    onClick={() => {
-                      setIsChatThemeOpen(true);
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors cursor-pointer"
-                  >
-                    <Palette size={14} className="text-accent-primary" /> Chat Theme
-                  </button>
-
-                  <button
-                    onClick={async () => {
-                      const success = await toggleArchiveChat(selectedChat.id);
-                      if (success) {
-                        setShowChatOptions(false);
-                        onBack?.();
-                      }
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
-                  >
-                    <span className="material-symbols-outlined text-[16px] text-accent-primary leading-none">archive</span> 
-                    {archivedChats.includes((selectedChat.id)?.toString()) ? "Unarchive Chat" : "Archive Chat"}
-                  </button>
-
-                  {/* Scheduled Messages Option */}
-                  <button
-                    onClick={() => {
-                      setIsScheduledOpen(true);
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
-                  >
-                    <Clock size={14} className="text-accent-primary" /> Scheduled Messages
-                  </button>
-
-                  {/* Chat History Export */}
-                  <div className="px-3.5 pt-2 pb-1 text-[10px] font-bold text-theme-muted uppercase tracking-wider">
-                    Export Chat
-                  </div>
-                  <button
-                    onClick={() => {
-                      handleExportChat("html");
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2 text-theme-main hover:text-accent-primary transition-colors text-xs"
-                  >
-                    <DownloadCloud size={13} className="text-accent-primary" />
-                    <span>Export Styled HTML</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      handleExportChat("json");
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2 text-theme-main hover:text-accent-primary transition-colors text-xs"
-                  >
-                    <FileCode size={13} className="text-accent-primary" />
-                    <span>Export JSON Data</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      handleExportChat("txt");
-                      setShowChatOptions(false);
-                    }}
-                    className="w-full px-3.5 py-2 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2 text-theme-main hover:text-accent-primary transition-colors text-xs"
-                  >
-                    <FileText size={13} className="text-zinc-400" />
-                    <span>Export Plain Text (.txt)</span>
-                  </button>
-
-                  {pinnedMessages.length > 0 && (
-                    <>
-                      <div className="h-px bg-[var(--glass-border)] my-1" />
-                      <button
-                        onClick={() => {
-                          scrollToMessage(pinnedMessages[0]._id);
-                          setShowChatOptions(false);
-                        }}
-                        className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors"
-                      >
-                        <Pin size={14} className="text-accent-primary" /> Pinned ({pinnedMessages.length})
-                      </button>
-                    </>
-                  )}
-                </div>
-              </>,
-              document.body
+                  </>
+                )}
+              </>
             )}
-          </div>
+          </ThreadMenu>
         </div>
         </>
       )}
@@ -1571,7 +1639,7 @@ const ChatPane = ({ onBack }) => {
       {/* Messages */}
       <div className="thread-transcript flex-1 min-h-0 flex flex-col overflow-hidden relative w-full" data-empty={messages.length === 0}>
         {isMessagesLoading ? (
-          <div className="flex-1 flex flex-col justify-end px-4 sm:px-6 md:px-8 py-6 gap-3 select-none">
+          <div role="status" className="thread-loading flex-1 flex flex-col justify-end px-4 sm:px-6 md:px-8 py-6 gap-3 select-none">
             <div className="w-[54%] sm:w-[38%] h-12 rounded-[20px] rounded-bl-[6px] bg-black/[0.05] dark:bg-white/[0.06] animate-pulse" />
             <div className="self-end w-[48%] sm:w-[34%] h-10 rounded-[20px] rounded-br-[6px] bg-accent-primary/15 animate-pulse" />
             <div className="w-[62%] sm:w-[44%] h-14 rounded-[20px] rounded-bl-[6px] bg-black/[0.05] dark:bg-white/[0.06] animate-pulse" />
@@ -1614,6 +1682,8 @@ const ChatPane = ({ onBack }) => {
               </div>
             )}
           </div>
+        ) : searching ? (
+          <SearchResults matches={searchMatches} active={activeMatch} query={searchQuery} renderMessage={renderMessage} />
         ) : (
           <div
             ref={scrollerElementRef}
@@ -1639,7 +1709,7 @@ const ChatPane = ({ onBack }) => {
             style={{ overflowAnchor: countWhenScrolledUp === null ? "none" : "auto" }}
           >
             <div ref={messagesContainerRef} className="mt-auto flex flex-col w-full shrink-0 overflow-clip">
-              <div key={selectedChat.id} className="flex flex-col w-full">
+              <div key={selectedChat.id} ref={messageStackRef} data-message-stack="" className="flex flex-col w-full">
                 <ChatHeader />
                 {hiddenEarlierCount > 0 && (
                   <div className="flex items-center justify-center py-2">
@@ -1653,44 +1723,7 @@ const ChatPane = ({ onBack }) => {
                   </div>
                 )}
                 <div className="flex flex-col min-h-0 w-full pb-3.5">
-                {visibleMessages.map((message, index, currentList) => (
-                  <MessageBubble
-                    compact={compact}
-                    mentionNames={mentionNames}
-                    key={message.tempId || message._id || `${message.createdAt || index}-${index}`}
-                    message={message}
-                    prevMessage={currentList[index - 1]}
-                    nextMessage={currentList[index + 1]}
-                    authUser={authUser}
-                    selectedChat={selectedChat}
-                    searchQuery={searchQuery}
-                    isMenuOpen={openMenuMessageId === message._id}
-                    setOpenMenuMessageId={setOpenMenuMessageId}
-                    setFullReactionPickerMsgId={setFullReactionPickerMsgId}
-                    reactToMessage={reactToMessage}
-                    setReplyingTo={setReplyingTo}
-                    toggleStarMessage={toggleStarMessage}
-                    setEditingMessage={setEditingMessage}
-                    deleteMessage={setMessageToDelete}
-                    forwardMessage={setForwardingMessage}
-                    setRemindMessage={setRemindMessage}
-                    onCreateTask={(message) => { setTaskPrefill(message); setIsTasksOpen(true); }}
-                    togglePinMessage={togglePinMessage}
-                    openMessageInfo={setInfoModalMessage}
-                    setActiveMedia={setActiveMedia}
-                    setDownloadingFileId={setDownloadingFileId}
-                    downloadingFileId={downloadingFileId}
-                    downloadFile={downloadFile}
-                    scrollToMessage={scrollToMessage}
-                    isSelectionMode={isSelectionMode}
-                    isSelected={selectedMessageIds.includes(message._id)}
-                    toggleSelection={(id) => {
-                      setSelectedMessageIds(prev => 
-                        prev.includes(id) ? prev.filter(mid => mid !== id) : [...prev, id]
-                      );
-                    }}
-                  />
-                ))}
+                  {visibleMessages.map(renderMessage)}
               </div>
               </div>
               {/* Scroll bottom sentinel with automatic hardware anchor */}
@@ -1703,7 +1736,7 @@ const ChatPane = ({ onBack }) => {
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 composer-fade-scrim z-20" />
 
         {/* Floating Scroll-to-Bottom Button */}
-        {countWhenScrolledUp !== null && (
+        {!searching && countWhenScrolledUp !== null && (
           <button
             type="button"
             onClick={() => scrollToBottom("smooth")}
@@ -1787,7 +1820,6 @@ const ChatPane = ({ onBack }) => {
             }}
           />
         )}
-        {isStarredOpen && <StarredDrawer onClose={() => setIsStarredOpen(false)} />}
         {isGroupInfoOpen && selectedChat.type === "room" && (
           <GroupInfoModal group={selectedChat} onClose={() => setIsGroupInfoOpen(false)} onSelectUser={(userChat) => setSelectedChat(userChat)} />
         )}
@@ -1795,7 +1827,6 @@ const ChatPane = ({ onBack }) => {
           <ContactInfoModal userId={contactInfoUserId} onClose={() => setContactInfoUserId(null)} />
         )}
         {isScheduledOpen && <ScheduledMessagesModal isOpen={isScheduledOpen} onClose={() => setIsScheduledOpen(false)} />}
-        {isChatThemeOpen && <ChatThemeModal isOpen={isChatThemeOpen} onClose={() => setIsChatThemeOpen(false)} />}
         {isThreadOpen && <ThreadDrawer onClose={() => closeThread()} />}
         {infoModalMessage && <MessageInfoModal message={infoModalMessage} onClose={() => setInfoModalMessage(null)} />}
         {remindMessage && <RemindModal message={remindMessage} onClose={() => setRemindMessage(null)} />}

@@ -35,6 +35,14 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class PulseNativePlugin extends Plugin {
 
     @PluginMethod
+    public void setInboxSearchFocused(PluginCall call) {
+        if (getActivity() instanceof MainActivity activity) {
+            activity.inboxSearchFocused = Boolean.TRUE.equals(call.getBoolean("focused"));
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
     public void stopSync(PluginCall call) {
         // Remove only the retired polling service credentials, not FCM state.
         getContext().getSharedPreferences("pulse_prefs", Context.MODE_PRIVATE)

@@ -1,18 +1,51 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useBackHandler } from "../lib/backNavigation";
+import { useMenuPresence } from "../hooks/useMenuPresence";
 import { Capacitor } from "@capacitor/core";
 import {
-  ChevronRight, ContactRound, Download, History, LogOut, Megaphone,
+  ChevronRight, ContactRound, Download, Ellipsis, History, LogOut, Megaphone,
   Settings, Smile, Star, Tags, Ticket, UsersRound, X,
 } from "lucide-react";
 import ChatAvatar from "./ChatAvatar";
 
-export default function InboxMenu({
+// Keep the trigger and its exit animation independent of the four inbox lists.
+export default function InboxMenu(props) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef(null);
+  const dialog = useRef(null);
+  const present = useMenuPresence(open, dialog);
+  const close = () => setOpen(false);
+  useBackHandler(open, close, "sidebar-options-dropdown");
+
+  return (
+    <div className="relative" ref={anchor}>
+      <button
+        onClick={() => setOpen(true)}
+        className="p-2 md:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
+        aria-haspopup="dialog" aria-expanded={open} aria-label="More options" title="More options"
+        type="button"
+      >
+        <Ellipsis aria-hidden="true" size={24} />
+      </button>
+      {present && createPortal(
+        <InboxDialog {...props} dialog={dialog} closing={!open} anchor={anchor} close={close} />,
+        document.body
+      )}
+    </div>
+  );
+}
+
+function InboxDialog({
   dialog, closing, anchor, close, user, contacts, pending, profile, starred, calls, friends, status, labels,
   createGroup, joinGroup, broadcasts, install, settings, logout, version,
 }) {
   useLayoutEffect(() => {
     const panel = dialog.current;
+    const desktop = window.matchMedia("(min-width: 768px)");
     const position = () => {
+      // Mobile uses a bottom sheet. Reading the anchor forces a full layout.
+      if (!desktop.matches) return;
       const rect = anchor.current?.getBoundingClientRect();
       if (!rect) return;
       panel.style.setProperty("--menu-top", Math.min(rect.bottom + 6, window.innerHeight / 5) + "px");

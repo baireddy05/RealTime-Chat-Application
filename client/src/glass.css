@@ -171,7 +171,9 @@
 .inbox-stream .inbox-row[data-saved] .material-symbols-outlined { color: var(--mobile-accent) !important; }
 .inbox .inbox-stream.inbox-window { padding: 0; }
 .inbox-stream.inbox-window [data-item-index] { padding-inline: 10px; }
-.inbox .group-page.inbox-window { padding: 0; }
+.inbox :is(.group-page,.updates-page).inbox-window { padding: 0; }
+.updates-page.inbox-window .updates-header { padding: 14px 16px 10px; }
+.updates-page.inbox-window [data-item-index] { padding: 2px 16px; }
 .group-page.inbox-window [data-item-index] { padding: 4px 16px; }
 .group-page.inbox-window .group-header { padding: 14px 16px 4px; }
 .inbox-window [data-item-index] .inbox-row { content-visibility: visible; animation: none; }
@@ -210,7 +212,7 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
   position: absolute; inset: 6px auto 6px 6px; width: calc((100% - 12px) / 4);
   pointer-events: none; border-radius: 32px;
 }
-.tab-lens,[data-inbox-pages] { transition: transform 225ms var(--ease-surface); }
+.tab-lens,[data-inbox-pages] { transition: transform var(--motion-surface) var(--ease-surface); }
 .inbox .inbox-nav button[aria-current] { color: var(--mobile-ink); }
 .inbox-nav .tab-lens,.pulse-workspace nav button[data-rail-tab][aria-current] {
   background: var(--polish),var(--mist-hover); color: var(--mobile-ink); box-shadow: var(--glint);
@@ -271,6 +273,10 @@ dialog.message-sheet section,#attach-menu-popover,[data-chat-menu],#media-picker
 .thread-head + .thread-transcript[data-empty=false] { --header-overlap: 38px; }
 .thread-transcript[data-empty=true] { --composer-overlap: 0px; }
 .thread-transcript [data-thread-end] { height: calc(.75rem + var(--composer-overlap)); }
+.thread-transcript [aria-current=true] .msg-row {
+  background: color-mix(in srgb, var(--mobile-accent) 12%, transparent);
+  border-radius: 12px;
+}
 .thread-transcript [data-thread-scroll] {
   padding-top: var(--header-overlap);
   scroll-padding-block: var(--header-overlap) var(--composer-overlap);
@@ -465,8 +471,12 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
 @media (prefers-reduced-motion: no-preference) {
   .settings-dim { animation: backdropIn 160ms ease-out backwards; }
   .settings-overlay[inert] .settings-dim { animation: menu-shrink 155ms ease-in forwards; }
-  .pulse-workspace:has(~ .settings-overlay) :is(.pulse-backdrop,.pulse-band,.pulse-echo)::before,
-  .pulse-workspace:has(~ .settings-overlay) .pulse-echo::after,
+  /* Sheets may be siblings of the workspace or portals on the body.
+     Pause only the wallpaper underneath them. */
+  body:has(.panel-overlay, dialog[open], .story-stage)
+    .pulse-workspace :is(.pulse-backdrop,.pulse-band,.pulse-echo)::before,
+  body:has(.panel-overlay, dialog[open], .story-stage)
+    .pulse-workspace .pulse-echo::after,
   :root[data-ambient] .settings-overlay :is(.pulse-backdrop,.pulse-band,.pulse-echo)::before,
   :root[data-ambient] .settings-overlay .pulse-echo::after { animation-play-state: paused; }
 }
@@ -720,6 +730,61 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
   .pulse-workspace > nav { width: 60px; }
 }
 @media(max-width:767px) {
+  /* On a high-density phone the moving menu covers millions of pixels.
+     Reuse the tint and reflections without repeatedly filtering the lists
+     underneath the menu, tab bar, keyboard or other sliding sheets. */
+  :root {
+    --blur: none;
+    --sheet-blur: none;
+    --overlay-blur: none;
+    --frost: color-mix(in srgb,var(--mobile-page) 88%,transparent);
+    --sheet-frost: color-mix(in srgb,var(--mobile-page) 96%,transparent);
+    --input-frost: color-mix(in srgb,rgb(var(--bg-input-rgb)) 65%,transparent);
+  }
+  /* The inbox band has zero opacity. Keep the visible pulse on entry and
+     resume, then let the compositor sleep while the inbox is idle. */
+  .inbox > .pulse-backdrop .pulse-band { display: none; }
+  .pulse-workspace { background-image: none; }
+  .inbox > .pulse-backdrop { background-image: var(--current); }
+  /* Let the sheet own the transition. A second spring on the trigger
+     repaints the header behind the opening and closing dialog. */
+  .inbox-head button[title="More options"] {
+    --press-scale: none;
+    transition: none;
+  }
+  .inbox-head .search-pill-bounce:focus-within { scale: none; }
+  dialog[data-inbox-menu] {
+    /* The dimmed backdrop already separates the sheet. Keep a crisp
+       edge without rasterizing a shadow around the whole dialog. */
+    background: var(--mobile-page);
+    border-top-color: var(--edge);
+    box-shadow: none;
+    --glint: inset 0 1px var(--edge);
+    --polish: linear-gradient(145deg,var(--water),transparent 70%);
+  }
+  .inbox-menu-content .inbox-shortcuts button { border-color: var(--rim); }
+  :root[data-ambient] .inbox > .pulse-backdrop::before,
+  :root[data-ambient] .inbox > .pulse-backdrop .pulse-echo::before,
+  :root[data-ambient] .inbox > .pulse-backdrop .pulse-echo::after {
+    animation-iteration-count: 1;
+    animation-duration: 4.5s;
+    animation-fill-mode: both;
+  }
+  :root[data-ambient] .inbox > .pulse-backdrop .pulse-echo::before { animation-delay: .4s; }
+  :root[data-ambient] .inbox > .pulse-backdrop .pulse-echo::after { animation-delay: 1s; }
+  /* The full-height sheet can occlude everything behind it. */
+  .settings-overlay .settings-layout { background-color: var(--mobile-page); }
+  .settings-overlay .settings-dim { display: none; }
+  .panel-overlay .settings-layout [data-panel=Settings] {
+    border: none;
+    border-radius: 0;
+    box-shadow: var(--glint);
+  }
+  [data-panel=Settings] [data-settings-tab] {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .pulse-workspace > [data-inbox-pane], .pulse-workspace > main { background: none; backdrop-filter: none; border: 0; border-radius: 0; }
   /* Keep the inbox geometry when returning from a thread. A hidden flex
      pane would discard layout for every conversation on each trip. */
@@ -737,10 +802,17 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
   .thread-transcript { --composer-overlap: 0px; }
   .thread-head + .thread-transcript[data-empty=false] { --header-overlap: 0px; }
   .thread-transcript [data-thread-scroll] { mask-image: none; }
+  /* Move the phone conversation as one surface. Avoid a second,
+     independent entrance on the name, avatar and empty-state card. */
+  [data-chat-pane] .animate-header-flow,
+  [data-chat-pane] .animate-conversation-flow > .empty-thread { animation: none; }
+  [data-chat-pane] .animate-composer-tray, [data-chat-pane] .chat-date-pill {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 
   .inbox-pager { position: relative; }
-  .inbox-pager::after {
-    content: "";
+  .inbox-nav-fade {
     position: absolute;
     inset: auto 0 0;
     height: calc(90px + env(safe-area-inset-bottom));
@@ -798,6 +870,10 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
   }
   :is(.inbox-nav,.thread-person,.thread-actions,.composer-shell,#attach-button)::after { inset: -1px; }
   :is(.message-bubble-touch[data-bubble],.preview-transcript p)::after { opacity: .24; }
+  @media (max-width:767px) {
+    /* Use the existing borders instead of masked layers during the slide. */
+    dialog[data-inbox-menu]::after, .inbox-shortcuts button::after { content: none; }
+  }
 }
 @media(prefers-reduced-transparency:reduce) {
   :root {
@@ -846,14 +922,35 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
 [data-composer-options] { transform-origin: bottom center; }
 @media(prefers-reduced-motion:no-preference) {
   .tab-lens > span { animation: lens-reflection 280ms ease-out; }
-  dialog[data-inbox-menu][open] { animation: scaleIn 180ms var(--ease-surface) backwards; }
-  @media(max-width:767px) {
-    dialog[data-inbox-menu][open] { transform-origin: bottom center; animation: slideUp 210ms var(--ease-surface) backwards; }
+  /* The scrim and surface share a clock. Transitions can reverse from
+     the currently painted values even during the first tap. */
+  dialog[data-inbox-menu][open], [data-chat-menu] {
+    --menu-rest: translateY(-5px) scale(.985);
+    transition: opacity 165ms ease-out, transform 165ms var(--ease-surface);
   }
-  dialog[data-inbox-menu][open]::backdrop, .message-sheet[open]::backdrop { animation: backdropIn 175ms ease-out; }
-  dialog[data-inbox-menu][inert]::backdrop, .chat-menu-scrim[inert] { animation: menu-shrink 145ms ease-in forwards; }
-  #attach-menu-popover .grid { animation: fadeIn 150ms var(--ease-flow) backwards; }
-  [data-welcome] main > * { animation: pulse-arrive 360ms var(--ease-flow) backwards; }
-  [data-welcome] main > :nth-child(2) { animation-delay: 45ms; }
-  [data-welcome] main > :nth-child(n+3) { animation-delay: 90ms; }
+  dialog[data-inbox-menu][open]::backdrop, .chat-menu-scrim { transition: opacity 165ms ease-out; }
+  dialog[data-inbox-menu][open][inert], [data-chat-menu][inert] {
+    opacity: 0;
+    transform: var(--menu-rest);
+    transition: opacity var(--motion-dismiss) var(--ease-dismiss), transform var(--motion-dismiss) var(--ease-dismiss);
+  }
+  dialog[data-inbox-menu][inert]::backdrop, .chat-menu-scrim[inert] {
+    opacity: 0;
+    transition: opacity var(--motion-dismiss) var(--ease-dismiss);
+  }
+  @starting-style {
+    dialog[data-inbox-menu][open], [data-chat-menu] { opacity: 0; transform: var(--menu-rest); }
+    dialog[data-inbox-menu][open]::backdrop, .chat-menu-scrim { opacity: 0; }
+  }
+  @media(max-width:767px) {
+    /* Keep the sheet layers between entry and exit. Rebuilding them on
+       dismissal repaints the full phone viewport. Unmount releases them. */
+    .settings-overlay .settings-layout { will-change: transform; }
+    dialog[data-inbox-menu][open],
+    dialog[data-inbox-menu][open]::backdrop { will-change: transform, opacity; }
+    dialog[data-inbox-menu][open] { --menu-rest: translateY(12px); transform-origin: bottom center; }
+  }
+  [data-welcome] main > * { animation: pulse-arrive 260ms var(--ease-flow) backwards; }
+  [data-welcome] main > :nth-child(2) { animation-delay: 30ms; }
+  [data-welcome] main > :nth-child(n+3) { animation-delay: 60ms; }
 }

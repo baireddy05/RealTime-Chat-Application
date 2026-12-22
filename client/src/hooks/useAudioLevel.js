@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 /**
  * Computes a smoothed 0..1 audio energy level from a MediaStream with at least
  * one live audio track. Fails silently when AudioContext or audio tracks are absent.
  */
-export function useAudioLevel(stream, enabled = true) {
-  const [level, setLevel] = useState(0);
-  const rafRef = useRef(null);
+export function useAudioLevel(stream, enabled, onLevel) {
+  // Meter frames don't need a React render. Each consumer decides whether
+  // a sample changes anything beyond a visual indicator.
+  const report = useEffectEvent(onLevel);
 
   const hasAudio = Boolean(
     enabled && stream && typeof stream.getAudioTracks === "function" && stream.getAudioTracks().length > 0
   );
 
   useEffect(() => {
+    report(0);
     if (!hasAudio || typeof window === "undefined") {
       return;
     }
@@ -23,7 +25,8 @@ export function useAudioLevel(stream, enabled = true) {
     let ctx = null;
     let source = null;
     let analyser = null;
-    let cancelled = false;
+    let frame;
+    let lastLevel = 0;
     let lastSampleAt = 0;
     let smoothed = 0;
 
@@ -37,7 +40,6 @@ export function useAudioLevel(stream, enabled = true) {
 
       const data = new Uint8Array(analyser.frequencyBinCount);
       const tick = (ts) => {
-        if (cancelled) return;
         if (ts - lastSampleAt >= 66) {
           lastSampleAt = ts;
           try {
@@ -47,23 +49,25 @@ export function useAudioLevel(stream, enabled = true) {
             const avg = sum / (data.length * 255);
             smoothed = smoothed * 0.55 + avg * 0.45;
             const norm = Math.min(1, Math.max(0, smoothed * 2.6));
-            setLevel((prev) => (Math.abs(prev - norm) > 0.03 ? norm : prev));
+            if (Math.abs(lastLevel - norm) > 0.03 || (lastLevel > 0.08) !== (norm > 0.08)) {
+              lastLevel = norm;
+              report(norm);
+            }
           } catch {}
         }
-        rafRef.current = window.requestAnimationFrame(tick);
+        frame = window.requestAnimationFrame(tick);
       };
 
       if (ctx.state === "suspended") {
         ctx.resume().catch(() => {});
       }
-      rafRef.current = window.requestAnimationFrame(tick);
+      frame = window.requestAnimationFrame(tick);
     } catch {
       // Headless or restricted AudioContext environment
     }
 
     return () => {
-      cancelled = true;
-      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+      window.cancelAnimationFrame(frame);
       try {
         source?.disconnect();
       } catch {}
@@ -75,6 +79,4 @@ export function useAudioLevel(stream, enabled = true) {
       } catch {}
     };
   }, [stream, hasAudio]);
-
-  return hasAudio ? level : 0;
 }

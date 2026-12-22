@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import { confirmAction } from "../lib/prompts";
 import ChatAvatar from "./ChatAvatar";
 import { useEffect, useState } from "react";
@@ -23,7 +24,8 @@ const formatEventTime = (d) => {
 };
 
 const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
-  useBackHandler(true, onClose, "group-info-modal");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "group-info-modal");
   const { authUser, onlineUsers } = useAuthStore();
   const {
     updateGroupInfo, kickGroupMember, toggleGroupAdmin, addGroupMembers,
@@ -234,17 +236,17 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
 
   const modalContent = (
     <div
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 motion-panel"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="GroupInfo" role="dialog" aria-modal="true" aria-label="Group Info" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
+        data-panel="GroupInfo" role="dialog" aria-modal="true" aria-label="Group Info" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass text-theme-main flex flex-col max-h-[85vh]"
       >
         {/* Banner / Header */}
         <div className="relative p-6 bg-[var(--glass-hover)] border-b border-[var(--glass-border)] text-center flex flex-col items-center">
           <button aria-label="Close"
-            onClick={onClose}
+            onClick={dismiss}
             className="absolute top-4 right-4 p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
             <X size={16} />
@@ -710,7 +712,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
             </button>
           )}
           <button
-            onClick={onClose}
+            onClick={dismiss}
             className="px-4 py-1.5 rounded-xl text-xs font-medium text-theme-muted hover:text-theme-main bg-[var(--glass-surface)] hover:bg-[var(--glass-active)] border border-[var(--glass-border)] transition-colors"
           >
             Done

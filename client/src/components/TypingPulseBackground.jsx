@@ -41,7 +41,7 @@ export default function TypingPulseBackground({
 
       const t = setTimeout(() => {
         pending.delete(t);
-        setPulses((prev) => prev.filter((p) => p.id !== id));
+        setPulses(prev => prev.some(p => p.id === id) ? prev.filter(p => p.id !== id) : prev);
       }, ttl);
       pending.add(t);
     };

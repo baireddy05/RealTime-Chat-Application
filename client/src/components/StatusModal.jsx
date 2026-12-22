@@ -5,6 +5,7 @@ import { X, ChevronRight, ChevronLeft, Trash2, MessageCircle, Eye, Loader } from
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { useBackHandler } from "../lib/backNavigation";
+import { usePanelMotion } from "../hooks/usePanelMotion";
 
 // The active story owns one browser timeline. Holding or viewing the audience
 // pauses that same timeline, even when the server refreshes the stories.
@@ -57,7 +58,8 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
   const [viewersList, setViewersList] = useState([]);
   const [viewersLoading, setViewersLoading] = useState(false);
 
-  useBackHandler(!showViewers, onClose, "status-modal-main");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(!showViewers, dismiss, "status-modal-main");
   useBackHandler(showViewers, () => setShowViewers(false), "status-modal-viewers");
 
   const activePerson = activeViewer
@@ -244,13 +246,15 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
 
   return (
     <div 
-      className="story-stage fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center animate-backdropIn p-4 max-md:p-0 select-none"
-      onClick={onClose}
+      ref={panelRef}
+      className="story-stage motion-panel fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 select-none"
+      onClick={dismiss}
     >
       {/* Story Viewer Overlay */}
       {activeViewer && activePerson && activeStory ? (
         <div
-          className="relative w-full max-w-sm h-[580px] max-h-[88vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between p-5 md:p-6 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-scaleIn select-none max-md:max-w-none max-md:w-full max-md:h-full max-md:max-h-full max-md:rounded-none"
+          data-story-card=""
+          className="relative w-full max-w-sm h-[580px] max-h-[88vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between p-5 md:p-6 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:pb-[max(1.25rem,env(safe-area-inset-bottom))] select-none max-md:max-w-none max-md:w-full max-md:h-full max-md:max-h-full max-md:rounded-none"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={() => setIsPaused(true)}
           onMouseUp={() => setIsPaused(false)}
@@ -342,9 +346,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setActiveViewer(null);
-                }}
+                onClick={dismiss}
                 className="p-1.5 rounded-full hover:bg-black/25 text-white transition-colors"
                 title="Close"
               >

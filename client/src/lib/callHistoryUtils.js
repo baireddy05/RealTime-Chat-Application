@@ -5,14 +5,17 @@ export const formatCallDuration = (secs) => {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 };
 
+const callClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const callDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
 export const formatCallTimestamp = (d) => {
   try {
     const date = new Date(d);
     const now = new Date();
     if (date.toDateString() === now.toDateString()) {
-      return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      return callClock.format(date);
     }
-    return date.toLocaleDateString([], { month: "short", day: "numeric" });
+    return callDate.format(date);
   } catch {
     return "";
   }

@@ -84,6 +84,11 @@ img.emoji {
 :root,
 :root[data-theme="dark"] {
   --ease-surface: cubic-bezier(.18, .78, .2, 1);
+  --motion-press: 72ms;
+  --motion-feedback: 150ms;
+  --motion-surface: 200ms;
+  --motion-dismiss: 145ms;
+  --ease-dismiss: cubic-bezier(.4, 0, .72, .5);
   --ease-bounce: cubic-bezier(.22, 1, .36, 1);
   --ease-bounce-strong: cubic-bezier(.22, 1.07, .36, 1);
   --ease-flow: cubic-bezier(0.22, 1, 0.36, 1);
@@ -138,7 +143,7 @@ img.emoji {
     height: 100%;
     height: 100dvh;
     touch-action: manipulation;
-    transition: background 0.3s ease, color 0.3s ease;
+    transition: background-color var(--motion-surface) ease, color var(--motion-feedback) ease;
   }
 
   #root {
@@ -212,7 +217,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-top);
   box-shadow: var(--glass-shadow);
-  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
+  transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease;
 }
 
 .glass-sidebar {
@@ -221,7 +226,7 @@ img.emoji {
   -webkit-backdrop-filter: blur(14px) saturate(125%);
   border-right: 1px solid var(--glass-border);
   box-shadow: inset -1px 0 0 0 var(--glass-divider);
-  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
+  transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease;
 }
 
 .glass-chat {
@@ -236,7 +241,7 @@ img.emoji {
   -webkit-backdrop-filter: blur(14px) saturate(125%);
   border-bottom: 1px solid var(--glass-border);
   box-shadow: inset 0 1px 0 0 var(--glass-border-top);
-  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
+  transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease;
 }
 
 .glass-surface {
@@ -246,7 +251,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-top);
   box-shadow: var(--glass-shadow);
-  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
+  transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease;
 }
 
 .glass-heavy {
@@ -256,7 +261,7 @@ img.emoji {
   border: 1px solid var(--glass-border);
   border-top: 1px solid var(--glass-border-specular);
   box-shadow: var(--glass-shadow);
-  transition: background-color 240ms var(--ease-flow), border-color 240ms var(--ease-flow);
+  transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease;
 }
 
 .glass-input {
@@ -288,7 +293,7 @@ img.emoji {
   backdrop-filter: blur(16px) saturate(180%);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
   font-weight: 600;
-  transition: scale 0.32s var(--ease-bounce-strong), transform 0.32s var(--ease-bounce-strong), background-color 0.2s ease, border-color 0.2s ease;
+  transition: scale var(--motion-surface) var(--ease-flow), transform var(--motion-surface) var(--ease-flow), background-color 0.2s ease, border-color 0.2s ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .liquid-pill-active:hover {
@@ -303,7 +308,7 @@ img.emoji {
   background: var(--glass-hover);
   color: rgb(var(--text-muted-rgb));
   border: 1px solid var(--glass-border);
-  transition: scale 0.32s var(--ease-bounce-strong), transform 0.32s var(--ease-bounce-strong), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition: scale var(--motion-surface) var(--ease-flow), transform var(--motion-surface) var(--ease-flow), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -336,21 +341,21 @@ img.emoji {
 
 /* Surfaces decelerate without overshooting. Reserve spring feedback for small controls. */
 @layer utilities {
-  .animate-backdropIn, .animate-fade-in { animation: backdropIn 180ms ease-out backwards; }
-  .animate-fadeIn { animation: fadeIn 190ms var(--ease-flow) backwards; }
-  .animate-scaleIn { animation: scaleIn 210ms var(--ease-flow) backwards; }
-  .animate-slide-up, .animate-slideUp { animation: slideUp 210ms var(--ease-surface) backwards; }
+  .animate-backdropIn, .animate-fade-in { animation: backdropIn var(--motion-feedback) ease-out backwards; }
+  .animate-fadeIn { animation: fadeIn var(--motion-feedback) var(--ease-flow) backwards; }
+  .animate-scaleIn { animation: scaleIn 165ms var(--ease-flow) backwards; }
+  .animate-slide-up, .animate-slideUp { animation: slideUp var(--motion-surface) var(--ease-surface) backwards; }
   .animate-messageIn { animation: messageIn 210ms var(--ease-flow) backwards; }
-  .animate-modalIn { animation: modalIn 205ms var(--ease-surface) backwards; }
-  .animate-badge-pop { animation: badgePop 240ms var(--ease-bounce) backwards; }
+  .animate-modalIn { animation: modalIn var(--motion-surface) var(--ease-surface) backwards; }
+  .animate-badge-pop { animation: badgePop 175ms var(--ease-bounce) backwards; }
 
   @keyframes backdropIn { from { opacity: 0; } }
   @keyframes fadeIn { from { opacity: 0; translate: 0 4px; } }
-  @keyframes scaleIn { from { opacity: 0; scale: .955; } }
-  @keyframes slideUp { from { opacity: 0; transform: translateY(18px); } }
+  @keyframes scaleIn { from { opacity: 0; scale: .976; } }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } }
   @keyframes messageIn { from { opacity: 0; transform: translateY(6px); } }
   @keyframes modalIn { from { opacity: 0; transform: translateY(10px) scale(.98); } }
-  @keyframes badgePop { from { opacity: 0; scale: .78; } }
+  @keyframes badgePop { from { opacity: 0; scale: .86; } }
 
   @keyframes callSonar {
     0%   { opacity: 0.55; transform: scale(0.92); }
@@ -587,7 +592,7 @@ img.emoji {
   /* Tactile Interactive Keystroke Ripple for Input Capsule (Mobile & Desktop) */
   .capsule-typing-pulse {
     transition: border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-                box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity var(--motion-feedback) ease,
                 background-color 0.2s ease;
   }
 
@@ -609,23 +614,21 @@ img.emoji {
 
   /* Anchor a new message at the lower edge nearest its sender. */
   @keyframes bubbleGlide {
-    from { opacity: 0; transform: translateY(var(--bubble-lift)) scale(.955); }
+    from { opacity: 0; transform: translateY(var(--bubble-lift)); }
     42% { opacity: 1; }
     to { transform: none; }
   }
   .animate-outgoing-glide, .animate-incoming-glide {
-    --bubble-lift: 19px;
-    animation: bubbleGlide 320ms var(--ease-surface) backwards;
-    transform-origin: right bottom;
+    --bubble-lift: 5px;
+    animation: bubbleGlide var(--motion-surface) var(--ease-surface) backwards;
   }
   .animate-incoming-glide {
-    --bubble-lift: 8px;
-    transform-origin: left bottom;
-    animation-duration: 240ms;
+    --bubble-lift: 4px;
+    animation-duration: 180ms;
   }
 
   .interactive-btn {
-    transition: scale 0.3s var(--ease-bounce), transform 0.3s var(--ease-bounce), opacity 0.16s ease, background-color 0.16s ease;
+    transition: scale var(--motion-feedback) var(--ease-flow), transform var(--motion-surface) var(--ease-surface), opacity 0.16s ease, background-color 0.16s ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -647,10 +650,10 @@ img.emoji {
   }
 
   @keyframes slideLeftDrawer { from { opacity: 0; transform: translateX(24px); } }
-  @keyframes slideInRightPanel { from { transform: translateX(100%); } }
+  @keyframes slideInRightPanel { from { transform: translateX(24px); } }
   @keyframes slideDownBar { from { opacity: 0; transform: translateY(-10px); } }
-  @keyframes chatPaneEnter { from { opacity: .25; transform: translateX(min(9%, 40px)); } }
-  @keyframes sidebarReturn { from { opacity: .55; transform: translateX(-14px); } }
+  @keyframes chatPaneEnter { from { opacity: .87; transform: translateX(14px); } }
+  @keyframes sidebarReturn { from { opacity: .92; transform: translateX(-7px); } }
   @keyframes conversationFlow { from { opacity: 0; transform: translateY(5px); } }
   @keyframes headerFlow { from { opacity: 0; transform: translateX(5px); } }
   @keyframes tabFlow { from { opacity: .45; transform: translateY(3px); } }
@@ -659,13 +662,16 @@ img.emoji {
   .animate-slideLeft { animation: slideLeftDrawer 220ms var(--ease-surface) backwards; }
   .animate-slideInRight { animation: slideInRightPanel 230ms var(--ease-surface) backwards; }
   .animate-slideDown { animation: slideDownBar 200ms var(--ease-flow) backwards; }
-  .animate-scale-up { animation: modalIn 205ms var(--ease-surface) backwards; }
-  .animate-chat-enter { animation: chatPaneEnter 220ms var(--ease-surface) backwards; }
-  .animate-sidebar-return { animation: sidebarReturn 195ms var(--ease-surface) backwards; }
+  .animate-scale-up { animation: modalIn var(--motion-surface) var(--ease-surface) backwards; }
+  .animate-chat-enter { animation: chatPaneEnter 185ms var(--ease-surface) backwards; }
+  .animate-sidebar-return { animation: sidebarReturn 160ms var(--ease-surface) backwards; }
+  /* Fast responses replace this before it flashes. Slow loads still
+     show progress and the composer stays available throughout. */
+  .thread-loading { animation: backdropIn 110ms ease-out 130ms backwards; }
   .animate-conversation-flow { animation: conversationFlow 210ms var(--ease-flow) backwards; }
   .animate-header-flow { animation: headerFlow 200ms var(--ease-flow) backwards; }
-  .animate-tab-flow { animation: tabFlow 155ms var(--ease-flow) backwards; }
-  .animate-icon-pop { animation: iconPop 280ms var(--ease-bounce-strong) backwards; }
+  .animate-tab-flow { animation: tabFlow var(--motion-feedback) var(--ease-flow) backwards; }
+  .animate-icon-pop { animation: iconPop 180ms var(--ease-flow) backwards; }
 
   .sliding-indicator {
     transition: transform 265ms var(--ease-surface), opacity 140ms ease;
@@ -1031,11 +1037,10 @@ img.emoji {
 }
 
 @keyframes composerTrayIn {
-  from { opacity: 0; transform: translateY(8px) scale(.94); }
+  from { opacity: 0; transform: translateY(8px); }
 }
 .animate-composer-tray {
-  transform-origin: bottom left;
-  animation: composerTrayIn 260ms var(--ease-surface) backwards;
+  animation: composerTrayIn 185ms var(--ease-surface) backwards;
 }
 
 /* Keep position, size, blur and shadow changes out of utility transitions.
@@ -1047,10 +1052,10 @@ img.emoji {
 
 /* Individual scale leaves transforms for placement and swipe gestures intact. */
 :is(button, [role="button"], .reaction-pill, .bouncy-icon, .bouncy-pill, .bouncy-card):not(.no-bounce, .transition-none) {
-  transition: scale 175ms var(--ease-bounce), color 150ms ease, background-color 170ms ease,
-    border-color 170ms ease, opacity 150ms ease, transform 210ms var(--ease-flow), translate 210ms var(--ease-flow), rotate 210ms var(--ease-flow);
+  transition: scale var(--motion-feedback) var(--ease-flow), color 125ms ease, background-color 135ms ease,
+    border-color 135ms ease, opacity 135ms ease, transform var(--motion-surface) var(--ease-flow), translate var(--motion-surface) var(--ease-flow), rotate var(--motion-surface) var(--ease-flow);
 }
-.bouncy-icon { --press-scale: .94; --hover-scale: 1.025; }
+.bouncy-icon { --press-scale: .955; --hover-scale: 1.018; }
 .bouncy-pill { --press-scale: .96; --hover-scale: 1.018; }
 .bouncy-card { --press-scale: .99; --hover-scale: 1.003; }
 /* Keep text at its rasterized size as a tap turns into a scroll. */
@@ -1063,7 +1068,7 @@ img.emoji {
 }
 :is(button, [role="button"], .reaction-pill, .bouncy-icon, .bouncy-pill, .bouncy-card):not(.no-bounce, .transition-none, :disabled, [aria-disabled=true]):is(:active, .is-touch-pressing) {
   scale: var(--press-scale, .97);
-  transition-duration: 72ms, 150ms, 145ms, 145ms, 115ms, 170ms, 170ms, 170ms;
+  transition-duration: var(--motion-press), 120ms, 100ms, 100ms, 100ms, 150ms, 150ms, 150ms;
   transition-timing-function: ease-out;
 }
 .search-pill-bounce { transition: scale 200ms var(--ease-flow); }
@@ -1102,17 +1107,17 @@ img.emoji {
 .tick-anim-delivered .tick-draw-2 {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: tick-draw 0.28s ease-out forwards;
+  animation: tick-draw 190ms ease-out forwards;
 }
 
 @keyframes tick-pop {
   0% { transform: scale(0.7); }
-  55% { transform: scale(1.2); }
+  55% { transform: scale(1.08); }
   100% { transform: scale(1); }
 }
 
 .tick-anim-read.tick-read {
-  animation: tick-pop 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: tick-pop 225ms cubic-bezier(0.16, 1, 0.3, 1);
   transform-box: fill-box;
   transform-origin: center;
 }

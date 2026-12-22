@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
 import ChatAvatar from "../ChatAvatar";
 import { describeCallLog, formatCallDuration, formatCallTimestamp } from "../../lib/callHistoryUtils";
@@ -5,7 +6,7 @@ import { soundManager } from "../../lib/sound";
 import { useCallStore } from "../../store/useCallStore";
 import { useChatStore } from "../../store/useChatStore";
 
-export default function CallLogRow({ log, user, onClose }) {
+const CallLogRow = memo(function CallLogRow({ log, user, onClose }) {
   const myId = user?._id?.toString();
   const { other, otherId, missed, outgoing, label } = describeCallLog(log, myId);
   const name = other?.username || other?.name || "User";
@@ -62,4 +63,6 @@ export default function CallLogRow({ log, user, onClose }) {
       </>}
     </div>
   );
-}
+});
+
+export default CallLogRow;

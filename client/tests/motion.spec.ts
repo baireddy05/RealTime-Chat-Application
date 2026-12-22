@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 
 test.use({ serviceWorkers: "block" });
 
@@ -65,6 +67,229 @@ test("chat menus and prompts share glass, with safe dismissal and an optional re
   await prompt.getByRole("textbox").fill("Spam");
   await prompt.getByRole("button", { name: "Report" }).click();
   await expect.poll(() => submissions).toEqual([JSON.stringify({ reason: "Spam" })]);
+  expect(errors).toEqual([]);
+});
+
+test("both three-dot menus fade out without flashing on the last frame or an interrupted entry", async ({ page }) => {
+  const { contact, errors } = await openInbox(page, Array.from({ length: 50 }, (_, i) => "Recent " + i));
+  for (const inbox of [true, false]) {
+    if (!inbox) {
+      await contact.click();
+      await expect(page.locator("[data-thread-scroll]")).toBeVisible();
+    }
+    const trigger = page.getByTitle(inbox ? "More options" : "Thread details", { exact: true });
+    const panel = page.locator(inbox ? "dialog[data-inbox-menu]" : "[data-chat-menu]");
+    for (const elapsed of [250, 50, 115]) {
+      const trace = await trigger.evaluate(async (button, { inbox, elapsed }) => {
+        const frame = () => new Promise(requestAnimationFrame);
+        (button as HTMLElement).click();
+        await frame();
+        const menu = document.querySelector<HTMLElement>(inbox ? "dialog[data-inbox-menu]" : "[data-chat-menu]")!;
+        const scrim = inbox ? menu : document.querySelector<HTMLElement>(".chat-menu-scrim")!;
+        const sample = () => [
+          Number(getComputedStyle(menu).opacity),
+          Number(getComputedStyle(scrim, inbox ? "::backdrop" : null).opacity),
+        ];
+        const start = performance.now();
+        // A busy browser can delay the first painted frame beyond 50ms.
+        // Interrupt a visible entry, not a menu still at its starting style.
+        while ((performance.now() - start < elapsed || sample()[0] === 0)
+          && performance.now() - start < 3000) await frame();
+        const values = [sample()];
+        const dismiss = inbox ? menu.querySelector<HTMLElement>(".inbox-close")! : scrim;
+        dismiss.click();
+        await Promise.resolve();
+        while (menu.isConnected && values.length < 90) {
+          values.push(sample());
+          await frame();
+        }
+        return values;
+      }, { inbox, elapsed });
+      await expect(panel).toHaveCount(0);
+      expect(trace[0][0]).toBeGreaterThan(0);
+      expect(trace.length, JSON.stringify({ inbox, elapsed, trace })).toBeGreaterThan(1);
+      for (const [index, values] of trace.entries()) {
+        if (!index) continue;
+        for (const [i, opacity] of values.entries()) {
+          expect(opacity, JSON.stringify(trace)).toBeLessThanOrEqual(trace[index - 1][i] + .025);
+        }
+      }
+    }
+    await trigger.click();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await trigger.click();
+    expect(await panel.evaluate(el => el.getAnimations().length)).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("panels finish one exit, reverse partial entry and respect reduced motion", async ({ page }) => {
+  const { errors } = await openInbox(page);
+  const panel = page.locator("[data-panel=CreateGroup]");
+  for (const mode of ["open", "interrupt", "reduce"]) {
+    if (mode === "reduce") await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByTitle("More options", { exact: true }).click();
+    await page.locator(".inbox-menu-content").getByText("New group").click();
+    await expect(panel).toBeAttached();
+    const trace = await panel.evaluate(async (card, mode) => {
+      const layer = card.closest<HTMLElement>(".motion-panel")!;
+      const frame = () => new Promise(requestAnimationFrame);
+      const alpha = () => Number(getComputedStyle(layer).opacity);
+      const start = performance.now();
+      while (alpha() < (mode === "interrupt" ? .15 : 1) && performance.now() - start < 2000) await frame();
+      const values = [alpha()];
+      layer.click();
+      const inert = card.hasAttribute("inert");
+      const closing = layer.getAnimations().some(a => a instanceof CSSTransition && a.transitionProperty === "opacity");
+      while (layer.isConnected && values.length < 80) {
+        values.push(alpha());
+        await frame();
+      }
+      return { inert, closing, values };
+    }, mode);
+    expect(trace.inert).toBe(true);
+    expect(trace.closing).toBe(mode !== "reduce");
+    for (let i = 1; i < trace.values.length; i++) {
+      expect(trace.values[i]).toBeLessThanOrEqual(trace.values[i - 1] + .025);
+    }
+    await expect(panel).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("Back cancels a loading panel without opening it when its code arrives", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  let resume!: () => void;
+  const blocked = new Promise<void>(resolve => { resume = resolve; });
+  const chunk = /\/CreateGroupModal(?:-[\w-]+\.js|\.jsx)(?:\?.*)?$/;
+  await page.route(chunk, async route => {
+    await blocked;
+    await route.continue();
+  });
+  const { contact, errors } = await openInbox(page);
+  await page.getByTitle("More options", { exact: true }).click();
+  await page.locator(".inbox-menu-content").getByText("New group").click();
+  const loading = page.locator(".fixed.inset-0.animate-backdropIn");
+  await expect(loading).toBeVisible();
+  await page.goBack();
+  await expect(loading).toHaveCount(0);
+  const loaded = page.waitForResponse(chunk);
+  resume();
+  await loaded;
+  await contact.click();
+  await expect(page.locator("[data-thread-scroll]")).toBeVisible();
+  await expect(page.locator("[data-panel=CreateGroup]")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("Back dismisses one panel through its exit and keeps the underlying route", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const { contact, errors } = await openInbox(page);
+  async function closePanel(name: string) {
+    const panel = page.locator("[data-panel=" + name + "]");
+    await expect(panel).toHaveCount(1);
+    const layer = panel.locator("xpath=..");
+    await expect(layer).toHaveCSS("opacity", "1");
+    const node = await layer.elementHandle();
+    await page.goBack();
+    await expect(panel).toHaveCount(0);
+    expect(await node!.evaluate(el => el.hasAttribute("data-closing"))).toBe(true);
+  }
+  await page.getByTitle("More options", { exact: true }).click();
+  await page.locator(".inbox-menu-content").getByText("New group").click();
+  await closePanel("CreateGroup");
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  const transcript = await thread.elementHandle();
+  for (const [label, name] of [["Chat Theme", "ChatTheme"], ["Starred Messages", "Starred"]]) {
+    await page.getByTitle("Thread details").click();
+    await page.locator("[data-chat-menu]").getByText(label, { exact: true }).click();
+    await closePanel(name);
+    expect(await transcript!.evaluate(el => el.isConnected)).toBe(true);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("incoming bubbles preserve the pinned position, reading history and reduced motion", async ({ page }) => {
+  const { contact, errors } = await openInbox(page, Array.from({ length: 50 }, (_, i) => "Earlier " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeInViewport();
+  const receive = (id: string) => page.evaluate(async id => {
+    const { useChatStore } = await import("/src/store/useChatStore.js");
+    const stack = document.querySelector("[data-message-stack]")!;
+    const rows = useChatStore.getState().messages;
+    const latest = stack.querySelectorAll(".msg-row");
+    const last = latest[latest.length - 1];
+    const y = () => last.getBoundingClientRect().top;
+    const before = y();
+    useChatStore.setState({ messages: [...rows, {
+      ...rows.at(-1), _id: id, text: id, decryptedText: id, createdAt: new Date().toISOString(),
+    }] });
+    await Promise.resolve();
+    const motion = stack.getAnimations()[0];
+    if (motion) { motion.pause(); motion.currentTime = 0; }
+    const start = y();
+    motion?.finish();
+    return { before, start, end: y(), moved: !!motion, retained: last.isConnected };
+  }, id);
+  const arrival = await receive("first-arrival");
+  expect(arrival.retained).toBe(true);
+  expect(arrival.moved).toBe(true);
+  expect(Math.abs(arrival.before - arrival.start)).toBeLessThanOrEqual(1.5);
+  expect(arrival.end).toBeLessThan(arrival.start);
+  await thread.evaluate(el => { el.scrollTop = 0; });
+  const jump = page.getByTitle("Scroll to bottom");
+  await expect(jump).toBeVisible();
+  expect((await receive("while-reading")).moved).toBe(false);
+  expect(await thread.evaluate(el => el.scrollTop)).toBe(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await jump.click();
+  await expect(jump).toHaveCount(0);
+  expect((await receive("reduced")).moved).toBe(false);
+  await expect(thread.getByText("reduced", { exact: true })).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
+test("scroll to latest keeps one jump control until the transcript arrives", async ({ page }) => {
+  const { contact, errors } = await openInbox(page, Array.from({ length: 50 }, (_, i) => "Message " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  // Wait for font metrics and the initial ResizeObserver bottom pin.
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await expect.poll(() => thread.evaluate(el => el.scrollTop > 24 &&
+    el.scrollHeight - el.clientHeight - el.scrollTop <= 2)).toBe(true);
+  await thread.evaluate(el => { el.scrollTop = 0; });
+  const jump = page.getByTitle("Scroll to bottom");
+  await expect(jump).toBeVisible();
+  const remounts = await jump.evaluate(async button => {
+    let count = 0;
+    const observer = new MutationObserver(entries => {
+      for (const entry of entries) for (const node of entry.addedNodes) {
+        if (node instanceof HTMLButtonElement && node.title === button.title) count++;
+      }
+    });
+    observer.observe(button.parentElement!, { childList: true });
+    (button as HTMLButtonElement).click();
+    const start = performance.now();
+    while (document.querySelector('button[title="Scroll to bottom"]') || performance.now() - start < 250) {
+      if (performance.now() - start > 4000) break;
+      await new Promise(requestAnimationFrame);
+    }
+    observer.disconnect();
+    return count;
+  });
+  await expect.poll(() => thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2);
+  await expect(jump).toHaveCount(0);
+  expect(remounts).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -207,6 +432,85 @@ test("rail labels follow hover and keyboard focus without clipping profile statu
   await rail.getByRole("button", { name: "Groups" }).focus();
   await page.keyboard.press("Tab");
   await expect(tip).toHaveText("Calls");
+});
+
+test("the call list filters missed calls and opens the corresponding contact", async ({ page, isMobile }) => {
+  const { friend, user, errors } = await openInbox(page);
+  await page.route("**/api/calls?limit=50", route => route.fulfill({ json: ["missed", "completed"].map((status, i) => ({
+    _id: String(i + 1).padStart(24, "c"), callerId: friend, receiverId: user, status,
+    callType: "audio", startedAt: new Date().toISOString(),
+  })) }));
+  await page.locator(isMobile ? '[data-mobile-nav="calls"]' : '[data-rail-tab="calls"]').click();
+  const calls = page.locator(".call-page");
+  await expect(calls.locator(".call-row")).toHaveCount(2);
+  await calls.getByRole("button", { name: "Missed", exact: true }).click();
+  await expect(calls.locator(".call-row")).toHaveCount(1);
+  await calls.getByText(friend.username, { exact: true }).click();
+  await expect(page.locator("[data-thread-scroll]")).toContainText("The lake trail");
+  expect(errors).toEqual([]);
+});
+
+test("video preview follows a drag, settles in its corner and still swaps on tap", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium");
+  const { errors } = await openInbox(page);
+  await page.evaluate(async () => {
+    const { useCallStore } = await import("/src/store/useCallStore.js");
+    const video = () => document.createElement("canvas").captureStream();
+    useCallStore.setState({ callState: "connected", callType: "video", isVideoOff: false, isPeerVideoOff: false,
+      localStream: video(), remoteStream: video(), peerUser: { name: "Ava Roy" } });
+  });
+  const preview = page.getByTitle("Swap Video", {exact:true});
+  await expect(preview).toBeVisible();
+  await preview.click({ trial: true });
+  const box = (await preview.boundingBox())!;
+  const stage = (await page.locator(".pc-stage").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stage.x + 35, stage.y + 60, {steps: 6});
+  await expect(preview).toHaveCSS("transform", /matrix/);
+  await page.mouse.up();
+  await expect(preview).toHaveAttribute("data-corner", "tl");
+  await expect(preview).toHaveCSS("transform", "none");
+  await expect(preview).toContainText("You");
+  await preview.click();
+  await expect(preview).toContainText("Ava");
+  expect(errors).toEqual([]);
+});
+
+test("voice activity animates without rendering the call on each sample and resets on mute", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium");
+  const { errors } = await openInbox(page);
+  await page.evaluate(async () => {
+    const { useCallStore } = await import("/src/store/useCallStore.js");
+    const stream = new MediaStream();
+    let trackReads = 0, samples = 0;
+    Object.defineProperty(stream, "getAudioTracks", { value: () => { trackReads++; return [{}]; } });
+    Object.defineProperty(window, "audioStats", { get: () => ({ trackReads, samples }) });
+    Object.defineProperty(window, "AudioContext", { value: class {
+      createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+      createAnalyser() {
+        return { frequencyBinCount: 32, disconnect() {},
+          getByteFrequencyData(data: Uint8Array) { data.fill(++samples % 2 ? 110 : 15); } };
+      }
+      async close() {}
+    } });
+    useCallStore.setState({ callState: "connected", callType: "audio", remoteStream: stream,
+      peerUser: { name: "Ava Roy" } });
+  });
+  const stats = () => page.evaluate(() => Reflect.get(window, "audioStats"));
+  const wave = page.locator(".pc-wave");
+  await expect.poll(() => wave.evaluate(el => Number(getComputedStyle(el).getPropertyValue("--level")))).toBeGreaterThan(0);
+  const before = await stats();
+  await expect.poll(async () => (await stats()).samples).toBeGreaterThan(before.samples + 5);
+  expect((await stats()).trackReads - before.trackReads).toBeLessThan(3);
+  await page.evaluate(async () => {
+    const { useCallStore } = await import("/src/store/useCallStore.js");
+    useCallStore.setState({ isPeerMuted: true });
+  });
+  await expect(wave).toHaveCount(0);
+  await expect.poll(() => page.locator(".pc-halo").evaluate(el =>
+    Number(getComputedStyle(el).getPropertyValue("--voice")))).toBe(0);
+  expect(errors).toEqual([]);
 });
 
 test("portrait caller photo remains centered and circular inside the call rings", async ({ page }) => {
@@ -365,6 +669,58 @@ test("long chats open with a bounded window and keep the reading position when e
   expect(errors).toEqual([]);
 });
 
+test("thread search windows matches, wraps in both directions and returns to the reading position", async ({ page, isMobile }) => {
+  const { contact, errors } = await openInbox(page, Array.from({ length: 96 }, (_, i) => "Map stop " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeInViewport();
+  await thread.evaluate(el => { el.scrollTop = 95; });
+  await expect(page.getByTitle("Scroll to bottom")).toBeVisible();
+  if (isMobile) {
+    await page.getByTitle("Thread details").click();
+    await page.getByText("Find in Chat").click();
+  } else await page.getByTitle("Search in thread").click();
+  const search = page.getByPlaceholder("Search in conversation...");
+  await search.fill("Map");
+  await expect(page.getByText("1/96", { exact: true })).toBeVisible();
+  const current = thread.locator('[aria-current="true"]');
+  await expect(current).toBeInViewport();
+  expect(await thread.locator("[data-bubble]").count()).toBeLessThan(32);
+  await search.press("Shift+Enter");
+  await expect(current).toContainText("Map stop 95");
+  await expect(current).toBeInViewport();
+  await search.press("Enter");
+  await expect(current).toContainText("Map stop 0");
+  await expect(current).toBeInViewport();
+  await search.fill("Map stop 88");
+  await expect(current).toContainText("Map stop 88");
+  await search.fill("zzzzzz");
+  await expect(page.getByText("No matching messages")).toBeVisible();
+  await search.fill("Map");
+  await search.press("Escape");
+  await expect(search).toHaveCount(0);
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeAttached();
+  await expect.poll(() => thread.evaluate(el => el.scrollTop)).toBeCloseTo(95, 0);
+  expect(errors).toEqual([]);
+});
+
+test("emoji picker stays off the startup path and opens on demand", async ({ page }) => {
+  const pickerRequests: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/assets/emoji-picker-react.")) pickerRequests.push(request.url());
+  });
+  const { contact, errors } = await openInbox(page);
+  await contact.click();
+  const toggle = page.locator("#media-picker-button");
+  await expect(toggle).toBeVisible();
+  expect(pickerRequests).toEqual([]);
+  await toggle.click();
+  await expect(page.locator(".emoji-picker-container .EmojiPickerReact")).toBeVisible();
+  await page.locator(".emoji-text").first().click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).not.toHaveValue("");
+  expect(errors).toEqual([]);
+});
+
 test("a pin outside the opening window jumps to the original message", async ({ page }) => {
   const { contact, errors } = await openInbox(page, Array.from({ length: 78 }, (_, i) => "Item " + i));
   await contact.click();
@@ -440,7 +796,18 @@ test("rapid sends keep keyboard focus, order and encryption even with delayed re
     await route.fulfill({ json: { ...body, _id: String(100 + index).padStart(24, "b"),
       senderId: user._id, receiverId: friend._id, createdAt: new Date(Date.now() + 1000 + index).toISOString() } });
   };
-  const chime = page.waitForResponse(response => new URL(response.url()).pathname === "/pulse-send.wav");
+  // Media requests can bypass Playwright's network events in WebKit.
+  // Check that the actual send clip starts playing.
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      const result = play.call(this);
+      if (this.src.endsWith("/pulse-send.wav")) {
+        result.then(() => Reflect.set(window, "playedSendClip", true), () => {});
+      }
+      return result;
+    };
+  });
   await field.fill("First outgoing");
   await field.evaluate(el => {
     el.addEventListener("blur", () => el.setAttribute("data-lost-focus", "true"));
@@ -453,7 +820,7 @@ test("rapid sends keep keyboard focus, order and encryption even with delayed re
   await expect(field).not.toHaveAttribute("data-lost-focus", "true");
   await expect(thread.getByText("Second outgoing", { exact: true })).toBeVisible();
   expect(requests.length).toBe(1);
-  expect((await chime).ok()).toBe(true);
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "playedSendClip"))).toBe(true);
   await confirm(0);
   await expect.poll(() => requests.length).toBe(2);
   await expect(thread.locator("[data-bubble=out]").last()).toContainText("Second outgoing");
@@ -476,7 +843,8 @@ test("rapid sends keep keyboard focus, order and encryption even with delayed re
   await expect(recover).toBeVisible();
   await expect(field).toHaveValue("My next draft");
   await expect(field).toBeFocused();
-  await recover.click();
+  if (isMobile) await recover.tap();
+  else await recover.click();
   await expect(field).toHaveValue("My next draft\nAfter dismissal");
   await expect(recover).toHaveCount(0);
   await expect(field).toBeFocused();
@@ -517,6 +885,10 @@ test("typing and keyboard frames avoid redundant layout and scrolling", async ({
   await contact.click();
   const thread = page.locator("[data-thread-scroll]");
   await expect(thread.getByText("Yes! Meet at the bridge?")).toBeVisible();
+  // Measure keyboard writes separately from the initial font and list layout.
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await expect.poll(() => thread.evaluate(el =>
+    el.scrollTop > 24 && el.scrollHeight - el.clientHeight - el.scrollTop <= 2)).toBe(true);
   const field = page.getByRole("textbox", { name: "Message", exact: true });
   await field.focus();
   await field.evaluate(el => {
@@ -594,6 +966,10 @@ test("composer grows and shrinks, and keeps one bubble through send confirmation
   await expect(send).toBeVisible();
   await field.fill("Long draft. ".repeat(80));
   await expect.poll(inputHeight).toBe(136);
+  // An intermediate native textarea resize must not switch to reading mode.
+  await expect.poll(() => page.locator("[data-thread-scroll]").evaluate(el =>
+    el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2);
+  await expect(page.getByTitle("Scroll to bottom")).toHaveCount(0);
   await field.fill("Meet at six");
   await expect.poll(inputHeight).toBe(38);
   await field.evaluate(async el => {
@@ -673,6 +1049,24 @@ test("shared motion moves controls without tweening layout or blur", async ({ pa
   expect(await page.evaluate(() => [...Reflect.get(window, "expensiveTransitions")])).toEqual([]);
 });
 
+test("large updates lists mount a window and open the correct story after scrolling", async ({ page, isMobile }) => {
+  const { errors } = await openInbox(page);
+  await page.route("**/api/statuses", route => route.fulfill({ json: Array.from({length: 240}, (_, i) => ({
+    _id: String(i + 1).padStart(24, "d"), userId: { _id: String(i + 1).padStart(24, "b"), username: "Hiker " + i },
+    createdAt: new Date().toISOString(), text: "On trail " + i,
+  })) }));
+  await page.locator(isMobile ? '[data-mobile-nav="updates"]' : '[data-rail-tab="updates"]').click();
+  const updates = page.locator(".updates-page");
+  await expect(updates.getByText("Hiker 0", {exact:true})).toBeInViewport();
+  expect(await updates.locator(".chat-avatar").count()).toBeLessThan(40);
+  await updates.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const last = updates.getByText("Hiker 239");
+  await expect(last).toBeInViewport();
+  await last.click();
+  await expect(page.locator(".story-stage")).toContainText("On trail 239");
+  expect(errors).toEqual([]);
+});
+
 test("story playback holds its place and advances from a single continuous animation", async ({ page, isMobile }) => {
   const { user, errors } = await openInbox(page);
   await page.route("**/api/statuses", route => route.fulfill({ json: ["Morning walk", "Coffee stop"].map((text, i) => ({
@@ -698,26 +1092,28 @@ test("story playback holds its place and advances from a single continuous anima
   expect(errors).toEqual([]);
 });
 
-test("voice note animation follows playback, speed, pause and seeking", async ({ page }) => {
+test("voice note animation follows playback, speed, pause and seeking", async ({ page }, info) => {
   const { contact, errors } = await openInbox(page);
   await contact.click();
   await expect(page.locator("[data-thread-scroll]").getByText("Yes! Meet at the bridge?")).toBeVisible();
-  await page.evaluate(async () => {
+  // Serve the silent recording over HTTP like an uploaded note. WebKit on
+  // Windows rejects blob URLs even when it can decode the same WAV over HTTP.
+  const samples = 8000 * 20;
+  const wav = Buffer.alloc(44 + samples);
+  wav.write("RIFF"); wav.writeUInt32LE(samples + 36, 4); wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34);
+  wav.write("data", 36); wav.writeUInt32LE(samples, 40);
+  wav.fill(128, 44);
+  const recording = info.outputPath("silence.wav");
+  await writeFile(recording, wav);
+  const url = "/" + path.relative(process.cwd(), recording).split(path.sep).join("/");
+  await page.evaluate(async audio => {
     const { useChatStore } = await import("/src/store/useChatStore.js");
-    const samples = 8000 * 20;
-    const data = new ArrayBuffer(44 + samples);
-    const view = new DataView(data);
-    const text = (at: number, s: string) => [...s].forEach((c,i) => view.setUint8(at+i,c.charCodeAt(0)));
-    text(0, "RIFF"); view.setUint32(4, samples + 36, true); text(8, "WAVEfmt ");
-    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-    view.setUint32(24, 8000, true); view.setUint32(28, 8000, true);
-    view.setUint16(32, 1, true); view.setUint16(34, 8, true);
-    text(36, "data"); view.setUint32(40, samples, true);
-    new Uint8Array(data, 44).fill(128);
-    const audio = URL.createObjectURL(new Blob([data], { type: "audio/wav" }));
     const rows = useChatStore.getState().messages;
     useChatStore.setState({ messages: [{ ...rows[0], text: "", decryptedText: "", audio }] });
-  });
+  }, url);
   const play = page.getByTitle("Play voice note");
   await play.click();
   const timeline = () => page.locator("[data-bubble] audio").evaluate(el => {
@@ -830,6 +1226,118 @@ test("a laptop opens a viewport of messages and leaves the rest available", asyn
   await expect(thread.getByText("Laptop 35", { exact: true })).toBeAttached();
 });
 
+for (const chat of ["direct", "saved", "group"]) {
+test("sending animates only the new bubble and keeps history still through confirmation in " + chat, async ({ page }) => {
+  const { contact, friend, user, errors } = await openInbox(page,
+    Array.from({ length: 64 }, (_, i) => "Earlier ".repeat(i % 2 ? 16 : 1) + i), 0, chat === "group" ? 1 : 0);
+  const group = chat === "group";
+  const id = group ? "1".padStart(24, "c") : chat === "saved" ? user._id : friend._id;
+  if (chat !== "direct") {
+    await page.route("**/api/chat/" + id + "?type=" + (group ? "room" : "user"), route => route.fulfill({
+      json: ["First", "Second", "Yes! Meet at the bridge?"].map((text, i) => ({
+        _id: String(i + 10).padStart(24, "f"), text, createdAt: new Date().toISOString(),
+        senderId: group && i === 1 ? friend : user, ...(group ? { roomId: id } : { receiverId: id }),
+      })),
+    }));
+  }
+  const pending: import("@playwright/test").Route[] = [];
+  await page.route(group ? "**/api/chat/send" : "**/api/chat/send/" + id, route => { pending.push(route); });
+  if (chat === "direct") await contact.click();
+  else await page.locator(".inbox-stream").getByText(group ? "Group 0" : "Saved Messages", { exact: true }).click();
+  const thread = page.locator("[data-thread-scroll]");
+  const stack = thread.locator("[data-message-stack]");
+  const field = page.locator(".composer-field textarea");
+  const send = page.getByRole("button", { name: "Send message", exact: true });
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeInViewport();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const gap = () => thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+  for (const [index, text] of ["Short send", "Wrapped text ".repeat(15), "Another send"].entries()) {
+    await field.fill(text);
+    // WebKit sizes the field via ResizeObserver and a follow-up frame.
+    await field.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+    await expect.poll(gap).toBeLessThanOrEqual(2);
+    const positions = await send.evaluate(async button => {
+      const list = document.querySelector("[data-message-stack]")!;
+      const rows = Array.from(list.querySelectorAll(".msg-row"));
+      const positions = () => rows.map(row => row.getBoundingClientRect().bottom);
+      const before = positions();
+      (button as HTMLButtonElement).click();
+      await Promise.resolve();
+      const first = positions();
+      const bubble = list.querySelectorAll(".msg-row")[rows.length]?.querySelector("[data-bubble]");
+      const newBubbleGlides = bubble?.getAnimations().some(a => a instanceof CSSAnimation && a.animationName === "bubbleGlide");
+      let animatedStack = false;
+      let drift = 0;
+      const start = performance.now();
+      do {
+        animatedStack ||= list.getAnimations().length > 0;
+        const current = positions();
+        drift = Math.max(drift, ...current.map((y, i) => Math.abs(y - first[i])));
+        await new Promise(requestAnimationFrame);
+      } while (performance.now() - start < 300);
+      return { newBubbleGlides, animatedStack, drift, advanced: first.at(-1)! < before.at(-1)!,
+        retained: rows.every(row => row.isConnected) };
+    });
+    expect(positions.retained).toBe(true);
+    expect(positions.newBubbleGlides).toBe(true);
+    expect(positions.advanced).toBe(true);
+    expect(positions.animatedStack).toBe(false);
+    expect(positions.drift).toBeLessThanOrEqual(1);
+    await expect.poll(() => pending.length).toBe(index + 1);
+    const row = await stack.locator(".msg-row").last().elementHandle();
+    const top = await row!.evaluate(el => el.getBoundingClientRect().top);
+    const route = pending[index];
+    await route.fulfill({ json: { ...route.request().postDataJSON(), _id: "sent-" + index,
+      senderId: user._id, ...(group ? { roomId: id } : { receiverId: id }), createdAt: new Date().toISOString() } });
+    await expect(stack.locator("#msg-sent-" + index)).toHaveCount(1);
+    expect(await row!.evaluate(el => el.isConnected)).toBe(true);
+    expect(await row!.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(top, 0);
+    expect(await stack.evaluate(el => el.getAnimations().length)).toBe(0);
+    await expect.poll(gap).toBeLessThanOrEqual(2);
+  }
+  expect(errors).toEqual([]);
+});
+}
+
+test("a burst of arrivals trims offscreen history only after settling", async ({ page }) => {
+  const { contact, errors } = await openInbox(page, Array.from({ length: 80 }, (_, i) => "History " + i));
+  await contact.click();
+  const thread = page.locator("[data-thread-scroll]");
+  await expect(thread.getByText("Yes! Meet at the bridge?")).toBeInViewport();
+  const rows = thread.locator(".msg-row");
+  const initial = await rows.count();
+  const first = await rows.first().elementHandle();
+  const last = await rows.last().elementHandle();
+  const append = () => page.evaluate(async () => {
+    const { useChatStore } = await import("/src/store/useChatStore.js");
+    const messages = useChatStore.getState().messages;
+    const extra = Array.from({ length: 9 }, (_, i) => ({
+      ...messages.at(-1), _id: "added-" + (messages.length + i), text: "New " + i,
+      createdAt: new Date().toISOString(),
+    }));
+    useChatStore.setState({ messages: [...messages, ...extra] });
+    await Promise.resolve();
+    return document.querySelectorAll("[data-message-stack] .msg-row").length;
+  });
+  expect(await append()).toBe(initial + 9);
+  await expect(rows).toHaveCount(initial);
+  expect(await first!.evaluate(el => el.isConnected)).toBe(false);
+  expect(await last!.evaluate(el => el.isConnected)).toBe(true);
+  await expect.poll(() => thread.evaluate(el =>
+    el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2);
+  await thread.evaluate(el => { el.scrollTop = 0; });
+  await expect(page.getByTitle("Scroll to bottom")).toBeVisible();
+  const anchor = await rows.first().elementHandle();
+  expect(await append()).toBe(initial + 9);
+  await page.waitForTimeout(900);
+  expect(await anchor!.evaluate(el => el.isConnected)).toBe(true);
+  expect(await thread.evaluate(el => el.scrollTop)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test("a bottom-pinned send avoids an extra scroll command while changing row height", async ({ page }) => {
   const { contact, friend, user } = await openInbox(page, Array.from({ length: 64 }, (_, i) => "Short " + i));
   await page.route("**/api/chat/send/" + friend._id, route => route.fulfill({ json: {
@@ -856,6 +1364,51 @@ test("a bottom-pinned send avoids an extra scroll command while changing row hei
   expect(await thread.evaluate(el => Reflect.get(el, "commands"))).toBe(0);
 });
 
+test("inbox keyboard moves only the bottom controls and keeps search and wallpaper steady", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const { errors } = await openInbox(page);
+  const field = page.getByLabel("Search conversations and contacts");
+  const nav = page.locator(".inbox-nav");
+  const art = page.locator(".inbox > .pulse-backdrop");
+  const fade = page.locator(".inbox-nav-fade");
+  const viewport = page.viewportSize()!;
+  const top = () => nav.evaluate(node => node.getBoundingClientRect().top);
+  const artHeight = () => art.evaluate(node => node.getBoundingClientRect().height);
+  const start = await top();
+  const fullHeight = await artHeight();
+  const smaller = 440;
+  const begin = (from: number, to: number) => page.evaluate(([from, to]) => {
+    window.dispatchEvent(new CustomEvent("pulse:keyboard-motion", {
+      detail: { from: Math.round(from * devicePixelRatio), to: Math.round(to * devicePixelRatio),
+        duration: 1000, started: Date.now(), curve: [0, .5, 1] },
+    }));
+  }, [from, to]);
+  await field.focus();
+  const fieldTop = await field.evaluate(node => node.getBoundingClientRect().top);
+  await begin(viewport.height, smaller);
+  await expect.poll(top).toBeLessThan(start - 20);
+  expect(await fade.evaluate(node => node.getAnimations().length)).toBe(1);
+  await page.setViewportSize({ ...viewport, height: smaller });
+  await expect.poll(() => nav.evaluate(node => node.getAnimations().length)).toBe(0);
+  await expect.poll(artHeight).toBe(fullHeight);
+  expect(await field.evaluate(node => node.getBoundingClientRect().top)).toBe(fieldTop);
+  await expect(nav).toBeInViewport();
+  await begin(smaller, viewport.height);
+  await page.setViewportSize(viewport);
+  await expect.poll(top).toBe(start);
+  await expect(field).toBeFocused();
+  await begin(viewport.height, smaller);
+  await field.blur();
+  await expect.poll(() => nav.evaluate(node => node.getAnimations().length)).toBe(0);
+  await begin(viewport.height, smaller);
+  expect(await fade.evaluate(node => node.getAnimations().length)).toBe(0);
+  await field.focus();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await begin(viewport.height, smaller);
+  expect(await nav.evaluate(node => node.getAnimations().some(a => !(a instanceof CSSAnimation)))).toBe(false);
+  expect(errors).toEqual([]);
+});
+
 test("timed Android keyboard motion moves the composer and pinned messages without resizing each frame", async ({ page, isMobile }) => {
   test.skip(!isMobile);
   const { contact, errors } = await openInbox(page, Array.from({length: 58}, (_, i) => "Android " + i));
@@ -869,13 +1422,20 @@ test("timed Android keyboard motion moves the composer and pinned messages witho
   const full = viewport.height;
   const reduced = full - 270;
   const height = (height: number) => page.setViewportSize({ ...viewport, height });
-  const begin = (from: number, to: number) => page.evaluate(([from, to]) => {
+  const begin = (from: number, to: number, hold = false) => page.evaluate(({ from, to, hold }) => {
     const ratio = devicePixelRatio;
     window.dispatchEvent(new CustomEvent("pulse:keyboard-motion", {
       detail: { from: Math.round(from * ratio), to: Math.round(to * ratio),
         duration: 1000, started: Date.now(), curve: [0, .5, 1] },
     }));
-  }, [from, to]);
+    // Exercise cancellation at a known point, even on a busy WebKit worker
+    // where polling can miss the entire simulated keyboard animation.
+    if (hold) {
+      const motion = document.querySelector(".composer-dock-wrapper")!.getAnimations()[0];
+      motion.pause();
+      motion.currentTime = 500;
+    }
+  }, { from, to, hold });
   const top = () => dock.evaluate(el => el.getBoundingClientRect().top);
   const normal = await top();
   const header = page.locator(".thread-head");
@@ -884,12 +1444,23 @@ test("timed Android keyboard motion moves the composer and pinned messages witho
   await expect.poll(top, { timeout: 2500 }).toBeLessThan(normal - 50);
   expect(await thread.evaluate(el => el.firstElementChild!.getAnimations().length)).toBe(1);
   expect(await header.evaluate(el => el.getBoundingClientRect().top)).toBe(fixed);
+  // Observe the handoff itself. The next ResizeObserver already hides a
+  // transient one-keyboard-height gap by the time a normal poll runs.
+  await thread.evaluate(el => window.addEventListener("resize", () => {
+    Reflect.set(el, "openGap", el.scrollHeight - el.clientHeight - el.scrollTop);
+  }, { once: true }));
   await height(reduced);
+  await expect.poll(() => thread.evaluate(el => Reflect.get(el, "openGap"))).toBeLessThanOrEqual(2);
   await expect.poll(async () => Math.abs(await top() - (normal - 270))).toBeLessThan(2);
   await expect.poll(() => dock.evaluate(el => el.getAnimations().length)).toBe(0);
   await begin(reduced, full);
+  // The new viewport dimensions can be readable before resize dispatch.
+  // Capture the dock position in that first resize, before the next paint.
+  await dock.evaluate(el => window.addEventListener("resize", () => {
+    Reflect.set(el, "firstResizeTop", el.getBoundingClientRect().top);
+  }, { once: true }));
   await height(full);
-  expect(await top()).toBeLessThan(normal - 5);
+  await expect.poll(() => dock.evaluate(el => Reflect.get(el, "firstResizeTop"))).toBeLessThan(normal - 5);
   await expect.poll(async () => Math.abs(await top() - normal)).toBeLessThan(2);
   await expect(field).toBeFocused();
   await expect.poll(() => thread.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2);
@@ -898,8 +1469,8 @@ test("timed Android keyboard motion moves the composer and pinned messages witho
   // cancelled transition must release the dock even without a resize.
   await thread.evaluate(el => { el.scrollTop = 0; });
   await expect(page.getByTitle("Scroll to bottom")).toBeVisible();
-  await begin(full, reduced);
-  await expect.poll(top).toBeLessThan(normal - 10);
+  await begin(full, reduced, true);
+  expect(Math.abs((await top()) - (normal - 135))).toBeLessThan(2);
   expect(await thread.evaluate(el => el.firstElementChild!.getAnimations().length)).toBe(0);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("pulse:keyboard-motion", { detail: { cancel: true } })));
   await expect.poll(top).toBe(normal);
@@ -973,8 +1544,11 @@ test("an interrupted tab slide resumes from the visible position", async ({ page
     const track = el.querySelector("[data-inbox-pages]")!;
     const read = () => new DOMMatrix(getComputedStyle(track).transform).m41;
     const touch = (type: string, clientX: number) => {
-      const point = new Touch({ identifier: 1, target: el, clientX, clientY: 300 });
-      el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: [point], changedTouches: [point] }));
+      // WebKit on Windows exposes Touch but does not allow constructing it.
+      const point = { identifier: 1, target: el, clientX, clientY: 300 };
+      el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), {
+        touches: type === "touchcancel" ? [] : [point], changedTouches: [point],
+      }));
     };
     document.querySelector<HTMLButtonElement>('[data-mobile-nav="groups"]')!.click();
     await new Promise(requestAnimationFrame);
@@ -1009,6 +1583,49 @@ test("search accepts edits before rebuilding rows and can clear a pending result
   await page.getByLabel("Clear search").click();
   await expect(field).toHaveValue("");
   await expect(page.locator(".inbox-stream.inbox-window")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("phone inbox settles and sheets slide without resampling the backdrop", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  const { errors } = await openInbox(page);
+  await page.evaluate(() => document.documentElement.setAttribute("data-ambient", ""));
+  const backdrop = page.locator(".inbox > .pulse-backdrop");
+  const pulses = await backdrop.evaluate(el => el.getAnimations({ subtree: true })
+    .filter(a => a instanceof CSSAnimation && a.animationName.startsWith("pulse-"))
+    .map(a => a.effect!.getTiming().iterations));
+  expect(pulses.length).toBeGreaterThan(0);
+  expect(pulses.every(n => n === 1)).toBe(true);
+  await expect(page.locator(".inbox-nav")).toHaveCSS("backdrop-filter", "none");
+  const trigger = page.getByTitle("More options", { exact: true });
+  await expect(trigger).toHaveCSS("transition-property", "none");
+  await trigger.click();
+  const menu = page.locator("dialog[data-inbox-menu]");
+  await expect(menu).toHaveCSS("backdrop-filter", "none");
+  await expect(menu).toHaveCSS("box-shadow", "none");
+  const shortcuts = await menu.locator(".inbox-shortcuts button").evaluateAll(buttons =>
+    buttons.map(el => ({ height: el.clientHeight, edge: getComputedStyle(el, "::after").content })));
+  expect(shortcuts.length).toBeGreaterThan(0);
+  expect(shortcuts.every(s => s.height >= 44 && s.edge === "none")).toBe(true);
+  await expect(menu).toHaveCSS("will-change", /transform/);
+  await menu.getByText("Settings", { exact: true }).click();
+  const sheet = page.locator(".settings-overlay .settings-layout");
+  await expect(sheet).toHaveCSS("will-change", "transform");
+  const tabs = page.getByRole("group", { name: "Settings categories" });
+  for (const tab of ["privacy", "appearance"]) {
+    const button = tabs.locator(`[data-settings-tab="${tab}"]`);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => button.evaluate(el => {
+      const line = el.parentElement!.querySelector(".sliding-indicator")!.getBoundingClientRect();
+      const target = el.getBoundingClientRect();
+      return Math.max(Math.abs(target.x - line.x), Math.abs(target.width - line.width));
+    })).toBeLessThan(1);
+  }
+  await sheet.getByTitle("Close", { exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTitle("More options", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

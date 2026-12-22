@@ -23,6 +23,8 @@ public class MainActivity extends BridgeActivity {
 
     public static volatile boolean isAppInForeground = false;
     public static volatile String activeChatId = null;
+    // The plugin thread updates this for this activity's WebView only.
+    volatile boolean inboxSearchFocused;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -100,7 +102,7 @@ public class MainActivity extends BridgeActivity {
             // API 30 introduced real, interruptible IME animation insets.
             // Older releases keep Capacitor's adjustResize handling.
             if (android.os.Build.VERSION.SDK_INT >= 30) {
-                KeyboardInsets.install(getWindow(), webView);
+                KeyboardInsets.install(getWindow(), webView, () -> inboxSearchFocused);
             }
         }
 

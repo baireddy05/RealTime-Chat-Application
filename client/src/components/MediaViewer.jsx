@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useBackHandler } from "../lib/backNavigation";
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import { isEncryptedMessage } from "../lib/crypto";
 import { downloadFile } from "../lib/download";
 import { axiosInstance } from "../lib/axios";
@@ -45,7 +46,6 @@ function Slide({ item, index, gallery, step, close, initialTime, chat }) {
   const date = new Date(message.createdAt);
   const multiple = gallery.length > 1;
   const thumbStart = Math.max(0, Math.min(index - 2, gallery.length - 5));
-  useBackHandler(sharing, () => setSharing(false), "media-share");
 
   useEffect(() => {
     if (!uploadId) return;
@@ -169,7 +169,7 @@ export default function MediaViewer({ selected, messages, chat, onClose }) {
   const initialId = selected.tempId || selected._id || "preview";
   const [id, setId] = useState(initialId);
   const [direction, setDirection] = useState(0);
-  const dialog = useRef(null);
+  const { panelRef: dialog, dismiss } = usePanelMotion(onClose);
   const index = gallery.findIndex(entry => entry.id === id);
   const item = gallery[index];
   const step = useCallback(delta => {
@@ -178,24 +178,24 @@ export default function MediaViewer({ selected, messages, chat, onClose }) {
     setId(gallery[(index + delta + gallery.length) % gallery.length].id);
   }, [gallery, index]);
 
-  useBackHandler(true, onClose, "media-viewer");
+  useBackHandler(true, dismiss, "media-viewer");
   useLayoutEffect(() => {
     const node = dialog.current;
     node.showModal();
     return () => node.close();
-  }, []);
+  }, [dialog]);
   useLayoutEffect(() => {
     if (!item) onClose();
   }, [item, onClose]);
   useLayoutEffect(() => {
     dialog.current.querySelector('[aria-label="Close viewer"]')?.focus({ preventScroll: true });
-  }, [id]);
+  }, [id, dialog]);
 
   return createPortal(
-    <dialog ref={dialog} className="media-viewer" aria-label="Media viewer" data-direction={direction}
-      onCancel={e => { e.preventDefault(); onClose(); }}>
+    <dialog ref={dialog} className="media-viewer motion-panel" aria-label="Media viewer" data-direction={direction}
+      onCancel={e => { e.preventDefault(); dismiss(); }}>
       {item && <Slide key={id} item={item} index={index} gallery={gallery} chat={chat}
-        initialTime={id === initialId ? selected.startTime : 0} step={step} close={onClose} />}
+        initialTime={id === initialId ? selected.startTime : 0} step={step} close={dismiss} />}
     </dialog>, document.body
   );
 }

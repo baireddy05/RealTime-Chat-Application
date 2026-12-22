@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import { useState } from "react";
 import { X, Ticket, Loader, Check } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
@@ -10,7 +11,8 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  useBackHandler(true, onClose, "join-group");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "join-group");
 
   const handleJoin = async () => {
     const clean = code.trim();
@@ -48,12 +50,12 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
 
   return (
     <div
-      onClick={onClose}
-      className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 motion-panel select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="JoinGroup" role="dialog" aria-modal="true" aria-label="Join Group" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass animate-scaleIn text-theme-main"
+        data-panel="JoinGroup" role="dialog" aria-modal="true" aria-label="Join Group" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass text-theme-main"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-hover)]">
           <div className="flex items-center gap-2.5">
@@ -66,7 +68,7 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
             </div>
           </div>
           <button aria-label="Close"
-            onClick={onClose}
+            onClick={dismiss}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
             <X size={16} />

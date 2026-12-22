@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import { useState, useEffect, useRef } from "react";
 import { X, UserPlus, Search, Loader, Check, UserCheck, Inbox, Ban } from "lucide-react";
@@ -6,7 +7,8 @@ import { useAuthStore } from "../store/useAuthStore";
 import { useBackHandler } from "../lib/backNavigation";
 
 const AddFriendModal = ({ onClose }) => {
-  useBackHandler(true, onClose, "add-friend-modal");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "add-friend-modal");
   const [searchQuery, setSearchQuery] = useState("");
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
@@ -78,12 +80,12 @@ const AddFriendModal = ({ onClose }) => {
 
   return (
     <div
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 motion-panel select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="AddFriend" role="dialog" aria-modal="true" aria-label="Add Friend" className="bg-[var(--glass-heavy-opaque)] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-scaleIn text-zinc-900 dark:text-white flex flex-col max-h-[85vh]"
+        data-panel="AddFriend" role="dialog" aria-modal="true" aria-label="Add Friend" className="bg-[var(--glass-heavy-opaque)] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl text-zinc-900 dark:text-white flex flex-col max-h-[85vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] shrink-0">
@@ -105,7 +107,7 @@ const AddFriendModal = ({ onClose }) => {
           </div>
 
           <button aria-label="Close"
-            onClick={onClose}
+            onClick={dismiss}
             className="p-2 rounded-full text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
           >
             <X size={16} />

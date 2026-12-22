@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import { useState, useEffect } from "react";
 import { axiosInstance } from "../lib/axios";
@@ -6,7 +7,8 @@ import MessageTicks from "./MessageTicks";
 import { useBackHandler } from "../lib/backNavigation";
 
 const MessageInfoModal = ({ message, onClose }) => {
-  useBackHandler(true, onClose, "message-info-modal");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "message-info-modal");
   const [receipts, setReceipts] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -55,12 +57,12 @@ const MessageInfoModal = ({ message, onClose }) => {
 
   return (
     <div
-      onClick={onClose}
-      className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none overflow-y-auto"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 motion-panel select-none overflow-y-auto"
     >
       <section
         onClick={(e) => e.stopPropagation()}
-        data-panel="MessageInfo" role="dialog" aria-modal="true" aria-label="Message Info" className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-md w-full animate-scaleIn my-8"
+        data-panel="MessageInfo" role="dialog" aria-modal="true" aria-label="Message Info" className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-md w-full my-8"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-black/10 dark:border-white/10">
@@ -71,7 +73,7 @@ const MessageInfoModal = ({ message, onClose }) => {
             <h3 className="font-bold text-base text-zinc-900 dark:text-white tracking-tight">Message info</h3>
           </div>
           <button
-            onClick={onClose}
+            onClick={dismiss}
             className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             title="Close"
           >

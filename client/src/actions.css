@@ -29,7 +29,6 @@
   display: flex; flex-direction: column; width: min(100%,470px); overflow: hidden;
   max-height: calc(94dvh - env(safe-area-inset-top, 0px)); border-radius: 30px 30px 0 0;
   background: var(--paper); box-shadow: 0 -14px 48px #02081526;
-  animation: slideUp 265ms var(--ease-surface) backwards;
 }
 .message-sheet header, .message-summary, .message-summary > div > div {
   display: flex; align-items: center; gap: 12px; min-width: 0;

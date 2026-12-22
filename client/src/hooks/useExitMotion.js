@@ -14,7 +14,13 @@ export function useExitMotion(open, ref, transform = "translateY(6px) scale(.975
   }, []);
 
   useLayoutEffect(() => {
-    if (!present) return;
+    if (!present) {
+      // The node is now detached. Cancelling a filled effect before
+      // React removes it shows the original surface for one frame.
+      motion.current?.cancel();
+      motion.current = null;
+      return;
+    }
     const node = ref.current;
     let exit = motion.current;
     if (open && !exit) return;
@@ -25,10 +31,17 @@ export function useExitMotion(open, ref, transform = "translateY(6px) scale(.975
       return;
     }
     if (exit) {
+      // A second tap may arrive before the first animation frame. There
+      // is no painted exit to reverse in that case.
+      if (open && !exit.currentTime) {
+        motion.current = null;
+        exit.cancel();
+        return;
+      }
       exit.reverse();
     } else {
       exit = node.animate(
-        [{ opacity: 0, transform }],
+        [{ opacity: 0, transform, offset: 1 }],
         { duration: 155, easing: "cubic-bezier(.38, 0, .72, .48)", fill: "forwards" }
       );
       motion.current = exit;
@@ -36,8 +49,12 @@ export function useExitMotion(open, ref, transform = "translateY(6px) scale(.975
 
     exit.onfinish = exit.oncancel = () => {
       if (motion.current !== exit) return;
-      motion.current = null;
-      if (!open) setPresent(false);
+      if (!open) {
+        setPresent(false);
+      } else {
+        motion.current = null;
+        exit.cancel();
+      }
     };
     return () => { exit.onfinish = exit.oncancel = null; };
   }, [open, present, ref, transform]);

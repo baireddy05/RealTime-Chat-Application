@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -21,7 +22,8 @@ const ForwardModal = ({ message, messages, onClose }) => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
   }, []);
 
-  useBackHandler(true, onClose, "forward-modal");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "forward-modal");
 
   const { rooms, forwardMessage, forwardMessages } = useChatStore();
   const { friends } = useFriendStore();
@@ -95,12 +97,12 @@ const ForwardModal = ({ message, messages, onClose }) => {
 
   const modalContent = (
     <div
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 motion-panel"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="Forward" role="dialog" aria-modal="true" aria-label="Forward" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
+        data-panel="Forward" role="dialog" aria-modal="true" aria-label="Forward" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass text-theme-main flex flex-col max-h-[85vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-hover)]">
@@ -117,7 +119,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
           </div>
 
           <button aria-label="Close"
-            onClick={onClose}
+            onClick={dismiss}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
             <X size={16} />
@@ -311,7 +313,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={dismiss}
               className="px-3.5 py-1.5 rounded-xl text-xs font-medium text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
             >
               Cancel

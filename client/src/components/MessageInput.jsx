@@ -33,15 +33,16 @@ import {
 } from "lucide-react";
 import { axiosInstance } from "../lib/axios";
 import { lazyWithRetry } from "../lib/lazyWithRetry";
+import { lazyPanel } from "./lazyPanel";
 const MediaViewer = lazyWithRetry(() => import("./MediaViewer"));
 const GifPicker = lazyWithRetry(() => import("./GifPicker"));
 const EmojiPicker = lazyWithRetry(() => import("emoji-picker-react"));
 // Heavy composer modals are code-split: their chunks load only on first open,
 // keeping the main chat bundle (and first paint) lean.
-const DrawSketchModal = lazyWithRetry(() => import("./DrawSketchModal"));
-const CodeSnippetModal = lazyWithRetry(() => import("./CodeSnippetModal"));
-const ContactModal = lazyWithRetry(() => import("./ContactModal"));
-const CreatePollModal = lazyWithRetry(() => import("./CreatePollModal"));
+const DrawSketchModal = lazyPanel(() => import("./DrawSketchModal"));
+const CodeSnippetModal = lazyPanel(() => import("./CodeSnippetModal"));
+const ContactModal = lazyPanel(() => import("./ContactModal"));
+const CreatePollModal = lazyPanel(() => import("./CreatePollModal"));
 const LocationPickerModal = lazyWithRetry(() => import("./LocationPickerModal"));
 import { LiveShareBar } from "./LocationStatus";
 import { emitPulseShockwave } from "../lib/pulseShockwave";
@@ -110,14 +111,10 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const lastEchoAtRef = useRef(0);
 
   // Mobile Back Navigation handlers for input popups and previews
-  useBackHandler(showContactModal, () => setShowContactModal(false), "input-contact-modal");
-  useBackHandler(showPollModal, () => setShowPollModal(false), "input-poll-modal");
   useBackHandler(showMediaPicker, () => setShowMediaPicker(false), "input-media-picker");
   useBackHandler(showAttachMenu, () => setShowAttachMenu(false), "input-attach-menu");
   useBackHandler(showTimerMenu, () => setShowTimerMenu(false), "input-timer-menu");
   useBackHandler(showScheduleMenu, () => setShowScheduleMenu(false), "input-schedule-menu");
-  useBackHandler(showDrawModal, () => setShowDrawModal(false), "input-draw-modal");
-  useBackHandler(showCodeModal, () => setShowCodeModal(false), "input-code-modal");
   useBackHandler(!!imagePreview, () => setImagePreview(null), "input-image-preview");
   useBackHandler(!!documentFile, () => setDocumentFile(null), "input-doc-preview");
 
@@ -172,6 +169,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const scheduleBtnRef = useRef(null);
   const inputRef = useRef(null);
   const sendBtnRef = useRef(null);
+  const sendPulse = useRef(null);
 
   const {
     sendMessage: sendToChat, editMessage, setReplyingTo, setEditingMessage,
@@ -203,6 +201,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const unsentText = useChatStore(state => state.unsentTexts[chatKey]?.[0]);
   const draftTextRef = useRef("");
   const measureRef = useRef(null);
+  const resetFieldSize = useRef(null);
   const draftTimer = useRef(null);
   const isEditingRef = useRef(false);
   const hydratedDraftChatRef = useRef(null);
@@ -221,6 +220,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     const input = inputRef.current;
     if (input && input.value !== value) input.value = value;
     if (measureRef.current) measureRef.current.dataset.value = value;
+    if (!value) resetFieldSize.current?.();
     const ready = /\S/.test(value);
     if (ready !== hasTextRef.current) {
       hasTextRef.current = ready;
@@ -396,6 +396,23 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     let lastHeight = 38;
     let applied = 38;
     let lift;
+    // Collapse a cleared multiline draft in the same layout as the new
+    // bubble. A pending measurement must not resize the thread again.
+    resetFieldSize.current = () => {
+      cancelAnimationFrame(frame);
+      lift?.cancel();
+      lastHeight = applied = 38;
+      if (measure) field.style.removeProperty("--field-height");
+    };
+    // CSS reduced-motion rules don't stop Web Animations already in flight.
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stopEffects = () => {
+      if (!reduced.matches) return;
+      lift?.cancel();
+      echoRef.current?.getAnimations().forEach(animation => animation.cancel());
+      sendPulse.current?.cancel();
+    };
+    reduced.addEventListener("change", stopEffects);
     const observer = new ResizeObserver(([entry]) => {
       const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height + 16;
       if (height === lastHeight) return;
@@ -409,7 +426,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
         if (measure) field.style.setProperty("--field-height", height + "px");
         lift?.cancel();
         // Commit the new line count once, then ease the text into its new position.
-        if (delta && input.value && !prefersReducedMotion()) {
+        if (delta && input.value && !reduced.matches) {
           lift = field.animate([
             { transform: "translateY(" + Math.sign(delta) * Math.min(14, Math.abs(delta) / 2) + "px)" },
             { transform: "translateY(0)" },
@@ -419,8 +436,11 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     });
     observer.observe(measure || input, { box: "border-box" });
     return () => {
+      resetFieldSize.current = null;
+      reduced.removeEventListener("change", stopEffects);
       cancelAnimationFrame(frame);
       lift?.cancel();
+      sendPulse.current?.cancel();
       observer.disconnect();
     };
   }, [isRecording]);
@@ -440,10 +460,12 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     const val = e.target.value;
     const prevText = draftTextRef.current;
     const isAddingChar = val.length > prevText.length;
+    // Release the send target as soon as the next draft starts.
+    if (!prevText && val) sendPulse.current?.cancel();
     setText(val);
 
     if (typingShockwavesEnabled && isAddingChar && !isComposingRef.current &&
-        (typingAnimationStyle === "ripple" || typingAnimationStyle === "sonic" || typingAnimationStyle === "minimal") &&
+        (typingAnimationStyle === "ripple" || typingAnimationStyle === "minimal") &&
         !prefersReducedMotion()) {
       triggerComposerEcho();
     }
@@ -987,7 +1009,8 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
 
     if (typingShockwavesEnabled && !prefersReducedMotion()) {
       if (typingAnimationStyle === "ripple") {
-        sendBtnRef.current?.parentElement?.animate([
+        sendPulse.current?.cancel();
+        sendPulse.current = sendBtnRef.current?.parentElement?.animate([
           { transform: "scale(.9)" }, { transform: "scale(1)" },
         ], { duration: 190, easing: "cubic-bezier(.2,.85,.25,1)" });
       } else if (window.innerWidth >= 768 && sendBtnRef.current) {
@@ -1103,13 +1126,13 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
         <div className="flex items-center gap-2 rounded-2xl px-3 text-sm bg-[var(--glass-heavy)] border border-[var(--glass-border)]">
           <span role="status" className="min-w-0 flex-1 truncate">Unsent · {unsentText}</span>
           <button type="button" className="h-11 font-semibold text-accent-primary"
-            onPointerDown={event => event.preventDefault()}
+            onMouseDown={event => event.preventDefault()}
             onClick={() => {
               setText(value => value ? value + "\n" + unsentText : unsentText);
               useChatStore.getState().clearUnsentText(chatKey);
             }}>Add to draft</button>
           <button type="button" aria-label="Discard unsent text" className="grid size-11 place-items-center"
-            onPointerDown={event => event.preventDefault()}
+            onMouseDown={event => event.preventDefault()}
             onClick={() => useChatStore.getState().clearUnsentText(chatKey)}><X size={16} /></button>
         </div>
       )}
@@ -1691,28 +1714,24 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       )}
 
       {showContactModal && (
-        <Suspense fallback={null}>
-          <ContactModal
-            isOpen={showContactModal}
-            onClose={() => setShowContactModal(false)}
-            onSendContact={async (contact) => {
-              await sendMessage({ contact, text: "" });
-            }}
-          />
-        </Suspense>
+        <ContactModal
+          isOpen={showContactModal}
+          onClose={() => setShowContactModal(false)}
+          onSendContact={async (contact) => {
+            await sendMessage({ contact, text: "" });
+          }}
+        />
       )}
 
       {showPollModal && (
-        <Suspense fallback={null}>
-          <CreatePollModal
-            isOpen={showPollModal}
-            onClose={() => setShowPollModal(false)}
-            onSubmit={async (pollData) => {
-              const res = await sendMessage({ text: "", poll: pollData });
-              return res;
-            }}
-          />
-        </Suspense>
+        <CreatePollModal
+          isOpen={showPollModal}
+          onClose={() => setShowPollModal(false)}
+          onSubmit={async (pollData) => {
+            const res = await sendMessage({ text: "", poll: pollData });
+            return res;
+          }}
+        />
       )}
 
       {showLocationPickerModal && (
@@ -1802,6 +1821,8 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               ref={mediaBtnRef}
               id="media-picker-button"
               type="button"
+              onPointerEnter={EmojiPicker.preload}
+              onFocus={EmojiPicker.preload}
               onClick={() => {
                 if (!showMediaPicker) {
                   inputRef.current?.blur();
@@ -1958,9 +1979,9 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                   type="submit"
                   inert={!canSend} aria-hidden={!canSend}
                   aria-disabled={!canSend || isSending || isUploading}
-                  // Preserve the current IME session without reopening a
-                  // dismissed keyboard or taking focus from keyboard users.
-                  onPointerDown={event => {
+                  // Cancel only mouse focus transfer. Cancelling pointerdown
+                  // can also suppress the synthesized tap/click in WebKit.
+                  onMouseDown={event => {
                     if (event.button === 0 && document.activeElement === inputRef.current) {
                       event.preventDefault();
                     }
@@ -1982,24 +2003,20 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
 
       {/* Interactive Whiteboard / Drawing Modal (lazy chunk, mounts only when opened) */}
       {showDrawModal && (
-        <Suspense fallback={null}>
-          <DrawSketchModal
-            isOpen={showDrawModal}
-            onClose={() => setShowDrawModal(false)}
-            onSendSketch={handleSendSketch}
-          />
-        </Suspense>
+        <DrawSketchModal
+          isOpen={showDrawModal}
+          onClose={() => setShowDrawModal(false)}
+          onSendSketch={handleSendSketch}
+        />
       )}
 
       {/* Syntax-Highlighted Code Snippet Composer Modal (lazy chunk, mounts only when opened) */}
       {showCodeModal && (
-        <Suspense fallback={null}>
-          <CodeSnippetModal
-            isOpen={showCodeModal}
-            onClose={() => setShowCodeModal(false)}
-            onSendSnippet={handleSendCodeSnippet}
-          />
-        </Suspense>
+        <CodeSnippetModal
+          isOpen={showCodeModal}
+          onClose={() => setShowCodeModal(false)}
+          onSendSnippet={handleSendCodeSnippet}
+        />
       )}
     </div>
   );

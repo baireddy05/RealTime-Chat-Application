@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "../lib/motion";
 import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
 import {
@@ -14,40 +15,68 @@ const corners = ["br", "bl", "tl", "tr"];
 const hasVideo = stream => stream?.getVideoTracks().some(t => t.readyState === "live");
 
 function Preview({ children, corner, move, swap, label }) {
+  const preview = useRef(null);
   const start = useRef(null);
   const dragged = useRef(false);
-  const [offset, setOffset] = useState("");
-  const reset = () => {
+  const animation = useRef(null);
+  const released = useRef(null);
+
+  // Read geometry only at release. Once the corner changes, animate from
+  // the last painted position without moving layout on the intervening frames.
+  const settle = () => {
+    const el = preview.current;
+    const from = released.current;
+    released.current = null;
+    if (!from) return;
+    const to = el.getBoundingClientRect();
+    animation.current = el.animate([
+      { transform: `translate(${from.left - to.left}px,${from.top - to.top}px)` },
+      { transform: "none" },
+    ], { duration: 195, easing: "cubic-bezier(.2,.8,.2,1)" });
+  };
+  useLayoutEffect(settle, [corner]);
+
+  const release = e => {
+    if (e.pointerId !== start.current?.id) return;
     start.current = null;
-    setOffset("");
+    if (!dragged.current) return;
+    const el = e.currentTarget;
+    const stage = el.parentElement.getBoundingClientRect();
+    const next = e.type === "pointerup"
+      ? (e.clientY > stage.top + stage.height / 2 ? "b" : "t") +
+        (e.clientX > stage.left + stage.width / 2 ? "r" : "l")
+      : corner;
+    if (!prefersReducedMotion()) released.current = el.getBoundingClientRect();
+    el.style.transform = "";
+    if (next === corner) settle();
+    else move(next);
   };
   return (
-    <button className="pc-preview" title="Swap Video" aria-label={"Swap video with " + label} data-corner={corner}
-      style={{transform: offset}}
+    <button ref={preview} className="pc-preview no-bounce" title="Swap Video" aria-label={"Swap video with " + label} data-corner={corner}
       onPointerDown={e => {
-        if (!e.isPrimary) return;
+        if (!e.isPrimary || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, y: e.clientY };
+        start.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
         dragged.current = false;
       }}
       onPointerMove={e => {
-        if (!e.isPrimary || !start.current) return;
-        const dx = e.clientX - start.current.x, dy = e.clientY - start.current.y;
-        if (dragged.current || Math.hypot(dx, dy) > 7) {
+        if (e.pointerId !== start.current?.id) return;
+        const origin = start.current;
+        if (!dragged.current) {
+          if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) <= 7) return;
+          if (animation.current?.playState === "running") {
+            const offset = new DOMMatrixReadOnly(getComputedStyle(e.currentTarget).transform);
+            origin.x -= offset.m41;
+            origin.y -= offset.m42;
+            animation.current.cancel();
+          }
           dragged.current = true;
-          setOffset("translate(" + dx + "px," + dy + "px)");
         }
+        e.currentTarget.style.transform = `translate3d(${e.clientX - origin.x}px,${e.clientY - origin.y}px,0)`;
       }}
-      onPointerCancel={reset}
-      onPointerUp={e => {
-        if (!e.isPrimary || !start.current) return;
-        if (dragged.current) {
-          const stage = e.currentTarget.parentElement.getBoundingClientRect();
-          move((e.clientY > stage.top + stage.height / 2 ? "b" : "t") +
-            (e.clientX > stage.left + stage.width / 2 ? "r" : "l"));
-        }
-        reset();
-      }}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
+      onPointerUp={release}
       onClick={e => { if (!dragged.current || !e.detail) swap(); }}>
       {children}
       <span><b dir="auto">{label.trim().split(/\s+/)[0]}</b><ArrowLeftRight size={15} /></span>

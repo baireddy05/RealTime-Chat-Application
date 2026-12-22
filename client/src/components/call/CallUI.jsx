@@ -76,19 +76,24 @@ export function PulseMark() {
 const wave = [4, 7, 11, 6, 13, 18, 11, 20, 32, 17, 9, 18, 28, 44, 32, 15, 21, 36, 25, 13, 22, 30, 18, 11, 15, 7, 12, 6, 4];
 
 export function CallIdentity({ name, src, status, stream, muted, ringing, children }) {
-  const level = useAudioLevel(stream, !muted);
+  const halo = useRef(null);
+  const meter = useRef(null);
+  useAudioLevel(stream, !muted, level => {
+    halo.current?.style.setProperty("--voice", level);
+    meter.current?.style.setProperty("--level", level);
+  });
   return (
     <div className="pc-identity">
       <PulseBackdrop />
-      <div className="pc-orbit" data-ring={ringing} style={{ "--voice": level }} aria-hidden="true">
-        <span className="pc-halo" />
+      <div className="pc-orbit" data-ring={ringing} aria-hidden="true">
+        <span className="pc-halo" ref={halo} />
         <CallAvatar name={name} src={src} className="pc-avatar" textSize="" />
       </div>
       <h2 dir="auto">{name}</h2>
       <div className="pc-status">{status}</div>
       {children}
       {stream && !muted && (
-        <div className="pc-wave" aria-hidden="true" style={{ "--level": level }}>
+        <div className="pc-wave" aria-hidden="true" ref={meter}>
           {wave.map((height, index) => <i key={index} style={{height, opacity: .4 + height / 75}} />)}
         </div>
       )}

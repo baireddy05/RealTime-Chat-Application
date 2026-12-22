@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Plus, Trash2, Tag, Loader } from "lucide-react";
@@ -10,7 +11,8 @@ const LabelsManagerModal = ({ onClose }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
 
-  useBackHandler(true, onClose, "labels-manager");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "labels-manager");
 
   useEffect(() => {
     getLabels();
@@ -28,10 +30,10 @@ const LabelsManagerModal = ({ onClose }) => {
   };
 
   const modalContent = (
-    <div onClick={onClose} className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn">
+    <div onClick={dismiss} ref={panelRef} className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 motion-panel">
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="LabelsManager" role="dialog" aria-modal="true" aria-label="Labels Manager" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[80vh]"
+        data-panel="LabelsManager" role="dialog" aria-modal="true" aria-label="Labels Manager" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-md overflow-hidden shadow-glass text-theme-main flex flex-col max-h-[80vh]"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-hover)]">
           <div className="flex items-center gap-2.5">
@@ -43,7 +45,7 @@ const LabelsManagerModal = ({ onClose }) => {
               <p className="text-[11px] text-theme-muted">Organize chats into folders</p>
             </div>
           </div>
-          <button aria-label="Close" onClick={onClose} className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors">
+          <button aria-label="Close" onClick={dismiss} className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors">
             <X size={16} />
           </button>
         </div>

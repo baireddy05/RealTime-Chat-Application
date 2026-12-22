@@ -120,7 +120,7 @@ const LinkPreview = ({ url }) => {
             src={preview.image}
             alt={preview.title}
             loading="lazy"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
             onError={(e) => {
               e.target.style.display = "none";
               e.target.parentElement.classList.add("hidden");

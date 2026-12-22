@@ -25,6 +25,7 @@ public class KeyboardInsetsTest {
     private CoordinatorLayout host;
     private View web;
     private int sizeChanges;
+    private boolean inboxSearchFocused;
 
     private static WindowInsets insets(int keyboard) {
         return new WindowInsets.Builder()
@@ -54,7 +55,7 @@ public class KeyboardInsetsTest {
             }
         };
         host.addView(web, -1, -1);
-        KeyboardInsets.install(activity.getWindow(), web);
+        KeyboardInsets.install(activity.getWindow(), web, () -> inboxSearchFocused);
         decor.dispatchApplyWindowInsets(insets(0));
         layoutHost();
     }
@@ -62,26 +63,45 @@ public class KeyboardInsetsTest {
     @Test public void timedChatTransitionsResizeChromiumOnlyOncePerDirection() {
         MainActivity.activeChatId = "chat";
         try {
-            for (int target : new int[]{900, 0}) {
-                sizeChanges = 0;
-                WindowInsetsAnimation animation = new WindowInsetsAnimation(IME, null, 250);
-                decor.dispatchWindowInsetsAnimationPrepare(animation);
-                decor.dispatchApplyWindowInsets(insets(target));
-                decor.dispatchWindowInsetsAnimationStart(animation, new WindowInsetsAnimation.Bounds(
-                    Insets.NONE, Insets.of(0, 0, 0, 900)));
-                for (int i = 1; i <= 30; i++) {
-                    int px = target == 0 ? 900 - 30 * i : 30 * i;
-                    decor.dispatchWindowInsetsAnimationProgress(insets(px), Collections.singletonList(animation));
-                    assertEquals(0, web.getTop());
-                    assertEquals(0f, web.getTranslationY(), 0f);
-                }
-                decor.dispatchWindowInsetsAnimationEnd(animation);
-                layoutHost();
-                assertEquals(2200 - Math.max(72, target), web.getBottom());
-                assertEquals(1, sizeChanges);
-            }
+            assertSingleResize();
         } finally {
             MainActivity.activeChatId = null;
+        }
+    }
+
+    @Test public void inboxSearchOptsInWithoutChangingChatOrOtherInputs() {
+        inboxSearchFocused = true;
+        assertSingleResize();
+        assertNull(MainActivity.activeChatId);
+        inboxSearchFocused = false;
+        WindowInsetsAnimation show = new WindowInsetsAnimation(IME, null, 250);
+        decor.dispatchWindowInsetsAnimationPrepare(show);
+        decor.dispatchApplyWindowInsets(insets(900));
+        decor.dispatchWindowInsetsAnimationStart(show, new WindowInsetsAnimation.Bounds(
+            Insets.NONE, Insets.of(0, 0, 0, 900)));
+        decor.dispatchWindowInsetsAnimationProgress(insets(450), Collections.singletonList(show));
+        assertEquals(1750, web.getBottom());
+        decor.dispatchWindowInsetsAnimationEnd(show);
+    }
+
+    private void assertSingleResize() {
+        for (int target : new int[]{900, 0}) {
+            sizeChanges = 0;
+            WindowInsetsAnimation animation = new WindowInsetsAnimation(IME, null, 250);
+            decor.dispatchWindowInsetsAnimationPrepare(animation);
+            decor.dispatchApplyWindowInsets(insets(target));
+            decor.dispatchWindowInsetsAnimationStart(animation, new WindowInsetsAnimation.Bounds(
+                Insets.NONE, Insets.of(0, 0, 0, 900)));
+            for (int i = 1; i <= 30; i++) {
+                int px = target == 0 ? 900 - 30 * i : 30 * i;
+                decor.dispatchWindowInsetsAnimationProgress(insets(px), Collections.singletonList(animation));
+                assertEquals(0, web.getTop());
+                assertEquals(0f, web.getTranslationY(), 0f);
+            }
+            decor.dispatchWindowInsetsAnimationEnd(animation);
+            layoutHost();
+            assertEquals(2200 - Math.max(72, target), web.getBottom());
+            assertEquals(1, sizeChanges);
         }
     }
 

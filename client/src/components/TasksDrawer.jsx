@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import { useEffect, useMemo, useState } from "react";
 import { X, Loader, Trash2, Plus, Check, CalendarClock, Flag, User as UserIcon } from "lucide-react";
@@ -43,7 +44,8 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
   const [error, setError] = useState("");
   const [showDone, setShowDone] = useState(false);
 
-  useBackHandler(true, onClose, "tasks-drawer");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "tasks-drawer");
 
   const scopeParams = useMemo(() => {
     if (!selectedChat) return tasksScope === "mine" ? { scope: "mine" } : null;
@@ -197,12 +199,12 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
 
   return (
     <div
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex justify-end animate-backdropIn"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex justify-end motion-panel"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="Tasks" role="dialog" aria-modal="true" aria-label="Tasks" className="w-full max-w-sm sm:max-w-md bg-[var(--glass-heavy-opaque)] h-full shadow-glass border-l border-[var(--glass-border)] flex flex-col animate-slideLeft text-theme-main"
+        data-panel="Tasks" role="dialog" aria-modal="true" aria-label="Tasks" className="w-full max-w-sm sm:max-w-md bg-[var(--glass-heavy-opaque)] h-full shadow-glass border-l border-[var(--glass-border)] flex flex-col text-theme-main"
       >
         <div className="min-h-16 px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-[var(--glass-border)] flex items-center justify-between bg-[var(--glass-hover)] flex-shrink-0">
           <div className="flex items-center gap-2.5">
@@ -214,7 +216,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
               <p className="text-[11px] text-theme-muted">{openTasks.length} open</p>
             </div>
           </div>
-          <button aria-label="Close" onClick={onClose} className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors">
+          <button aria-label="Close" onClick={dismiss} className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors">
             <X size={16} />
           </button>
         </div>

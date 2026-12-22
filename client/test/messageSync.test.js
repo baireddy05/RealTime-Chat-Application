@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { orderedMessages, confirmMessage, reconcileHistory, mergeLastMessage, haveConversationMessagesChanged } from "../src/lib/messageSync.js";
+import { orderedMessages, confirmMessage, reconcileHistory, mergeLastMessage, haveConversationMessagesChanged, clearUnreadCount } from "../src/lib/messageSync.js";
+
+test("a send echo leaves read inbox rows alone and clears only a real unread badge", () => {
+  const rows = [{ _id: "read", unreadCount: 0 }, { id: "group", unreadCount: 3 }];
+  assert.equal(clearUnreadCount(rows, "read"), rows);
+  assert.equal(clearUnreadCount(rows, "unknown"), rows);
+  const cleared = clearUnreadCount(rows, "group");
+  assert.equal(cleared[0], rows[0]);
+  assert.equal(cleared[1].unreadCount, 0);
+  assert.equal(rows[1].unreadCount, 3);
+  assert.equal(clearUnreadCount(cleared, "group"), cleared);
+});
 
 test("identical sends from another device cannot consume a pending attachment", () => {
   const media = { image: "same.jpg", text: "" };

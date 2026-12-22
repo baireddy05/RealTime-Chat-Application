@@ -219,10 +219,9 @@
   .mv-strip button { width: 40px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .media-viewer[open], .media-viewer::backdrop, .media-share[open] { animation: mv-in 160ms ease-out; }
   .media-viewer[data-direction="1"] { --mv-shift: 18px; }
   .media-viewer[data-direction="-1"] { --mv-shift: -18px; }
-  .mv-stage[data-ready] :is(.mv-photo, video) { animation: mv-in 210ms var(--ease-surface); }
+  .mv-stage[data-ready] :is(.mv-photo, video) { animation: mv-in var(--motion-surface) var(--ease-surface); }
   .mv-photo img { transition: transform 220ms var(--ease-surface); }
   .mv-strip button { transition: opacity 150ms ease; }
 }

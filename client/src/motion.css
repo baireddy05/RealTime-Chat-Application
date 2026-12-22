@@ -1,0 +1,42 @@
+/* The scrim fades once. Only the panel moves, in the direction it came from.
+   Starting styles let a dismissal reverse a partial entrance in place. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the bounded message window on the same layer during keyboard
+     motion and incoming messages. Never promote each bubble. */
+  [data-thread-scroll]:not([data-extended-history]) [data-message-stack] {
+    will-change: transform;
+  }
+  .motion-panel, .motion-panel::backdrop {
+    opacity: 1;
+    transition: opacity var(--motion-surface) ease-out;
+  }
+  .motion-panel :is([data-panel], [data-story-card]),
+  .message-sheet.motion-panel > section {
+    --panel-offset: translateY(8px) scale(.985);
+    transition: transform var(--motion-surface) var(--ease-surface);
+  }
+  .motion-panel :is([data-panel=QuickNotes], [data-panel=Starred], [data-panel=Tasks], [data-panel=Thread]) {
+    --panel-offset: translateX(24px);
+  }
+  @media (max-width: 767px) {
+    .panel-overlay.motion-panel [data-panel], .motion-panel [data-story-card] {
+      --panel-offset: translateX(16px);
+    }
+    .panel-sheet.motion-panel [data-panel] { --panel-offset: translateY(18px); }
+  }
+  .message-sheet.motion-panel > section { --panel-offset: translateY(18px); }
+  .motion-panel[data-closing], .motion-panel[data-closing]::backdrop {
+    opacity: 0;
+    transition: opacity var(--motion-dismiss) var(--ease-dismiss);
+  }
+  .motion-panel[data-closing] :is([data-panel], [data-story-card]),
+  .message-sheet.motion-panel[data-closing] > section {
+    transform: var(--panel-offset);
+    transition: transform var(--motion-dismiss) var(--ease-dismiss);
+  }
+  @starting-style {
+    .motion-panel, .motion-panel::backdrop { opacity: 0; }
+    .motion-panel :is([data-panel], [data-story-card]),
+    .message-sheet.motion-panel > section { transform: var(--panel-offset); }
+  }
+}

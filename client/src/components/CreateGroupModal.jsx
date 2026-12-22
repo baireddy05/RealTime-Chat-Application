@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,7 +8,8 @@ import { useFriendStore } from "../store/useFriendStore";
 import { useBackHandler } from "../lib/backNavigation";
 
 const CreateGroupModal = ({ onClose }) => {
-  useBackHandler(true, onClose, "create-group-modal");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "create-group-modal");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selectedMembers, setSelectedMembers] = useState([]);
@@ -67,12 +69,12 @@ const CreateGroupModal = ({ onClose }) => {
 
   const modalContent = (
     <div
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 animate-backdropIn"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 max-md:p-0 motion-panel"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="CreateGroup" role="dialog" aria-modal="true" aria-label="Create Group" className="bg-[var(--glass-heavy-opaque)] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-scaleIn text-zinc-900 dark:text-white flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-full max-md:max-h-full max-md:rounded-none max-md:border-0"
+        data-panel="CreateGroup" role="dialog" aria-modal="true" aria-label="Create Group" className="bg-[var(--glass-heavy-opaque)] border border-black/10 dark:border-white/10 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl text-zinc-900 dark:text-white flex flex-col max-h-[85vh] max-md:max-w-none max-md:h-full max-md:max-h-full max-md:rounded-none max-md:border-0"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 max-md:pt-[max(1rem,env(safe-area-inset-top))] border-b border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/5">
@@ -87,7 +89,7 @@ const CreateGroupModal = ({ onClose }) => {
           </div>
 
           <button aria-label="Close"
-            onClick={onClose}
+            onClick={dismiss}
             className="p-1.5 rounded-full text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
           >
             <X size={18} />
@@ -195,7 +197,7 @@ const CreateGroupModal = ({ onClose }) => {
           <div className="panel-actions flex justify-end gap-2 p-4">
             <button
               type="button"
-              onClick={onClose}
+              onClick={dismiss}
               className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
             >
               Cancel

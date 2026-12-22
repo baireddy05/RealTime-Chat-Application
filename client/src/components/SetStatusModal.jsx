@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
@@ -42,7 +43,8 @@ const parseStatus = (raw) => {
 };
 
 const SetStatusModal = ({ onClose }) => {
-  useBackHandler(true, onClose, "set-status-modal");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "set-status-modal");
   const { authUser, updateProfile } = useAuthStore();
   const initial = parseStatus(authUser?.status);
   const [statusText, setStatusText] = useState(initial.detail);
@@ -85,12 +87,12 @@ const SetStatusModal = ({ onClose }) => {
 
   return (
     <div
-      onClick={onClose}
-      className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none overflow-y-auto"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay panel-sheet fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 motion-panel select-none overflow-y-auto"
     >
       <section
         onClick={(e) => e.stopPropagation()}
-        data-panel="SetStatus" role="dialog" aria-modal="true" aria-label="Set Status" className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 sm:p-7 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-2xl w-full animate-scaleIn my-8"
+        data-panel="SetStatus" role="dialog" aria-modal="true" aria-label="Set Status" className="relative overflow-hidden rounded-3xl bg-[var(--glass-heavy-opaque)] p-6 sm:p-7 shadow-2xl border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white max-w-2xl w-full my-8"
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-4 mb-4 border-b border-black/10 dark:border-white/10">
@@ -103,7 +105,7 @@ const SetStatusModal = ({ onClose }) => {
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={dismiss}
             className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             title="Close Modal"
             type="button"
@@ -224,7 +226,7 @@ const SetStatusModal = ({ onClose }) => {
           <div className="flex items-center gap-2.5 ml-auto">
             <button
               type="button"
-              onClick={onClose}
+              onClick={dismiss}
               className="px-5 py-2.5 rounded-full text-zinc-600 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 border border-black/10 dark:border-white/10 transition-colors text-xs font-semibold"
             >
               Cancel

@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import { confirmAction, requestReport } from "../lib/prompts";
 import ChatAvatar from "./ChatAvatar";
 import { useEffect, useState } from "react";
@@ -25,7 +26,8 @@ const ContactInfoModal = ({ userId, onClose }) => {
   const [error, setError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
 
-  useBackHandler(true, onClose, "contact-info");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "contact-info");
 
   useEffect(() => {
     let active = true;
@@ -117,17 +119,17 @@ const ContactInfoModal = ({ userId, onClose }) => {
 
   const modalContent = (
     <div
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 animate-backdropIn select-none"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-50 bg-[var(--modal-backdrop)] flex items-center justify-center p-4 motion-panel select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        data-panel="ContactInfo" role="dialog" aria-modal="true" aria-label="Contact Info" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass animate-scaleIn text-theme-main flex flex-col max-h-[85vh]"
+        data-panel="ContactInfo" role="dialog" aria-modal="true" aria-label="Contact Info" className="bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl w-full max-w-sm overflow-hidden shadow-glass text-theme-main flex flex-col max-h-[85vh]"
       >
         {/* Banner */}
         <div className="relative px-5 pt-6 pb-5 bg-[var(--glass-hover)] border-b border-[var(--glass-border)] flex flex-col items-center text-center">
           <button aria-label="Close"
-            onClick={onClose}
+            onClick={dismiss}
             className="absolute top-3.5 right-3.5 p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
             <X size={16} />
@@ -176,7 +178,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={dismiss}
                 title="Message"
                 className="w-10 h-10 rounded-full bg-accent-primary text-white hover:opacity-90 flex items-center justify-center transition-opacity shadow-md"
               >

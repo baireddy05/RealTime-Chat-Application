@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import { useState, useRef } from "react";
 import { X, Camera, Mail, Loader2, Check, User, Info, Sparkles } from "lucide-react";
@@ -53,7 +54,8 @@ const parseStatus = (raw) => {
 };
 
 const ProfileModal = ({ onClose }) => {
-  useBackHandler(true, onClose, "profile-modal");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(true, dismiss, "profile-modal");
   const { authUser, updateProfile } = useAuthStore();
   const [username, setUsername] = useState(authUser?.username || "");
   const [bio, setBio] = useState(getBioOrDefault(authUser?.bio));
@@ -164,12 +166,12 @@ const ProfileModal = ({ onClose }) => {
 
   return (
     <div 
-      onClick={onClose}
-      className="panel-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--modal-backdrop)] sm:p-4 animate-backdropIn select-none"
+      onClick={dismiss}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--modal-backdrop)] sm:p-4 motion-panel select-none"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        data-panel="Profile" role="dialog" aria-modal="true" aria-label="Profile" className="bg-[var(--glass-heavy-opaque)] rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] border border-[var(--glass-border)] text-theme-main animate-scaleIn"
+        data-panel="Profile" role="dialog" aria-modal="true" aria-label="Profile" className="bg-[var(--glass-heavy-opaque)] rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] border border-[var(--glass-border)] text-theme-main"
       >
         {/* Profile Header */}
         <div className="border-b border-[var(--glass-divider)] px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between bg-[var(--glass-header)] shrink-0">
@@ -183,7 +185,7 @@ const ProfileModal = ({ onClose }) => {
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={dismiss}
             className="text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] p-2 rounded-xl transition-colors shrink-0"
             title="Close"
           >
@@ -415,7 +417,7 @@ const ProfileModal = ({ onClose }) => {
         <div className="panel-actions px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-divider)] flex justify-end items-center gap-2.5 bg-[var(--glass-header)] shrink-0">
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             className="px-5 py-2.5 rounded-full text-xs font-semibold text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] transition-all active:scale-95"
           >
             Cancel

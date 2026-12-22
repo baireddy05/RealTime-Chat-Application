@@ -1,3 +1,4 @@
+import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
@@ -34,7 +35,8 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
   const [customAbout, setCustomAbout] = useState("");
 
   // Mobile Back Button Support
-  useBackHandler(isOpen, onClose, "modal-contact-picker");
+  const { panelRef, dismiss } = usePanelMotion(onClose);
+  useBackHandler(isOpen, dismiss, "modal-contact-picker");
 
   useEffect(() => {
     if (isOpen) {
@@ -133,11 +135,11 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
   // hijack `fixed` positioning and clip the modal to the chat pane.
   const modalContent = (
     <div
-      className="panel-overlay fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] animate-backdropIn"
-      onClick={onClose}
+      ref={panelRef} className="panel-overlay fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-[var(--modal-backdrop)] motion-panel"
+      onClick={dismiss}
     >
       <div 
-        data-panel="Contact" role="dialog" aria-modal="true" aria-label="Contact" className="relative w-full max-w-lg bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[90vh] animate-scaleIn"
+        data-panel="Contact" role="dialog" aria-modal="true" aria-label="Contact" className="relative w-full max-w-lg bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] rounded-3xl shadow-glass overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -153,7 +155,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
           </div>
           <button aria-label="Close"
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
             <X size={18} />
@@ -458,7 +460,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
         <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-[var(--glass-border)] bg-[var(--glass-header)] shrink-0">
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             className="px-4 py-2 text-xs font-semibold rounded-2xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
             Cancel
