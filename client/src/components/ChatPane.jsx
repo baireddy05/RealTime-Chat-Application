@@ -353,13 +353,13 @@ const ChatPane = ({ onBack }) => {
   const [windowEnd, setWindowEnd] = useState(0);
   const buffered = pageEnd - windowEnd;
   const resetWindow = !windowEnd || buffered < 0 || buffered >= MESSAGE_TRIM_BATCH * 2;
+  if (resetWindow && windowEnd !== pageEnd) {
+    setWindowEnd(pageEnd);
+  }
   const stableEnd = resetWindow ? pageEnd : windowEnd;
   const hiddenEarlierCount = searchQuery.trim() ? 0 : Math.max(0, stableEnd - visibleCount);
   useEffect(() => {
-    if (resetWindow) {
-      setWindowEnd(pageEnd);
-      return;
-    }
+    if (resetWindow) return;
     // Wait for the last bubble to settle, and never trim while reading.
     if (buffered < MESSAGE_TRIM_BATCH || countWhenScrolledUp !== null || searching) return;
     const timer = setTimeout(() => {

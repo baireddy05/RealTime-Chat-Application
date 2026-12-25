@@ -1,21 +1,29 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Preserve line numbers and annotations needed by Capacitor reflection and readable crash traces.
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Capacitor core bridge and plugin annotations.
+-keep class com.getcapacitor.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.annotation.PluginMethod public *;
+    @com.getcapacitor.annotation.PermissionCallback public *;
+    @com.getcapacitor.annotation.ActivityCallback public *;
+    @android.webkit.JavascriptInterface <methods>;
+}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Installed Capacitor plugins & Capgo OTA updater.
+-keep class com.capacitorjs.plugins.** { *; }
+-keep class ee.forgr.capacitor_updater.** { *; }
+-keep class io.capgo.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# PulseChat native app components, services, receivers, and custom plugin.
+-keep class com.navodita.pulse.MainActivity { *; }
+-keep class com.navodita.pulse.PulseApplication { *; }
+-keep class com.navodita.pulse.PulseCallService { *; }
+-keep class com.navodita.pulse.PulseFirebaseMessagingService { *; }
+-keep class com.navodita.pulse.BootReceiver { *; }
+-keep class com.navodita.pulse.PulseNativePlugin { *; }
+
+# Avoid R8 failing on optional Apache/Cordova/Play Services annotations not bundled at runtime.
+-dontwarn org.apache.cordova.**
+-dontwarn com.google.errorprone.annotations.**

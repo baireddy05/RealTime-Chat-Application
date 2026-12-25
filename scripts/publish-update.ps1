@@ -22,6 +22,14 @@ $ReleasesDir = Join-Path $RepoRoot "releases"
 $ApiBase = "https://pulsechat-backend-api.duckdns.org"
 $SshHost = "ubuntu@129.225.121.196"
 $SshKey = Join-Path $HOME ".ssh\oci-pulse.key"
+$SshOptions = @(
+  "-i", $SshKey,
+  "-o", "StrictHostKeyChecking=no",
+  "-o", "ConnectTimeout=15",
+  "-o", "ServerAliveInterval=5",
+  "-o", "ServerAliveCountMax=3",
+  "-o", "BatchMode=yes"
+)
 $RemoteUpdatesDir = "/home/ubuntu/pulsechat-server/updates"
 
 function Get-PublishSecret {
@@ -204,7 +212,7 @@ if ($Mode -eq "web" -or $Mode -eq "all") {
   $webSize = (Get-Item $bundlePath).Length
 
   Write-Host "Uploading $bundleFile ($([Math]::Round($webSize / 1MB, 2)) MB) to OCI..." -ForegroundColor Cyan
-  & scp -i $SshKey -o StrictHostKeyChecking=no $bundlePath "${SshHost}:${RemoteUpdatesDir}/bundles/${bundleFile}"
+  & scp @SshOptions $bundlePath "${SshHost}:${RemoteUpdatesDir}/bundles/${bundleFile}"
   if ($LASTEXITCODE -ne 0) { throw "Failed uploading OTA bundle to OCI" }
 
   $newWeb = [ordered]@{
@@ -248,7 +256,7 @@ if ($Mode -eq "apk" -or $Mode -eq "all") {
   $apkSize = (Get-Item $apkReleasePath).Length
 
   Write-Host "Uploading $apkFile ($([Math]::Round($apkSize / 1MB, 2)) MB) to OCI..." -ForegroundColor Cyan
-  & scp -i $SshKey -o StrictHostKeyChecking=no $apkReleasePath "${SshHost}:${RemoteUpdatesDir}/apk/${apkFile}"
+  & scp @SshOptions $apkReleasePath "${SshHost}:${RemoteUpdatesDir}/apk/${apkFile}"
   if ($LASTEXITCODE -ne 0) { throw "Failed uploading APK to OCI" }
 
   $newApk = [ordered]@{
@@ -271,9 +279,9 @@ $tmpManifest = Join-Path $ReleasesDir "manifest.json"
 $jsonText = $manifestObj | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText($tmpManifest, $jsonText, [System.Text.UTF8Encoding]::new($false))
 
-& scp -i $SshKey -o StrictHostKeyChecking=no $tmpManifest "${SshHost}:/tmp/pulse-manifest.json"
+& scp @SshOptions $tmpManifest "${SshHost}:/tmp/pulse-manifest.json"
 if ($LASTEXITCODE -ne 0) { throw "Failed uploading manifest.json" }
-& ssh -i $SshKey -o StrictHostKeyChecking=no $SshHost "mv /tmp/pulse-manifest.json ${RemoteUpdatesDir}/manifest.json"
+& ssh @SshOptions $SshHost "mv /tmp/pulse-manifest.json ${RemoteUpdatesDir}/manifest.json"
 if ($LASTEXITCODE -ne 0) { throw "Failed moving manifest.json into place" }
 
 Write-Host "`n[5/5] Broadcasting live update notification over Socket.io..." -ForegroundColor Cyan
