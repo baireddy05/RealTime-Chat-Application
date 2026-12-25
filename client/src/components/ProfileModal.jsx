@@ -1,8 +1,9 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import EmojiSpan from "./EmojiSpan";
+import ProfilePhotoViewer from "./ProfilePhotoViewer";
 import { useState, useRef } from "react";
-import { X, Camera, Mail, Loader2, Check, User, Info, Sparkles } from "lucide-react";
+import { X, Camera, Mail, Loader2, Check, User, Info, Sparkles, Eye, Pencil } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { axiosInstance } from "../lib/axios";
 import { useBackHandler } from "../lib/backNavigation";
@@ -68,6 +69,8 @@ const ProfileModal = ({ onClose }) => {
   
   const [avatarPreview, setAvatarPreview] = useState(authUser?.profilePic || "");
   const [selectedFile, setSelectedFile] = useState(null);
+  const [mode, setMode] = useState("edit"); // "edit" | "view"
+  const [showPhotoViewer, setShowPhotoViewer] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -88,6 +91,7 @@ const ProfileModal = ({ onClose }) => {
     const reader = new FileReader();
     reader.onloadend = () => {
       setAvatarPreview(reader.result);
+      setMode("edit");
     };
     reader.readAsDataURL(file);
   };
@@ -182,19 +186,103 @@ const ProfileModal = ({ onClose }) => {
             </div>
             <div className="min-w-0">
               <h3 className="font-bold text-sm text-theme-main tracking-tight leading-tight">My profile</h3>
-              <p className="text-[11px] text-theme-muted truncate">Photo, name and status</p>
+              <p className="text-[11px] text-theme-muted truncate">
+                {mode === "view" ? "How others see your profile" : "Photo, name and status"}
+              </p>
             </div>
           </div>
-          <button
-            onClick={dismiss}
-            className="text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] p-2 rounded-xl transition-colors shrink-0"
-            title="Close"
-          >
-            <X size={16} />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMode((prev) => (prev === "view" ? "edit" : "view"))}
+              aria-pressed={mode === "view"}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--glass-hover)] hover:bg-[var(--glass-active)] text-theme-main border border-[var(--glass-border)] transition-colors cursor-pointer"
+              title={mode === "view" ? "Edit profile" : "View profile"}
+            >
+              {mode === "view" ? (
+                <>
+                  <Pencil size={13} />
+                  <span>Edit</span>
+                </>
+              ) : (
+                <>
+                  <Eye size={13} />
+                  <span>View</span>
+                </>
+              )}
+            </button>
+            <button
+              onClick={dismiss}
+              className="text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] p-2 rounded-xl transition-colors shrink-0"
+              title="Close"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
-        {/* Profile Content */}
+        {mode === "view" ? (
+          <div className="p-4 sm:p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1">
+            <div className="flex flex-col items-center text-center pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (avatarPreview) setShowPhotoViewer(true);
+                }}
+                disabled={!avatarPreview}
+                aria-label={avatarPreview ? "View profile photo" : "No profile photo uploaded"}
+                className={`relative rounded-full p-1 bg-gradient-to-tr from-accent-primary to-accent-secondary shadow-xl ${
+                  avatarPreview ? "cursor-pointer group" : "cursor-default"
+                }`}
+              >
+                <span className="person-avatar w-28 h-28 text-3xl block">
+                  <ChatAvatar name={username || authUser?.username} src={avatarPreview} />
+                </span>
+                {avatarPreview && (
+                  <span className="absolute inset-0 rounded-full bg-black/45 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Eye size={22} />
+                  </span>
+                )}
+              </button>
+              <h4 className="mt-3 text-lg font-bold tracking-tight text-theme-main break-words max-w-full">
+                {username || authUser?.username || "User"}
+              </h4>
+              <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--glass-input)] border border-[var(--glass-border)] text-xs text-theme-main max-w-full">
+                <span className="shrink-0"><EmojiSpan text={statusEmoji} /></span>
+                <span className="truncate font-medium">
+                  {statusTitle}: <span className="text-theme-muted font-normal">{statusDetail || "Available"}</span>
+                </span>
+              </div>
+              {avatarPreview && (
+                <button
+                  type="button"
+                  onClick={() => setShowPhotoViewer(true)}
+                  className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[var(--glass-hover)] hover:bg-[var(--glass-active)] text-theme-main border border-[var(--glass-border)] transition-colors cursor-pointer"
+                >
+                  <Eye size={13} />
+                  <span>View photo</span>
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-2xl bg-[var(--glass-input)] border border-[var(--glass-border)] space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-theme-muted block">About</span>
+                <p className="text-xs text-theme-main leading-relaxed break-words select-text">
+                  <EmojiSpan text={bio.trim() || DEFAULT_BIO} />
+                </p>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-[var(--glass-input)] border border-[var(--glass-border)] space-y-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-theme-muted block">Registered email</span>
+                <div className="flex items-center gap-2 text-xs text-theme-muted">
+                  <Mail size={14} className="shrink-0" />
+                  <span className="truncate font-mono text-[11px] select-text">{authUser?.email || "user@example.com"}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+        /* Profile Content */
         <form id="profile-form" onSubmit={handleSave} className="p-4 sm:p-6 space-y-4 overflow-y-auto custom-scrollbar flex-1">
           {errorMessage && (
             <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 dark:text-red-400 text-xs font-medium animate-fadeIn">
@@ -202,37 +290,66 @@ const ProfileModal = ({ onClose }) => {
             </div>
           )}
 
-          {/* Avatar Upload with Camera Badge */}
+          {/* Avatar Upload with View & Change Controls */}
           <div className="flex flex-col items-center justify-center pt-1 pb-2">
-            <button type="button" aria-label="Change profile photo"
-              className="profile-photo relative group cursor-pointer"
-              onClick={() => fileInputRef.current?.click()}
-              title="Click to upload profile photo"
-            >
-              <div className="w-24 h-24 rounded-full p-1 bg-gradient-to-tr from-accent-primary to-accent-secondary shadow-xl">
+            <div className="profile-photo relative group">
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label={avatarPreview ? "View profile photo" : "Change profile photo"}
+                title={avatarPreview ? "Click to view photo" : "Click to upload profile photo"}
+                onClick={() => (avatarPreview ? setShowPhotoViewer(true) : fileInputRef.current?.click())}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    if (avatarPreview) setShowPhotoViewer(true);
+                    else fileInputRef.current?.click();
+                  }
+                }}
+                className="w-24 h-24 rounded-full p-1 bg-gradient-to-tr from-accent-primary to-accent-secondary shadow-xl cursor-pointer relative"
+              >
                 <ChatAvatar name={username} src={avatarPreview} />
-              </div>
-              
-              {/* Camera Hover Overlay */}
-              <div className="absolute inset-0 rounded-full bg-black/55 flex flex-col items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                <Camera size={22} />
-                <span className="text-[10px] uppercase font-bold tracking-wider mt-1 text-white">Change</span>
+                <div className="absolute inset-0 rounded-full bg-black/55 flex flex-col items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                  {avatarPreview ? <Eye size={22} /> : <Camera size={22} />}
+                  <span className="text-[10px] uppercase font-bold tracking-wider mt-1 text-white">
+                    {avatarPreview ? "View" : "Change"}
+                  </span>
+                </div>
               </div>
 
               {/* Floating Camera Badge */}
-              <div className="photo-badge absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] flex items-center justify-center shadow-lg border-2 border-[rgb(var(--bg-app-rgb))] group-hover:scale-110 transition-transform">
+              <button
+                type="button"
+                aria-label="Change profile photo"
+                title="Change profile photo"
+                onClick={() => fileInputRef.current?.click()}
+                className="photo-badge absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] flex items-center justify-center shadow-lg border-2 border-[rgb(var(--bg-app-rgb))] hover:scale-110 transition-transform cursor-pointer"
+              >
                 <Camera size={13} strokeWidth={2.5} />
-              </div>
-            </button>
+              </button>
+            </div>
             <strong className="profile-name md:hidden truncate max-w-full">{username}</strong>
 
-            <input
-              type="file"
-              accept="image/*"
-              ref={fileInputRef}
-              onChange={handleAvatarChange}
-              className="hidden"
-            />
+            <div className="flex items-center gap-2 mt-2.5">
+              {avatarPreview && (
+                <button
+                  type="button"
+                  onClick={() => setShowPhotoViewer(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--glass-hover)] hover:bg-[var(--glass-active)] text-theme-main border border-[var(--glass-border)] text-[11px] font-semibold transition-colors cursor-pointer"
+                >
+                  <Eye size={12} />
+                  <span>View photo</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--glass-hover)] hover:bg-[var(--glass-active)] text-theme-main border border-[var(--glass-border)] text-[11px] font-semibold transition-colors cursor-pointer"
+              >
+                <Camera size={12} />
+                <span>{avatarPreview ? "Change photo" : "Add photo"}</span>
+              </button>
+            </div>
 
             {/* Quick Avatar Presets */}
             <div className="avatar-choices flex items-center gap-2 mt-3.5">
@@ -413,41 +530,79 @@ const ProfileModal = ({ onClose }) => {
             </div>
           </div>
         </form>
+        )}
 
         {/* Footer Action Buttons (fixed card footer — never overlaps content) */}
         <div className="panel-actions px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[var(--glass-divider)] flex justify-end items-center gap-2.5 bg-[var(--glass-header)] shrink-0">
-          <button
-            type="button"
-            onClick={dismiss}
-            className="px-5 py-2.5 rounded-full text-xs font-semibold text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] transition-all active:scale-95"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            form="profile-form"
-            disabled={isSaving || savedSuccess}
-            className="px-6 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] hover:opacity-90 active:scale-95 shadow-md flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 size={14} className="animate-spin" />
-                <span>Saving...</span>
-              </>
-            ) : savedSuccess ? (
-              <>
-                <Check size={14} />
-                <span>Saved</span>
-              </>
-            ) : (
-              <>
-                <Sparkles size={13} />
-                <span>Save Changes</span>
-              </>
-            )}
-          </button>
+          {mode === "view" ? (
+            <>
+              <button
+                type="button"
+                onClick={dismiss}
+                className="px-5 py-2.5 rounded-full text-xs font-semibold text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] transition-all active:scale-95"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("edit")}
+                className="px-6 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] hover:opacity-90 active:scale-95 shadow-md flex items-center gap-2 transition-all cursor-pointer"
+              >
+                <Pencil size={13} />
+                <span>Edit Profile</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={dismiss}
+                className="px-5 py-2.5 rounded-full text-xs font-semibold text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] transition-all active:scale-95"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="profile-form"
+                disabled={isSaving || savedSuccess}
+                className="px-6 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] hover:opacity-90 active:scale-95 shadow-md flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : savedSuccess ? (
+                  <>
+                    <Check size={14} />
+                    <span>Saved</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={13} />
+                    <span>Save Changes</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
         </div>
       </div>
+      <input
+        type="file"
+        accept="image/*"
+        ref={fileInputRef}
+        onChange={handleAvatarChange}
+        className="hidden"
+      />
+      {showPhotoViewer && avatarPreview && (
+        <ProfilePhotoViewer
+          src={avatarPreview}
+          name={username || authUser?.username}
+          onClose={() => setShowPhotoViewer(false)}
+          onChangePhoto={() => fileInputRef.current?.click()}
+        />
+      )}
     </div>
   );
 };

@@ -7,7 +7,7 @@ const ME = {
   id: "507f1f77bcf86cd799439001",
   username: "Rithwik",
   email: "rithwik@example.com",
-  profilePic: "",
+  profilePic: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   bio: "Testing emojis",
   status: "💻 Coding: Available",
   chatPreferences: {},
@@ -275,4 +275,31 @@ test("light theme renders crisp white corner reaction badge", async ({ page }) =
   const cluster = page.locator(".reaction-cluster.is-single").first();
   await expect(cluster).toBeVisible();
   await expect(cluster).toHaveCSS("background-color", "rgb(255, 255, 255)");
+});
+
+test("profile modal supports viewing profile card and full-screen photo", async ({ page, isMobile }) => {
+  await setupMockedApp(page);
+  const profileBtn = isMobile
+    ? page.getByTitle("Open Profile & Status", { exact: true })
+    : page.getByRole("navigation", { name: "Activity Rail" }).getByRole("button", { name: "My Profile" });
+  await profileBtn.click();
+
+  const dialog = page.getByRole("dialog", { name: "Profile" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "View photo", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Change photo", exact: true })).toBeVisible();
+
+  await dialog.getByRole("button", { name: "View", exact: true }).click();
+  await expect(dialog.getByText("How others see your profile")).toBeVisible();
+  await expect(dialog.getByText("Testing emojis")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "View photo", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Profile photo" });
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Download profile photo" })).toBeVisible();
+  await viewer.getByRole("button", { name: "Close photo viewer" }).click();
+  await expect(viewer).toBeHidden();
+
+  await dialog.getByRole("button", { name: "Edit Profile", exact: true }).click();
+  await expect(dialog.getByLabel("Display name")).toHaveValue("Rithwik");
 });
