@@ -4,6 +4,10 @@
 // cached shells can never mix with new hashed chunks across releases.
 
 const CACHE_NAME = "pulse-cache-__BUILD_ID__";
+const EMOJI_CACHE_NAME = "pulse-emoji-cache-v1";
+const EMOJI_CDN_ORIGIN = "https://cdn.jsdelivr.net";
+const EMOJI_CDN_PREFIX = "/npm/emoji-datasource-apple@16.0.0/img/apple/64/";
+const EMOJI_CACHE_LIMIT = 400;
 const STATIC_ASSETS = ["/", "/index.html", "/offline.html", "/favicon.png", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -20,7 +24,11 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME && key !== EMOJI_CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
       )
       .then(() => self.clients.claim())
   );
@@ -28,6 +36,9 @@ self.addEventListener("activate", (event) => {
 
 const isApiRequest = (url) =>
   url.pathname.startsWith("/api/") || url.pathname.startsWith("/socket.io/");
+
+const isEmojiAsset = (url) =>
+  url.origin === EMOJI_CDN_ORIGIN && url.pathname.startsWith(EMOJI_CDN_PREFIX);
 
 const isStaticAsset = (url) =>
   url.origin === self.location.origin &&
@@ -46,6 +57,32 @@ self.addEventListener("fetch", (event) => {
 
   // API + realtime traffic must never be cached
   if (isApiRequest(url)) return;
+
+  // Version-pinned Apple/WhatsApp-style emoji PNGs: immutable cache-first
+  if (isEmojiAsset(url)) {
+    event.respondWith(
+      caches.open(EMOJI_CACHE_NAME).then((cache) =>
+        cache.match(request).then((cached) => {
+          if (cached) return cached;
+          return fetch(request).then((res) => {
+            if (res && res.ok) {
+              const copy = res.clone();
+              cache.put(request, copy).then(async () => {
+                try {
+                  const keys = await cache.keys();
+                  if (keys.length > EMOJI_CACHE_LIMIT) {
+                    await cache.delete(keys[0]);
+                  }
+                } catch {}
+              }).catch(() => {});
+            }
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
 
   // Navigations: network first, fall back to cached shell, then offline page
   if (request.mode === "navigate") {

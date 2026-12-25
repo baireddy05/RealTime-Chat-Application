@@ -4,6 +4,7 @@ import {
   PinOff, Plus, Reply, Star, StarOff, Trash2, Volume2, VolumeX,
 } from "lucide-react";
 import ChatAvatar from "./ChatAvatar";
+import EmojiSpan from "./EmojiSpan";
 import MessageSheet from "./MessageSheet";
 
 const reactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
@@ -69,7 +70,7 @@ export default function MessageActions({ message, mine, name, photo, starred, sp
       <div className="message-emotes" role="group" aria-label="Quick reactions">
         {reactions.map(emoji => <button key={emoji} aria-label={"React " + emoji}
           aria-pressed={Boolean(groups[emoji]?.hasReacted)} onClick={() => run(() => react(emoji))}>
-          <span aria-hidden="true">{emoji}</span>
+          <span aria-hidden="true"><EmojiSpan text={emoji} /></span>
         </button>)}
         <button title="More reactions" aria-label="More reactions" onClick={() => run(moreReactions)}><Plus /></button>
       </div>

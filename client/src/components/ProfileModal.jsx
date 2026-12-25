@@ -1,5 +1,6 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
+import EmojiSpan from "./EmojiSpan";
 import { useState, useRef } from "react";
 import { X, Camera, Mail, Loader2, Check, User, Info, Sparkles } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
@@ -325,7 +326,7 @@ const ProfileModal = ({ onClose }) => {
 
             <label htmlFor="profile-status" className="status-preview flex items-center justify-between px-3 py-2 rounded-2xl bg-[var(--glass-input)] border border-[var(--glass-border)] cursor-text">
               <span className="flex items-center gap-2 truncate">
-                <span className="text-base shrink-0">{statusEmoji}</span>
+                <span className="text-base shrink-0"><EmojiSpan text={statusEmoji} /></span>
                 <span className="truncate">
                   <span className="text-xs font-semibold text-theme-main mr-1.5">{statusTitle}:</span>
                   <span className="text-xs text-theme-muted">{statusDetail}</span>
@@ -358,7 +359,7 @@ const ProfileModal = ({ onClose }) => {
                           : "bg-[var(--glass-hover)] hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main border border-[var(--glass-border)]"
                       }`}
                     >
-                      <span>{preset.emoji}</span>
+                      <span><EmojiSpan text={preset.emoji} /></span>
                       <span>{preset.title}</span>
                     </button>
                   );

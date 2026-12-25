@@ -49,6 +49,8 @@ import { emitPulseShockwave } from "../lib/pulseShockwave";
 import { triggerTypingHaptic, triggerHaptic } from "../lib/haptics";
 import { useBackHandler } from "../lib/backNavigation";
 import { imageSnippet } from "../lib/attachments";
+import { getAppleEmojiUrl } from "../lib/emoji";
+import EmojiSpan from "./EmojiSpan";
 import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
 
 const COMMON_EMOJIS = [
@@ -1394,9 +1396,9 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                     key={idx}
                     type="button"
                     onClick={() => handleEmojiSelect(emoji)}
-                    className="hover:scale-125 active:scale-95 transition-transform p-1 rounded-lg hover:bg-[var(--glass-hover)] text-sm sm:text-base flex-shrink-0 flex items-center justify-center emoji-text"
+                    className="hover:scale-125 active:scale-95 transition-transform p-1 rounded-lg hover:bg-[var(--glass-hover)] text-lg sm:text-xl flex-shrink-0 flex items-center justify-center"
                   >
-                    {emoji}
+                    <EmojiSpan text={emoji} />
                   </button>
                 ))}
               </div>
@@ -1405,6 +1407,8 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                 <Suspense fallback={<div className="flex flex-col items-center justify-center flex-1 min-h-[240px]"><Loader className="size-6 animate-spin text-theme-muted mb-2" /><span className="text-xs text-theme-muted">Loading emojis...</span></div>}>
                   <EmojiPicker
                     theme={theme === "dark" ? "dark" : "light"}
+                    emojiStyle="apple"
+                    getEmojiUrl={getAppleEmojiUrl}
                     onEmojiClick={(emojiData) => handleEmojiSelect(emojiData.emoji)}
                     autoFocusSearch={false}
                     searchPlaceHolder="Search all emojis..."

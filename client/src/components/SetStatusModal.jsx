@@ -1,5 +1,6 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
+import EmojiSpan from "./EmojiSpan";
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useBackHandler } from "../lib/backNavigation";
@@ -129,7 +130,7 @@ const SetStatusModal = ({ onClose }) => {
 
           {/* Live Status Pill Preview */}
           <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/10 text-zinc-900 dark:text-white shadow-sm">
-            <span className="text-base emoji-text">{selectedEmoji}</span>
+            <span className="text-base"><EmojiSpan text={selectedEmoji} /></span>
             <span className="text-xs sm:text-sm text-zinc-900 dark:text-white font-medium max-w-[160px] truncate">
               {selectedTitle}: {statusText || "Available"}
             </span>
@@ -146,7 +147,7 @@ const SetStatusModal = ({ onClose }) => {
             <span className="font-mono text-xs text-zinc-400">{statusText.length} / 60</span>
           </div>
           <div className="relative flex items-center">
-            <span className="absolute left-3 text-base">💭</span>
+            <span className="absolute left-3 text-base"><EmojiSpan text="💭" /></span>
             <input
               id="custom-status"
               className="w-full pl-10 pr-20 py-2.5 rounded-2xl bg-black/[0.04] dark:bg-white/[0.04] text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 text-sm focus:outline-none focus:ring-1 focus:ring-zinc-400 dark:focus:ring-white border border-black/10 dark:border-white/10 shadow-inner"
@@ -191,8 +192,8 @@ const SetStatusModal = ({ onClose }) => {
                   }`}
                 >
                   <div className="flex items-center justify-between w-full">
-                    <div className="w-10 h-10 rounded-2xl bg-black/5 dark:bg-white/5 flex items-center justify-center text-xl shadow-inner border border-black/5 dark:border-white/5 emoji-text group-hover:scale-110 transition-transform">
-                      {preset.emoji}
+                    <div className="w-10 h-10 rounded-2xl bg-black/5 dark:bg-white/5 flex items-center justify-center text-xl shadow-inner border border-black/5 dark:border-white/5 group-hover:scale-110 transition-transform">
+                      <EmojiSpan text={preset.emoji} />
                     </div>
                     <span className={`material-symbols-outlined text-base ${isSelected ? "text-white" : "text-zinc-400 dark:text-zinc-600"}`}>
                       {isSelected ? "check_circle" : "radio_button_unchecked"}

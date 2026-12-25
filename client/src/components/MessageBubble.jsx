@@ -1011,7 +1011,7 @@ const MessageBubble = memo(({
                       {message.text && (
                         <div className="flex flex-col max-w-full min-w-0">
                           <div className="bubble-text-row flex flex-wrap items-end gap-x-2.5 gap-y-1 max-w-full min-w-0">
-                            <div className={`${isJustEmoji ? "text-[42px] leading-tight emoji-text drop-shadow-md" : "text-[15.5px] leading-relaxed break-words [overflow-wrap:anywhere] [word-break:break-word] whitespace-pre-wrap font-normal min-w-0 max-w-full"}`}>
+                            <div className={`${isJustEmoji ? "text-[44px] leading-tight emoji-only-text drop-shadow-md" : "text-[15.5px] leading-relaxed break-words [overflow-wrap:anywhere] [word-break:break-word] whitespace-pre-wrap font-normal min-w-0 max-w-full"}`}>
                               <FormattedMessageText text={message.decryptedText || message.text} isMine={isMine} searchQuery={searchQuery} highlightNames={mentionNames} />
                             </div>
                             <div

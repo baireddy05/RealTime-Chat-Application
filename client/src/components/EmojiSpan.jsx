@@ -1,6 +1,7 @@
+import { memo } from "react";
 import { parseEmojiToHtml } from "../lib/emoji";
 
-export const EmojiSpan = ({ text, className = "", style = {} }) => {
+export const EmojiSpan = memo(({ text, className = "", style = {} }) => {
   if (!text) return null;
   const html = parseEmojiToHtml(text, true);
   return (
@@ -10,7 +11,8 @@ export const EmojiSpan = ({ text, className = "", style = {} }) => {
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
-};
+});
+
+EmojiSpan.displayName = "EmojiSpan";
 
 export default EmojiSpan;
-

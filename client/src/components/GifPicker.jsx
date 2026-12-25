@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { GIF_CATEGORIES, GIF_ITEMS } from '../lib/gifCatalog';
+import EmojiSpan from './EmojiSpan';
 import { Search, X, Sparkles, Image as ImageIcon } from 'lucide-react';
 import { GiphyFetch } from '@giphy/js-fetch-api';
 import { Grid } from '@giphy/react-components';
@@ -236,7 +237,7 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
                 : 'bg-black/5 dark:bg-white/5 text-theme-muted hover:text-theme-main hover:bg-black/10 dark:hover:bg-white/10 border border-black/5 dark:border-white/10'
             }`}
           >
-            {cat.label}
+            <EmojiSpan text={cat.label} />
           </button>
         ))}
       </div>

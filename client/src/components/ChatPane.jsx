@@ -14,7 +14,9 @@ import { useThemeStore } from "../store/useThemeStore";
 import { useCallStore } from "../store/useCallStore";
 import { useGroupCallStore } from "../store/useGroupCallStore";
 import ChatAvatar from "./ChatAvatar";
+import EmojiSpan from "./EmojiSpan";
 import MessageInput from "./MessageInput";
+import { getAppleEmojiUrl } from "../lib/emoji";
 import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
 import { lazyPanel } from "./lazyPanel";
 // Modals and secondary drawers are code-split to keep ChatPane initial mount fast and lean
@@ -1675,7 +1677,7 @@ const ChatPane = ({ onBack }) => {
                       onClick={() => sendMessage({ text: starter })}
                       className="px-3 py-1.5 rounded-full text-[11.5px] font-semibold bg-black/[0.05] hover:bg-accent-primary/15 text-theme-main hover:text-accent-primary dark:bg-white/[0.07] dark:hover:bg-accent-primary/20 border border-[var(--glass-border)] hover:border-accent-primary/40 bouncy-pill cursor-pointer"
                     >
-                      {starter}
+                      <EmojiSpan text={starter} />
                     </button>
                   ))}
                 </div>}
@@ -1846,6 +1848,8 @@ const ChatPane = ({ onBack }) => {
               <Suspense fallback={<div className="flex items-center justify-center h-[320px]"><Loader className="size-6 animate-spin text-theme-muted" /></div>}>
                 <EmojiPicker
                   theme={theme === "dark" ? "dark" : "light"}
+                  emojiStyle="apple"
+                  getEmojiUrl={getAppleEmojiUrl}
                   onEmojiClick={(emojiData) => {
                     reactToMessage(fullReactionPickerMsgId, emojiData.emoji);
                     setFullReactionPickerMsgId(null);

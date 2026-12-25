@@ -1,4 +1,5 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
+import EmojiSpan from "./EmojiSpan";
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useThemeStore } from "../store/useThemeStore";
@@ -109,7 +110,7 @@ const ChatPreviewMini = ({ styles }) => (
             border: "1px solid rgba(255,255,255,0.12)",
           }}
         >
-          Hey! How does this theme look? ✨
+          <EmojiSpan text="Hey! How does this theme look? ✨" />
         </div>
       </div>
       <div className="flex justify-end">
@@ -120,7 +121,7 @@ const ChatPreviewMini = ({ styles }) => (
             color: styles.bubbleOutgoingText,
           }}
         >
-          Stunning! Bubbles and background match 🚀
+          <EmojiSpan text="Stunning! Bubbles and background match 🚀" />
           <div className="flex justify-end items-center gap-1 mt-0.5 text-[8.5px]" style={{ color: styles.bubbleOutgoingSubtext }}>
             <span>10:43 AM</span>
             <CheckCheck size={11} strokeWidth={2.5} style={{ color: styles.bubbleOutgoingTicks }} />
@@ -740,7 +741,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                     border: "1px solid rgba(255,255,255,0.12)",
                   }}
                 >
-                  <p>Hey! How does this chat theme look in real-time? ✨</p>
+                  <p><EmojiSpan text="Hey! How does this chat theme look in real-time? ✨" /></p>
                   <div
                     className="flex justify-end items-center gap-1 mt-1 text-[9.5px]"
                     style={{ color: styles.bubbleIncomingSubtext }}
@@ -759,7 +760,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                     color: styles.bubbleOutgoingText,
                   }}
                 >
-                  <p>It looks stunning! The bubbles and background match perfectly 🚀</p>
+                  <p><EmojiSpan text="It looks stunning! The bubbles and background match perfectly 🚀" /></p>
                   <div className="flex justify-end items-center gap-1 mt-1 text-[9.5px]">
                     <span style={{ color: styles.bubbleOutgoingSubtext }}>10:43 AM</span>
                     <CheckCheck size={13} strokeWidth={2.5} className="ml-0.5" style={{ color: styles.bubbleOutgoingTicks }} />

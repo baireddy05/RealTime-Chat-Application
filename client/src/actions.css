@@ -58,7 +58,8 @@
   padding: 5px; border-radius: 32px; background: var(--surface);
 }
 .message-emotes button { min-width: 0; width: min(100%,48px); font-size: 1.65rem; border-radius: 50%; }
-.message-emotes button span { font-family: "Noto Color Emoji", "Segoe UI Emoji", "Apple Color Emoji", sans-serif; line-height: 1.2; }
+.message-emotes button span { font-family: "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji", sans-serif; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; }
+.message-emotes img.emoji { height: 1.75rem; width: 1.75rem; margin: 0; vertical-align: middle; }
 .message-emotes button:last-child { color: var(--brand); background: var(--paper); }
 .message-emotes button[aria-pressed=true] { background: var(--tint); box-shadow: inset 0 0 0 2px var(--brand); }
 .message-primary { display: flex; gap: 8px; }

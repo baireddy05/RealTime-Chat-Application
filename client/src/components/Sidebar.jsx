@@ -22,6 +22,7 @@ const ChannelsModal = lazyPanel(() => import("./ChannelsModal"));
 
 const SIDEBAR_LAZY_MODALS = [CreateGroupModal, LabelsManagerModal, ChannelsModal];
 import ChatAvatar from "./ChatAvatar";
+import EmojiSpan from "./EmojiSpan";
 import MessageTicks from "./MessageTicks";
 import { soundManager, CHAT_TONES } from "../lib/sound";
 import { getLockedChats, isChatLocked, isChatLockedAnywhere, setChatLocked, hasChatPin } from "../lib/chatLock";
@@ -284,7 +285,7 @@ const InboxCard = memo(function InboxCard({
                       {senderUsername}:
                     </span>
                   )}
-                  <span className="truncate">{previewText}</span>
+                  <span className="truncate"><EmojiSpan text={previewText} /></span>
                 </>
               ) : (
                 <span className="truncate opacity-75">{room.description || (room.isChannel ? "Channel" : "Group chat")}</span>
@@ -427,7 +428,7 @@ const InboxCard = memo(function InboxCard({
                     className={isSelected ? "text-white dark:text-black" : "text-zinc-400"}
                   />
                 )}
-                <span className="truncate">{previewText}</span>
+                <span className="truncate"><EmojiSpan text={previewText} /></span>
               </>
             ) : (
               <span className="truncate opacity-75">{isSelfChat ? "Your private notes" : isOnline ? "Online" : "Offline"}</span>
