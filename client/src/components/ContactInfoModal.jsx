@@ -16,10 +16,13 @@ import { normalizeLegacyBio } from "../lib/bio";
 // WhatsApp-style contact details: identity, presence, shared groups and
 // quick actions. Opened by tapping a person's name/avatar in the chat header.
 const ContactInfoModal = ({ userId, onClose }) => {
-  const { authUser, onlineUsers } = useAuthStore();
-  const { rooms, setSelectedChat } = useChatStore();
-  const { startCall } = useCallStore();
-  const { blockUser, reportUser } = useFriendStore();
+  const authUser = useAuthStore((s) => s.authUser);
+  const onlineUsers = useAuthStore((s) => s.onlineUsers);
+  const rooms = useChatStore((s) => s.rooms);
+  const setSelectedChat = useChatStore((s) => s.setSelectedChat);
+  const startCall = useCallStore((s) => s.startCall);
+  const blockUser = useFriendStore((s) => s.blockUser);
+  const reportUser = useFriendStore((s) => s.reportUser);
 
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);

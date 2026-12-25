@@ -18,14 +18,12 @@ const formatStarredDate = (value) => {
 const StarredDrawer = ({ onClose, onJumpToMessage }) => {
   const { panelRef, dismiss } = usePanelMotion(onClose);
   useBackHandler(true, dismiss, "starred-drawer");
-  const {
-    selectedChat,
-    starredMessages,
-    isStarredLoading,
-    getStarredMessages,
-    toggleStarMessage,
-    jumpToMessage,
-  } = useChatStore();
+  const selectedChat = useChatStore((s) => s.selectedChat);
+  const starredMessages = useChatStore((s) => s.starredMessages);
+  const isStarredLoading = useChatStore((s) => s.isStarredLoading);
+  const getStarredMessages = useChatStore((s) => s.getStarredMessages);
+  const toggleStarMessage = useChatStore((s) => s.toggleStarMessage);
+  const jumpToMessage = useChatStore((s) => s.jumpToMessage);
 
   useEffect(() => {
     if (selectedChat) {

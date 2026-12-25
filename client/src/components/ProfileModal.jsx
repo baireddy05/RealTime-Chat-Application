@@ -58,7 +58,8 @@ const parseStatus = (raw) => {
 const ProfileModal = ({ onClose }) => {
   const { panelRef, dismiss } = usePanelMotion(onClose);
   useBackHandler(true, dismiss, "profile-modal");
-  const { authUser, updateProfile } = useAuthStore();
+  const authUser = useAuthStore((s) => s.authUser);
+  const updateProfile = useAuthStore((s) => s.updateProfile);
   const [username, setUsername] = useState(authUser?.username || "");
   const [bio, setBio] = useState(getBioOrDefault(authUser?.bio));
   

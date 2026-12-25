@@ -17,9 +17,13 @@ import { useFriendStore } from "../store/useFriendStore";
 import { normalizeLegacyBio } from "../lib/bio";
 
 const ContactCard = ({ contact, isMine = false }) => {
-  const { setSelectedChat } = useChatStore();
-  const { authUser } = useAuthStore();
-  const { friends, sendFriendRequest } = useFriendStore();
+  const contactUserId = contact?.userId || contact?._id;
+  const setSelectedChat = useChatStore((s) => s.setSelectedChat);
+  const authUserId = useAuthStore((s) => s.authUser?._id);
+  const sendFriendRequest = useFriendStore((s) => s.sendFriendRequest);
+  const isAlreadyFriend = useFriendStore((s) =>
+    Boolean(contactUserId && (s.friends || []).some((f) => f._id?.toString() === contactUserId.toString()))
+  );
 
   const [copied, setCopied] = useState(false);
   const [isAddingFriend, setIsAddingFriend] = useState(false);
@@ -38,10 +42,7 @@ const ContactCard = ({ contact, isMine = false }) => {
   const email = contact.email || "";
   const about = normalizeLegacyBio(contact.about || contact.bio) || "PulseChat Contact";
   const profilePic = contact.profilePic || "";
-  const contactUserId = contact.userId || contact._id;
-
-  const isSelf = authUser?._id && contactUserId && authUser._id.toString() === contactUserId.toString();
-  const isAlreadyFriend = (friends || []).some((f) => f._id?.toString() === contactUserId?.toString());
+  const isSelf = authUserId && contactUserId && authUserId.toString() === contactUserId.toString();
 
   const handleMessageClick = (e) => {
     e.stopPropagation();
@@ -97,7 +98,7 @@ const ContactCard = ({ contact, isMine = false }) => {
 
   return (
     <div 
-      className="rounded-2xl overflow-hidden my-1.5 transition-all border select-none w-full max-w-sm text-current shadow-sm"
+      className="rounded-2xl overflow-hidden my-1.5 transition-colors border select-none w-full max-w-sm text-current shadow-sm"
       style={{
         backgroundColor: isMine
           ? "color-mix(in srgb, currentColor 8%, transparent)"
@@ -172,7 +173,7 @@ const ContactCard = ({ contact, isMine = false }) => {
           <button
             type="button"
             onClick={handleMessageClick}
-            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all cursor-pointer"
+            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] cursor-pointer"
             title="Start chat with this contact"
           >
             <MessageSquare size={12} />
@@ -182,7 +183,7 @@ const ContactCard = ({ contact, isMine = false }) => {
           <button
             type="button"
             onClick={handleCopyDetails}
-            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all cursor-pointer"
+            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] cursor-pointer"
             title="Copy contact details"
           >
             {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
@@ -194,7 +195,7 @@ const ContactCard = ({ contact, isMine = false }) => {
         <button
           type="button"
           onClick={handleDownloadVCard}
-          className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all cursor-pointer"
+          className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] cursor-pointer"
           title="Download vCard (.vcf) to save in phone contacts"
         >
           <Download size={12} />
@@ -207,7 +208,7 @@ const ContactCard = ({ contact, isMine = false }) => {
             type="button"
             disabled={isAddingFriend || friendRequested}
             onClick={handleAddFriend}
-            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] disabled:opacity-50 cursor-pointer"
             title="Send friend request"
           >
             {friendRequested ? <Check size={12} className="text-emerald-400" /> : <UserPlus size={12} />}
@@ -217,7 +218,7 @@ const ContactCard = ({ contact, isMine = false }) => {
           <button
             type="button"
             onClick={handleCopyDetails}
-            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-all cursor-pointer"
+            className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] cursor-pointer"
             title="Copy contact details"
           >
             {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}

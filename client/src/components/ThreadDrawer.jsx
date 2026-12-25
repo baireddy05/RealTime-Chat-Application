@@ -21,15 +21,13 @@ import { useBackHandler } from "../lib/backNavigation";
 const ThreadDrawer = ({ onClose }) => {
   const { panelRef, dismiss } = usePanelMotion(onClose);
   useBackHandler(true, dismiss, "thread-drawer");
-  const {
-    activeThreadMessage,
-    threadReplies,
-    isThreadLoading,
-    sendThreadReply,
-    selectedChat,
-  } = useChatStore();
+  const activeThreadMessage = useChatStore((s) => s.activeThreadMessage);
+  const threadReplies = useChatStore((s) => s.threadReplies);
+  const isThreadLoading = useChatStore((s) => s.isThreadLoading);
+  const sendThreadReply = useChatStore((s) => s.sendThreadReply);
+  const selectedChat = useChatStore((s) => s.selectedChat);
 
-  const { authUser } = useAuthStore();
+  const authUser = useAuthStore((s) => s.authUser);
   const [replyText, setReplyText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const repliesEndRef = useRef(null);

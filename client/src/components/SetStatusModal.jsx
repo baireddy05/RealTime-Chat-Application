@@ -46,7 +46,8 @@ const parseStatus = (raw) => {
 const SetStatusModal = ({ onClose }) => {
   const { panelRef, dismiss } = usePanelMotion(onClose);
   useBackHandler(true, dismiss, "set-status-modal");
-  const { authUser, updateProfile } = useAuthStore();
+  const authUser = useAuthStore((s) => s.authUser);
+  const updateProfile = useAuthStore((s) => s.updateProfile);
   const initial = parseStatus(authUser?.status);
   const [statusText, setStatusText] = useState(initial.detail);
   const [selectedEmoji, setSelectedEmoji] = useState(initial.emoji);

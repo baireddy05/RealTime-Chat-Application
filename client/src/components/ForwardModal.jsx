@@ -26,9 +26,11 @@ const ForwardModal = ({ message, messages, onClose }) => {
   const { panelRef, dismiss } = usePanelMotion(onClose);
   useBackHandler(true, dismiss, "forward-modal");
 
-  const { rooms, forwardMessage, forwardMessages } = useChatStore();
-  const { friends } = useFriendStore();
-  const { authUser } = useAuthStore();
+  const rooms = useChatStore((s) => s.rooms);
+  const forwardMessage = useChatStore((s) => s.forwardMessage);
+  const forwardMessages = useChatStore((s) => s.forwardMessages);
+  const friends = useFriendStore((s) => s.friends);
+  const authUser = useAuthStore((s) => s.authUser);
 
   // Single message (legacy prop) or a list (bulk select like WhatsApp)
   const messageList = Array.isArray(messages) && messages.length > 0

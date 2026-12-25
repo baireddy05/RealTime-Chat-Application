@@ -22,17 +22,15 @@ const formatDue = (d) => {
 };
 
 const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
-  const {
-    selectedChat,
-    tasks,
-    tasksScope,
-    setTasksScope,
-    getTasks,
-    createTask,
-    toggleTask,
-    deleteTask,
-  } = useChatStore();
-  const { authUser } = useAuthStore();
+  const selectedChat = useChatStore((s) => s.selectedChat);
+  const tasks = useChatStore((s) => s.tasks);
+  const tasksScope = useChatStore((s) => s.tasksScope);
+  const setTasksScope = useChatStore((s) => s.setTasksScope);
+  const getTasks = useChatStore((s) => s.getTasks);
+  const createTask = useChatStore((s) => s.createTask);
+  const toggleTask = useChatStore((s) => s.toggleTask);
+  const deleteTask = useChatStore((s) => s.deleteTask);
+  const authUser = useAuthStore((s) => s.authUser);
 
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");

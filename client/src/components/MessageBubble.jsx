@@ -547,7 +547,7 @@ const MessageBubble = memo(({
       <>
         {showDateDivider && (
           <div className="my-3.5 flex items-center justify-center select-none w-full">
-            <span className="px-3.5 py-1 rounded-full chat-date-pill backdrop-blur-xl text-[11px] font-semibold tracking-wide">
+            <span className="px-3.5 py-1 rounded-full chat-date-pill text-[11px] font-semibold tracking-wide">
               {formatDateDivider(message.createdAt)}
             </span>
           </div>
@@ -556,7 +556,7 @@ const MessageBubble = memo(({
           id={`msg-${message._id}`}
           className="my-1.5 flex items-center justify-center select-none w-full px-4 sm:px-6"
         >
-          <span className="px-3 py-1 rounded-full chat-date-pill backdrop-blur-md text-[11px] font-medium flex items-center gap-1.5">
+          <span className="px-3 py-1 rounded-full chat-date-pill text-[11px] font-medium flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-red-400">call_missed</span>
             <span>{message.decryptedText || message.text || "Missed call"}</span>
             <span className="opacity-60 font-mono text-[10px]">
@@ -603,7 +603,7 @@ const MessageBubble = memo(({
               className="flex items-center justify-center mr-3 self-center cursor-pointer"
               onClick={() => toggleSelection(message._id)}
             >
-              <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
+              <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-[background-color,border-color] duration-200 ${
                 isSelected ? "bg-accent-primary border-accent-primary" : "border-outline hover:border-accent-primary/50"
               }`}>
                 {isSelected && <Check size={14} className="text-white" strokeWidth={3} />}
@@ -780,7 +780,7 @@ const MessageBubble = memo(({
                           type="button"
                           onClick={handleOpenViewOnce}
                           disabled={openingViewOnce}
-                          className="mb-1.5 w-44 sm:w-52 h-40 sm:h-48 rounded-2xl border border-[var(--glass-border)] bg-black/10 dark:bg-white/5 flex flex-col items-center justify-center gap-2 cursor-pointer hover:bg-black/15 dark:hover:bg-white/10 active:scale-[0.99] transition-all disabled:opacity-60"
+                          className="mb-1.5 w-44 sm:w-52 h-40 sm:h-48 rounded-2xl border border-[var(--glass-border)] bg-black/10 dark:bg-white/5 flex flex-col items-center justify-center gap-2 cursor-pointer hover:bg-black/15 dark:hover:bg-white/10 active:scale-[0.99] transition-[background-color,opacity,transform] disabled:opacity-60"
                         >
                           <span className="w-11 h-11 rounded-full bg-accent-primary/20 text-accent-primary flex items-center justify-center">
                             <span className={`material-symbols-outlined text-[22px] ${openingViewOnce ? "animate-spin" : ""}`}>
@@ -806,10 +806,11 @@ const MessageBubble = memo(({
                               src={message.image}
                               alt="Sticker"
                               loading="lazy"
+                              decoding="async"
                               role="button" tabIndex={0} aria-label="Expand sticker" onKeyDown={mediaKeys} onClick={openMedia}
                               className="w-32 h-32 xs:w-36 xs:h-36 sm:w-44 sm:h-44 object-contain bg-transparent select-none cursor-pointer hover:scale-105 transition-transform duration-200 drop-shadow-md"
                             />
-                            <div className="flex items-center gap-1 text-[9.5px] px-2 py-0.5 rounded-full bg-black/40 backdrop-blur-md text-white/90 shadow-sm mt-1 select-none">
+                            <div className="flex items-center gap-1 text-[9.5px] px-2 py-0.5 rounded-full bg-black/55 text-white/90 shadow-sm mt-1 select-none">
                               <span>
                                 {sentTime}
                               </span>
@@ -837,8 +838,9 @@ const MessageBubble = memo(({
                                   src={message.image}
                                   alt={isGif ? "GIF" : "Attachment"}
                                   loading="lazy"
+                                  decoding="async"
                                   role="button" tabIndex={0} aria-label={isSticker ? "Expand sticker" : isGif ? "Expand GIF" : "Expand photo"} onKeyDown={mediaKeys} onClick={openMedia}
-                                  className={`w-auto h-auto max-w-full ${isGif ? 'max-h-[240px] sm:max-h-[280px]' : 'max-h-[380px] sm:max-h-[460px]'} object-contain ${isCleanPhotoCard ? "rounded-[15px]" : "rounded-2xl"} cursor-pointer hover:opacity-95 transition-all active:scale-[0.99] shadow-sm block bg-black/5 dark:bg-white/5`}
+                                  className={`w-auto h-auto max-w-full ${isGif ? 'max-h-[240px] sm:max-h-[280px]' : 'max-h-[380px] sm:max-h-[460px]'} object-contain ${isCleanPhotoCard ? "rounded-[15px]" : "rounded-2xl"} cursor-pointer hover:opacity-95 transition-[opacity,transform] active:scale-[0.99] shadow-sm block bg-black/5 dark:bg-white/5`}
                                 />
                                 {isGif && (
                                   <span className="absolute bottom-1.5 left-1.5 px-1.5 py-px rounded-md bg-black/60 text-white text-[9px] font-bold tracking-wide pointer-events-none select-none">
@@ -846,7 +848,7 @@ const MessageBubble = memo(({
                                   </span>
                                 )}
                                 {isCleanPhotoCard && (
-                                  <div className="absolute bottom-2 right-2 flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md text-white/95 shadow-sm select-none tabular-nums">
+                                  <div className="absolute bottom-2 right-2 flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-black/55 text-white/95 shadow-sm select-none tabular-nums">
                                     {message.isEdited && <span className="italic text-[9px] opacity-80">(edited)</span>}
                                     <span>{sentTime}</span>
                                     {isMine && !message.isDeleted && (
@@ -872,7 +874,7 @@ const MessageBubble = memo(({
                       {message.file && (
                         <div
                           onClick={fileMedia ? openMedia : handleDownloadFile}
-                          className="flex items-center justify-between p-2.5 rounded-xl transition-all border my-1 max-w-sm bg-current/5 border-current/10 hover:bg-current/10 cursor-pointer active:scale-[0.99] group/doc"
+                          className="flex items-center justify-between p-2.5 rounded-xl transition-[background-color,border-color,transform] border my-1 max-w-sm bg-current/5 border-current/10 hover:bg-current/10 cursor-pointer active:scale-[0.99] group/doc"
                           title={fileMedia ? "Expand " + fileMedia : "Click to download / view document"}
                         >
                           <div className="flex items-center gap-2.5 min-w-0"
@@ -894,7 +896,7 @@ const MessageBubble = memo(({
                             type="button"
                             onClick={handleDownloadFile}
                             disabled={downloadingFileId === message._id}
-                            className="p-2 rounded-lg transition-all ml-2 shrink-0 bg-current/10 hover:bg-current/20 text-current cursor-pointer active:scale-95 disabled:opacity-50 flex items-center justify-center"
+                            className="p-2 rounded-lg transition-[background-color,opacity,transform] ml-2 shrink-0 bg-current/10 hover:bg-current/20 text-current cursor-pointer active:scale-95 disabled:opacity-50 flex items-center justify-center"
                             title={fileMedia ? "Download " + fileMedia : "Download Document"}
                           >
                             {downloadingFileId === message._id ? (
@@ -913,7 +915,7 @@ const MessageBubble = memo(({
                           type="button"
                           onClick={handleOpenViewOnce}
                           disabled={openingViewOnce}
-                          className="mb-1.5 min-w-[220px] max-w-[300px] p-3 rounded-2xl border flex items-center gap-2.5 cursor-pointer transition-all active:scale-[0.99] disabled:opacity-60 text-current"
+                          className="mb-1.5 min-w-[220px] max-w-[300px] p-3 rounded-2xl border flex items-center gap-2.5 cursor-pointer transition-[background-color,opacity,transform] active:scale-[0.99] disabled:opacity-60 text-current"
                           style={{
                             backgroundColor: "color-mix(in srgb, currentColor 7%, transparent)",
                             borderColor: "color-mix(in srgb, currentColor 16%, transparent)",
@@ -942,7 +944,7 @@ const MessageBubble = memo(({
                         <div className="relative mb-1 w-48 h-48 sm:w-60 sm:h-60">
                           <video src={message.videoNote} controls playsInline loop preload="metadata" className="w-full h-full object-cover rounded-full bg-black/20 border-[3px] border-accent-primary/20 shadow-md" />
                           <button type="button" aria-label="Expand video note" title="Expand video note"
-                            className="absolute top-0 right-0 w-11 h-11 grid place-items-center bg-black/65 text-white border border-white/20 rounded-full backdrop-blur-md"
+                            className="absolute top-0 right-0 w-11 h-11 grid place-items-center bg-black/65 text-white border border-white/20 rounded-full"
                             onClick={event => {
                               const video = event.currentTarget.previousElementSibling;
                               video.pause();
@@ -1247,7 +1249,7 @@ const MessageBubble = memo(({
                   onKeyDown={(e) => {
                     if (e.key === "Escape") setShowHoverReactions(false);
                   }}
-                  className={`relative hidden md:flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-sm transition-all duration-150 shrink-0 ${
+                  className={`relative hidden md:flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-sm transition-[opacity,transform] duration-150 shrink-0 ${
                     isMenuOpen || showHoverReactions
                       ? "opacity-100 scale-100 pointer-events-auto"
                       : "opacity-0 scale-95 pointer-events-none group-hover/row:opacity-100 group-hover/row:scale-100 group-hover/row:pointer-events-auto"

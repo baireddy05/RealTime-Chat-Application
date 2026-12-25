@@ -121,7 +121,7 @@ const highlightMessage = (msgId) => {
 
 const ChatHeader = memo(() => (
   <div className="pt-3.5 pb-1.5 px-4 flex flex-col items-center gap-2 select-none w-full">
-    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full chat-date-pill backdrop-blur-md text-[11px] font-medium max-w-md text-center">
+    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full chat-date-pill text-[11px] font-medium max-w-md text-center">
       <span className="material-symbols-outlined text-[13px] text-accent-primary">info</span>
       <span>The server can read messages for notification previews</span>
     </div>
@@ -1718,7 +1718,7 @@ const ChatPane = ({ onBack }) => {
                     <button
                       type="button"
                       onClick={() => showEarlier(MESSAGE_PAGE_SIZE)}
-                      className="px-3.5 py-1.5 rounded-full chat-date-pill backdrop-blur-md text-[11px] font-semibold hover:text-accent-primary hover:border-accent-primary/40 transition-colors cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-full chat-date-pill text-[11px] font-semibold hover:text-accent-primary hover:border-accent-primary/40 transition-colors cursor-pointer"
                     >
                       Show earlier messages ({hiddenEarlierCount} more)
                     </button>

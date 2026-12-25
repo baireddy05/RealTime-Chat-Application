@@ -191,6 +191,11 @@ export const FormattedMessageText = memo(({ text, isMine, searchQuery, highlight
     return !MARKDOWN_HINT.test(text);
   }, [text]);
 
+  const plainContent = useMemo(
+    () => (plain && text ? processText(text, searchQuery, highlightNames, isMine) : null),
+    [plain, text, searchQuery, highlightNames, isMine]
+  );
+
   if (!text) return null;
 
   const proseClass =
@@ -199,7 +204,7 @@ export const FormattedMessageText = memo(({ text, isMine, searchQuery, highlight
   if (plain) {
     return (
       <div className="plain-message select-text whitespace-pre-wrap leading-relaxed my-1 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
-        {processText(text, searchQuery, highlightNames, isMine)}
+        {plainContent}
       </div>
     );
   }
