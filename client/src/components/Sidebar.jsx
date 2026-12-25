@@ -467,7 +467,6 @@ const Sidebar = ({
   onOpenJoinGroup,
   onOpenBroadcast,
   onOpenCalls,
-  onOpenStatus,
   onViewStatus,
   onOpenStarred,
   handleInstallPWA,
@@ -1652,18 +1651,6 @@ const Sidebar = ({
           </div>
 
           <div className="flex items-center gap-1">
-            {/* 24-Hour Status Stories Button (Mobile Only, hidden when already on Updates tab) */}
-            {onOpenStatus && mobileTab !== "updates" && (
-              <button
-                onClick={onOpenStatus}
-                className="md:hidden p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
-                aria-label="Status Stories" title="Status Stories"
-                type="button"
-              >
-                <span className="material-symbols-outlined text-xl">motion_photos_on</span>
-              </button>
-            )}
-
             <button
               onClick={onOpenAddFriend}
               className="relative p-2 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 bouncy-icon"
