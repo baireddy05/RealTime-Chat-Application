@@ -1601,7 +1601,7 @@ const ChatPane = ({ onBack }) => {
                 PINNED {pinnedMessages.length > 1 && `${pinnedIndex + 1}/${pinnedMessages.length}`}
               </span>
               <p className="text-xs text-on-surface-variant truncate">
-                {getPinnedPreview(currentPinned, pinnedDecryptedText)}
+                <EmojiSpan text={getPinnedPreview(currentPinned, pinnedDecryptedText)} />
               </p>
             </div>
           </div>

@@ -8,6 +8,7 @@ import { useBackHandler } from "../../lib/backNavigation";
 import { useAudioLevel } from "../../hooks/useAudioLevel";
 import { PulseBackground } from "../../lib/backgroundSync";
 import CallAvatar from "./CallAvatar";
+import EmojiSpan from "../EmojiSpan";
 import "./call.css";
 
 const native = Boolean(PulseBackground);
@@ -196,7 +197,7 @@ export function CallDock({ call, children }) {
       <div className="pc-reactions" aria-hidden="true">
         {call.liveReactions.map(r => (
           <span key={r.id} style={{left: r.left + "%"}} className="animate-call-reaction">
-            {r.emoji}{group && <small>{r.senderName}</small>}
+            <EmojiSpan text={r.emoji} />{group && <small>{r.senderName}</small>}
           </span>
         ))}
       </div>
@@ -251,7 +252,7 @@ export function CallDock({ call, children }) {
                 <button key={emoji} aria-label={"Send " + emoji} onClick={() => {
                   (call.sendGroupReaction || call.sendReaction)(emoji);
                   setMore(false);
-                }}>{emoji}</button>
+                }}><EmojiSpan text={emoji} /></button>
               ))}
             </div>
           )}

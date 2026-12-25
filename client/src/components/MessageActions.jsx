@@ -63,7 +63,7 @@ export default function MessageActions({ message, mine, name, photo, starred, sp
           <div><strong dir="auto">{mine ? "You" : name}</strong>
             <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
           </div>
-          <p dir="auto">{excerpt(message, text)}</p>
+          <p dir="auto"><EmojiSpan text={excerpt(message, text)} /></p>
         </div>
       </div>
     }>

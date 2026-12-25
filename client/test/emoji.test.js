@@ -3,8 +3,10 @@ import test from "node:test";
 import {
   APPLE_EMOJI_BASE,
   getAppleEmojiUrl,
+  hasEmoji,
   isOnlyEmojis,
   normalizeAppleCodepoint,
+  parseEmojiToComposerHtml,
   parseEmojiToHtml,
 } from "../src/lib/emoji.js";
 
@@ -70,4 +72,20 @@ test("isOnlyEmojis handles standalone, combined, ZWJ, variation selector, and un
   assert.equal(isOnlyEmojis("   "), false);
   assert.equal(isOnlyEmojis(""), false);
   assert.equal(isOnlyEmojis("<img>"), false);
+});
+
+test("hasEmoji and parseEmojiToComposerHtml support composer mirror slots safely", () => {
+  assert.equal(hasEmoji(""), false);
+  assert.equal(hasEmoji("hello world!"), false);
+  assert.equal(hasEmoji("😄"), true);
+  assert.equal(hasEmoji("hi ✌️"), true);
+  assert.equal(hasEmoji("❤️"), true);
+
+  const html = parseEmojiToComposerHtml("Hi <b>😄</b> ✌️", (raw) => (raw === "😄" ? 21.5 : 20.25));
+  assert.match(html, /&lt;b&gt;/);
+  assert.match(html, /<span class="composer-emoji-slot" style="width:21\.50px"><img class="emoji"[^>]+1f604\.png"[^>]*\/><\/span>/);
+  assert.match(html, /<span class="composer-emoji-slot" style="width:20\.25px"><img class="emoji"[^>]+270c-fe0f\.png"[^>]*\/><\/span>/);
+  assert.doesNotMatch(html, /data-slot-w=/);
+  assert.equal(html.endsWith("\u200b"), true);
+  assert.equal(parseEmojiToComposerHtml("", () => 20), "");
 });

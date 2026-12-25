@@ -223,7 +223,33 @@ body, #root, #root .font-sans, input, textarea, button {
   height: var(--field-height, 38px);
 
 }
-.composer-field textarea { display: block; height: 100%; }
+.composer-field textarea { display: block; height: 100%; position: relative; z-index: 1; }
+.composer-emoji-mirror {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none; user-select: none;
+  overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word;
+  color: var(--mobile-ink, rgb(var(--text-main-rgb)));
+}
+.composer-emoji-slot {
+  display: inline-block; position: relative; height: 0; vertical-align: baseline; overflow: visible;
+}
+.composer-emoji-slot img.emoji {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -82%);
+  width: 1.22em; height: 1.22em; max-width: none; margin: 0; vertical-align: baseline;
+}
+.composer-field[data-has-emoji="true"] textarea {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: var(--mobile-ink, rgb(var(--text-main-rgb))) !important;
+}
+.composer-field[data-has-emoji="true"] textarea::placeholder {
+  color: rgb(var(--text-muted-rgb)) !important;
+  -webkit-text-fill-color: rgb(var(--text-muted-rgb)) !important;
+}
+.composer-field[data-has-emoji="true"] textarea::selection {
+  background: color-mix(in srgb, rgb(var(--accent-primary-rgb)) 34%, transparent);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
 @supports (field-sizing: content) {
   .composer-field { height: auto; }
   .composer-field textarea {
@@ -234,7 +260,7 @@ body, #root, #root .font-sans, input, textarea, button {
   }
   .composer-field textarea:placeholder-shown { height: 38px; }
 }
-.composer-shell :is(textarea, .composer-measure) { font-size: 16px; line-height: 22px; }
+.composer-shell :is(textarea, .composer-measure, .composer-emoji-mirror) { font-size: 16px; line-height: 22px; }
 .composer-measure {
   position: absolute; inset: 0 0 auto; min-height: 38px; max-height: 136px;
   visibility: hidden; pointer-events: none; overflow: hidden;

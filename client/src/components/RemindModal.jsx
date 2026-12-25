@@ -1,4 +1,5 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
+import EmojiSpan from "./EmojiSpan";
 import { useState, useCallback } from "react";
 import { X, Clock, BellRing, Loader } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
@@ -83,7 +84,7 @@ const RemindModal = ({ message, onClose }) => {
             <div>
               <h3 className="font-semibold text-sm text-theme-main">Remind me</h3>
               <p className="text-[11px] text-theme-muted truncate max-w-[220px]">
-                "{String(preview).slice(0, 40)}{String(preview).length > 40 ? "..." : ""}"
+                "<EmojiSpan text={String(preview)} />"
               </p>
             </div>
           </div>

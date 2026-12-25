@@ -75,10 +75,28 @@ const APPLE_PARSE_OPTIONS = {
   }),
 };
 
-function renderPatchedEmojiImg(rawText) {
+function renderEmojiImg(rawText, iconId, slotWidthPx = 0) {
+  const src = getAppleEmojiUrl(iconId);
+  const img = `<img class="emoji" draggable="false" alt="${rawText}" src="${src}" decoding="async" data-twemoji-id="${iconId}"/>`;
+  if (slotWidthPx > 0 && Number.isFinite(slotWidthPx)) {
+    return `<span class="composer-emoji-slot" style="width:${slotWidthPx.toFixed(2)}px">${img}</span>`;
+  }
+  return img;
+}
+
+function renderPatchedEmojiImg(rawText, measureWidth) {
   const rawCode = twemoji.convert.toCodePoint(rawText.replace(/\uFE0F/g, ""));
-  const src = getAppleEmojiUrl(rawCode);
-  return `<img class="emoji" draggable="false" alt="${rawText}" src="${src}" decoding="async" data-twemoji-id="${rawCode}"/>`;
+  const width = measureWidth ? measureWidth(rawText) : 0;
+  return renderEmojiImg(rawText, rawCode, width);
+}
+
+// Fast check for whether text contains any emoji that needs image rendering.
+const NON_ASCII_RE = /[^\x20-\x7E\r\n\t]/;
+export function hasEmoji(str) {
+  if (!str || !NON_ASCII_RE.test(str)) return false;
+  PATCHED_EMOJI_RE.lastIndex = 0;
+  if (PATCHED_EMOJI_RE.test(str)) return true;
+  return twemoji.test(str);
 }
 
 // CSP-safe capture-phase fallback for any emoji PNG that fails to load:
@@ -136,6 +154,40 @@ export function parseEmojiToHtml(str, escape = true) {
       idx % 2 === 1 ? renderPatchedEmojiImg(part) : twemoji.parse(part, APPLE_PARSE_OPTIONS)
     )
     .join("");
+}
+
+/**
+ * Parses composer draft text into safe HTML for the synchronized textarea mirror
+ * overlay, locking each emoji inside a slot matching its OS glyph advance width
+ * so the native textarea caret stays perfectly aligned.
+ */
+export function parseEmojiToComposerHtml(str, measureWidth) {
+  if (!str) return "";
+  const safeStr = escapeHtml(str);
+  const options = {
+    callback: (iconId) => getAppleEmojiUrl(iconId),
+    attributes: (rawText, iconId) => ({
+      decoding: "async",
+      "data-twemoji-id": iconId,
+      "data-slot-w": String(measureWidth ? measureWidth(rawText) : 0),
+    }),
+  };
+  const parsed = safeStr
+    .split(PATCHED_EMOJI_RE)
+    .map((part, idx) => {
+      if (idx % 2 === 1) return renderPatchedEmojiImg(part, measureWidth);
+      const chunk = twemoji.parse(part, options);
+      return chunk.replace(/<img [^>]*data-slot-w="([^"]+)"[^>]*\/>/g, (imgTag, wStr) => {
+        const w = Number(wStr);
+        const cleanTag = imgTag.replace(/\s*data-slot-w="[^"]+"/, "");
+        if (w > 0 && Number.isFinite(w)) {
+          return `<span class="composer-emoji-slot" style="width:${w.toFixed(2)}px">${cleanTag}</span>`;
+        }
+        return cleanTag;
+      });
+    })
+    .join("");
+  return `${parsed}\u200b`;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
+import EmojiSpan from "./EmojiSpan";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Search, Send, Forward, Check } from "lucide-react";
@@ -113,7 +114,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
             <div>
               <h3 className="font-semibold text-sm text-theme-main">{isBulk ? `Forward ${messageList.length} Messages` : "Forward Message"}</h3>
               <p className="text-[11px] text-theme-muted truncate max-w-[220px]">
-                "{previewSnippet.slice(0, 30)}{previewSnippet.length > 30 ? "..." : ""}"
+                "<EmojiSpan text={previewSnippet} />"
               </p>
             </div>
           </div>

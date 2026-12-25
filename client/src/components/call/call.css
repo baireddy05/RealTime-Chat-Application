@@ -204,6 +204,7 @@ dialog.pc-call[open], .pc-layout {
 .pc-dock button[data-tone=muted] span { background: #ffdae0; color: #a00e2b; }
 .pc-reactions { position: absolute; inset: 0 0 auto; pointer-events: none; z-index: 3; }
 .pc-reactions span { position: absolute; bottom: 0; display: grid; justify-items: center; font-size: 2rem; }
+.pc-reactions img.emoji { height: 2.2rem; width: 2.2rem; margin: 0; }
 .pc-reactions small { font-size: .75rem; text-shadow: 0 1px 5px black; max-width: 100px; overflow: hidden; }
 .pc-call.pc-sheet { padding: 0; background: none; }
 dialog.pc-sheet[open] { display: flex; justify-content: center; align-items: end; }
@@ -219,6 +220,7 @@ dialog.pc-sheet[open] { display: flex; justify-content: center; align-items: end
 .pc-sheet h3 { font-size: 1.1rem; font-weight: 700; letter-spacing: -.025em; }
 .pc-emotes { display: flex; gap: 8px; justify-content: space-between; overflow-x: auto; padding: 6px 0 16px; }
 .pc-emotes button { border-radius: 50%; background: var(--dark-polish),var(--lift); font-size: 1.5rem; }
+.pc-emotes img.emoji { height: 1.65rem; width: 1.65rem; margin: 0; vertical-align: middle; }
 .pc-options { display: grid; gap: 8px; }
 .pc-options button {
   padding: 14px 16px; text-align: left; justify-content: start; gap: 14px;

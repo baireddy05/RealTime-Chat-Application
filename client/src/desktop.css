@@ -73,7 +73,7 @@
   [data-quick-actions] button { width: 32px; height: 32px; }
   .composer-dock-wrapper { padding: 10px 20px 18px; width: min(100%,1040px); margin-inline: auto; }
   .composer-dock-wrapper .composer-shell { --control-size: 44px; }
-  .composer-shell :is(textarea, .composer-measure) { font-size: 15px; }
+  .composer-shell :is(textarea, .composer-measure, .composer-emoji-mirror) { font-size: 15px; }
   #attach-menu-popover { width: min(368px,calc(100% - 26px)); }
   #media-picker-popover { max-width: calc(100% - 24px); }
 

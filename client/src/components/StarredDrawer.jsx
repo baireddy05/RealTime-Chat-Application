@@ -1,4 +1,5 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
+import EmojiSpan from "./EmojiSpan";
 import { useEffect } from "react";
 import { X, Star, Loader, ExternalLink, Trash2, Paperclip } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
@@ -124,7 +125,7 @@ const StarredDrawer = ({ onClose, onJumpToMessage }) => {
 
                   {msg.audio && (
                     <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--glass-hover)] border border-[var(--glass-border)] mb-2 text-[11px] text-theme-muted">
-                      🎤 Voice note
+                      <EmojiSpan text="🎤 Voice note" />
                     </div>
                   )}
 
