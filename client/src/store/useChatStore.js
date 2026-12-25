@@ -31,44 +31,18 @@ import {
   toggleReactionList,
 } from "../lib/messageSync";
 
+import {
+  storyTime,
+  sendKeyFor,
+  decryptMessageDoc,
+  decryptReplyPreview,
+} from "../lib/chatStoreHelpers";
+
 // Typing-indicator TTL timers (module scope: survives re-subscribes so a
 // lost `stopTyping` can never leave a permanent ghost "typing..." badge).
 const typingTimers = {};
 const reactionRequestSeq = new Map();
 
-const storyClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
-const storyTime = value => {
-  const time = new Date(value);
-  return Number.isNaN(time.getTime()) ? "" : storyClock.format(time);
-};
-
-// Decrypt a single message doc with the key of ITS OWN conversation
-// (not the currently open chat) — used for starred messages & reminders.
-const decryptMessageDoc = async (m, authUserId) => {
-  if (!m || (!m.isEncrypted && !isEncryptedMessage(m.text))) return m;
-  try {
-    let key = null;
-    const roomIdStr = (m.roomId?._id || m.roomId)?.toString();
-    if (roomIdStr) {
-      key = `pulse-room-key-${roomIdStr}`;
-    } else {
-      const senderStr = (m.senderId?._id || m.senderId)?.toString();
-      const receiverStr = (m.receiverId?._id || m.receiverId)?.toString();
-      const otherId = senderStr === String(authUserId) ? receiverStr : senderStr;
-      if (otherId) {
-        const ids = [String(authUserId), String(otherId)].sort();
-        key = `pulse-dm-key-${ids[0]}-${ids[1]}`;
-      }
-    }
-    if (!key) return m;
-    const dec = await decryptMessage(m.text, key);
-    return { ...m, decryptedText: dec };
-  } catch {
-    return m;
-  }
-};
-
-const sendKeyFor = chat => `sending:${chat.type}:${chat.id}`;
 export const isSendingToSelectedChat = state =>
   Boolean(state.selectedChat && state[sendKeyFor(state.selectedChat)]);
 
@@ -852,13 +826,7 @@ export const useChatStore = create((set, get) => ({
             msg = { ...msg, decryptedText: dec };
           }
           // Also decrypt the reply-to text if it looks encrypted
-          if (msg.replyTo?.text && isEncryptedMessage(msg.replyTo.text)) {
-            try {
-              const decReply = await decryptMessage(msg.replyTo.text, key);
-              msg = { ...msg, replyTo: { ...msg.replyTo, decryptedText: decReply } };
-            } catch {}
-          }
-          return msg;
+          return decryptReplyPreview(msg, key);
         })
       );
 
@@ -909,13 +877,7 @@ export const useChatStore = create((set, get) => ({
             const dec = await decryptMessage(m.text, key);
             msg = { ...msg, decryptedText: dec };
           }
-          if (msg.replyTo?.text && isEncryptedMessage(msg.replyTo.text)) {
-            try {
-              const decReply = await decryptMessage(msg.replyTo.text, key);
-              msg = { ...msg, replyTo: { ...msg.replyTo, decryptedText: decReply } };
-            } catch {}
-          }
-          return msg;
+          return decryptReplyPreview(msg, key);
         })
       );
 
@@ -2507,7 +2469,9 @@ export const useChatStore = create((set, get) => ({
             try { localStorage.setItem("pulse-chat-themes", JSON.stringify(next)); } catch {}
             return { chatThemes: next };
           });
-        } catch {}
+        } catch (err) {
+          console.warn("[Theme] Failed to parse synced chat theme:", key, err?.message || err);
+        }
       }
     });
 
@@ -3487,7 +3451,9 @@ export const useChatStore = create((set, get) => ({
             try {
               const dec = await decryptMessage(m.text, key);
               return { ...m, decryptedText: dec };
-            } catch {}
+            } catch (err) {
+              console.warn("[Crypto] Failed to decrypt announcement:", m._id, err?.message || err);
+            }
           }
           return m;
         })

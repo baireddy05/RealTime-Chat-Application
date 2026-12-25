@@ -69,7 +69,9 @@ export async function disableWebPush() {
       await sub.unsubscribe();
       try {
         await axiosInstance.post("/push/unsubscribe", { endpoint: sub.endpoint }, { timeout: 3000 });
-      } catch {}
+      } catch (err) {
+        console.warn("[Push] Server unsubscribe failed:", err?.message || err);
+      }
     }
   } catch (err) {
     console.warn("[Push] Web unsubscribe failed:", err?.message || err);
@@ -128,7 +130,6 @@ export async function registerNativePush() {
               appVersion: APP_VERSION,
             });
             localStorage.setItem("pulse_fcm_token", token.value);
-            console.log("[FCM] Token registered with server successfully");
           }
         } catch (err) {
           console.warn("[FCM] Error registering token with server:", err?.message || err);

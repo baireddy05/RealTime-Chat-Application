@@ -49,7 +49,8 @@ import { emitPulseShockwave } from "../lib/pulseShockwave";
 import { triggerTypingHaptic, triggerHaptic } from "../lib/haptics";
 import { useBackHandler } from "../lib/backNavigation";
 import { imageSnippet } from "../lib/attachments";
-import { getAppleEmojiUrl, hasEmoji, parseEmojiToComposerHtml } from "../lib/emoji";
+import { getAppleEmojiUrl } from "../lib/emoji";
+import { useComposerEmojiMirror } from "../hooks/useComposerEmojiMirror";
 import EmojiSpan from "./EmojiSpan";
 import { useSlidingIndicator } from "../hooks/useSlidingIndicator";
 
@@ -203,9 +204,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const unsentText = useChatStore(state => state.unsentTexts[chatKey]?.[0]);
   const draftTextRef = useRef("");
   const measureRef = useRef(null);
-  const mirrorRef = useRef(null);
-  const emojiCtxRef = useRef(null);
-  const emojiWidthCacheRef = useRef(new Map());
+  const { mirrorRef, syncEmojiMirror, syncMirrorScroll } = useComposerEmojiMirror(inputRef);
   const resetFieldSize = useRef(null);
   const draftTimer = useRef(null);
   const isEditingRef = useRef(false);
@@ -219,40 +218,6 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
 
   // The native input owns the caret and IME composition. React only needs
   // to change controls when the draft crosses the empty/non-empty boundary.
-  const syncEmojiMirror = useCallback((value) => {
-    const mirror = mirrorRef.current;
-    const input = inputRef.current;
-    const field = input?.parentElement;
-    if (!mirror || !input || !field) return;
-    if (!hasEmoji(value)) {
-      if (field.dataset.hasEmoji) delete field.dataset.hasEmoji;
-      if (mirror.innerHTML) mirror.innerHTML = "";
-      return;
-    }
-    const cs = getComputedStyle(input);
-    const fontKey = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    if (!emojiCtxRef.current && typeof document !== "undefined") {
-      emojiCtxRef.current = document.createElement("canvas").getContext("2d");
-    }
-    const ctx = emojiCtxRef.current;
-    if (ctx) ctx.font = fontKey;
-    const cache = emojiWidthCacheRef.current;
-    const measureWidth = ctx
-      ? (raw) => {
-          const key = `${fontKey}|${raw}`;
-          if (cache.has(key)) return cache.get(key);
-          const width = ctx.measureText(raw).width;
-          if (cache.size > 512) cache.clear();
-          cache.set(key, width);
-          return width;
-        }
-      : undefined;
-    field.dataset.hasEmoji = "true";
-    mirror.innerHTML = parseEmojiToComposerHtml(value, measureWidth);
-    mirror.scrollTop = input.scrollTop;
-    mirror.scrollLeft = input.scrollLeft;
-  }, []);
-
   const setText = useCallback(update => {
     const value = typeof update === "function" ? update(draftTextRef.current) : update;
     draftTextRef.current = value;
@@ -1912,13 +1877,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                   setShowTimerMenu(false);
                   setShowScheduleMenu(false);
                 }}
-                onScroll={(e) => {
-                  const mirror = mirrorRef.current;
-                  if (mirror) {
-                    mirror.scrollTop = e.currentTarget.scrollTop;
-                    mirror.scrollLeft = e.currentTarget.scrollLeft;
-                  }
-                }}
+                onScroll={syncMirrorScroll}
                 className="w-full bg-transparent py-2 px-1 text-theme-main leading-[22px] focus:outline-none resize-none overflow-y-auto no-scrollbar"
                 placeholder={
                   scheduledFor

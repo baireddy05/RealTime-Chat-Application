@@ -43,7 +43,9 @@ axiosInstance.interceptors.response.use(
             return Promise.reject(error);
           }
           localStorage.removeItem("pulse-token");
-        } catch {}
+        } catch (err) {
+          console.warn("[Auth] Failed to clear stored token on 401:", err?.message || err);
+        }
         try {
           window.dispatchEvent(new CustomEvent("pulse:unauthorized"));
         } catch {}

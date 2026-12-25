@@ -5,6 +5,7 @@ import { useGroupCallStore } from "./useGroupCallStore";
 import { useChatStore } from "./useChatStore";
 import { create } from "zustand";
 import { axiosInstance } from "../lib/axios";
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "../lib/storage";
 import { io } from "socket.io-client";
 import { getSocketBaseUrl } from "../lib/apiConfig";
 import { syncNativeBackgroundService, stopNativeBackgroundService } from "../lib/backgroundSync";
@@ -49,9 +50,7 @@ export const useAuthStore = create((set, get) => ({
     try {
       const res = await axiosInstance.get("/auth/check", { timeout: 8000 });
       if (res.data.token) {
-        try {
-          localStorage.setItem("pulse-token", res.data.token);
-        } catch {}
+        safeStorageSet("pulse-token", res.data.token);
       }
       set({ authUser: stripToken(res.data) });
       useChatStore.getState().loadDrafts(res.data._id, true);
@@ -63,9 +62,7 @@ export const useAuthStore = create((set, get) => ({
       // Only discard saved token when the server explicitly rejects it; keep it across transient offline errors.
       const status = error?.response?.status;
       if (status === 401 || status === 403) {
-        try {
-          localStorage.removeItem("pulse-token");
-        } catch {}
+        safeStorageRemove("pulse-token");
       }
       const signedIn = !!get().authUser;
       get().disconnectSocket();
@@ -81,9 +78,7 @@ export const useAuthStore = create((set, get) => ({
     try {
       const res = await axiosInstance.post("/auth/signup", data);
       if (res.data.token) {
-        try {
-          localStorage.setItem("pulse-token", res.data.token);
-        } catch {}
+        safeStorageSet("pulse-token", res.data.token);
       }
       set({ authUser: stripToken(res.data) });
       useChatStore.getState().loadDrafts(res.data._id);
@@ -104,9 +99,7 @@ export const useAuthStore = create((set, get) => ({
     try {
       const res = await axiosInstance.post("/auth/login", data);
       if (res.data.token) {
-        try {
-          localStorage.setItem("pulse-token", res.data.token);
-        } catch {}
+        safeStorageSet("pulse-token", res.data.token);
       }
       set({ authUser: stripToken(res.data) });
       useChatStore.getState().loadDrafts(res.data._id);
@@ -162,9 +155,7 @@ export const useAuthStore = create((set, get) => ({
     } catch (error) {
       console.error(error.response?.data?.message || "Logout failed");
     } finally {
-      try {
-        localStorage.removeItem("pulse-token");
-      } catch {}
+      safeStorageRemove("pulse-token");
       set({ authUser: null });
       get().disconnectSocket();
       stopNativeBackgroundService();
@@ -196,10 +187,7 @@ export const useAuthStore = create((set, get) => ({
       set({ socket: null });
     }
 
-    let token = null;
-    try {
-      token = localStorage.getItem("pulse-token");
-    } catch {}
+    const token = safeStorageGet("pulse-token");
     const newSocket = io(getSocketBaseUrl(), {
       autoConnect: false,
       withCredentials: true,

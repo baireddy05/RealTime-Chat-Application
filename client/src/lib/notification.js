@@ -193,7 +193,6 @@ class UnifiedNotificationManager {
       if ("serviceWorker" in navigator) {
         const reg = await navigator.serviceWorker.register("/sw.js");
         this.swRegistration = reg;
-        console.log("[Pulse SW] Service worker registered with scope:", reg.scope);
       }
     } catch (err) {
       console.warn("[Pulse SW] Service worker registration failed:", err);

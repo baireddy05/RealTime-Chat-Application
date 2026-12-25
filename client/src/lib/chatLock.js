@@ -39,7 +39,9 @@ export const setChatPin = async (pin) => {
   const hash = await sha256Hex(pin);
   try {
     localStorage.setItem(PIN_KEY, hash);
-  } catch {}
+  } catch (err) {
+    console.warn("[ChatLock] Failed to persist PIN hash:", err?.message || err);
+  }
 };
 
 export const clearChatPin = () => {
@@ -47,7 +49,9 @@ export const clearChatPin = () => {
     localStorage.removeItem(PIN_KEY);
     // Without a PIN nothing locked can ever open — release all locks too.
     localStorage.setItem(LOCKED_KEY, "[]");
-  } catch {}
+  } catch (err) {
+    console.warn("[ChatLock] Failed to clear PIN state:", err?.message || err);
+  }
 };
 
 export const verifyChatPin = async (pin) => {
@@ -89,5 +93,7 @@ export const setChatLocked = (chatId, locked) => {
   const next = locked ? [...new Set([...readIds(), id])] : readIds().filter((x) => x !== id);
   try {
     localStorage.setItem(LOCKED_KEY, JSON.stringify(next));
-  } catch {}
+  } catch (err) {
+    console.warn("[ChatLock] Failed to persist locked chats:", err?.message || err);
+  }
 };

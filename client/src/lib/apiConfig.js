@@ -58,5 +58,7 @@ export const setCustomServerUrl = (url) => {
       localStorage.setItem("pulse_custom_server_url", trimmed);
     }
     window.dispatchEvent(new CustomEvent("pulse:server-changed", { detail: { url } }));
-  } catch {}
+  } catch (err) {
+    console.warn("[API] Failed to save custom server URL:", err?.message || err);
+  }
 };
