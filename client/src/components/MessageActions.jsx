@@ -6,8 +6,7 @@ import {
 import ChatAvatar from "./ChatAvatar";
 import EmojiSpan from "./EmojiSpan";
 import MessageSheet from "./MessageSheet";
-
-const reactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+import { QUICK_REACTIONS } from "../lib/emoji";
 
 function excerpt(message, text) {
   if (message.viewOnce) return "View once";
@@ -68,7 +67,7 @@ export default function MessageActions({ message, mine, name, photo, starred, sp
       </div>
     }>
       <div className="message-emotes" role="group" aria-label="Quick reactions">
-        {reactions.map(emoji => <button key={emoji} aria-label={"React " + emoji}
+        {QUICK_REACTIONS.map(emoji => <button key={emoji} aria-label={"React " + emoji}
           aria-pressed={Boolean(groups[emoji]?.hasReacted)} onClick={() => run(() => react(emoji))}>
           <span aria-hidden="true"><EmojiSpan text={emoji} /></span>
         </button>)}

@@ -9,6 +9,21 @@ export const idStr = (val) => {
   return (val._id || val.id || val)?.toString() || "";
 };
 
+/**
+ * Computes the next reactions array for a single user toggling an emoji,
+ * matching the server toggle rule in chat.controller.js (reactToMessage).
+ */
+export const toggleReactionList = (reactions, { userId, username, emoji }) => {
+  const list = Array.isArray(reactions) ? reactions : [];
+  const uid = idStr(userId);
+  if (!uid || !emoji) return list;
+  const idx = list.findIndex((r) => idStr(r?.userId) === uid && r?.emoji === emoji);
+  if (idx > -1) {
+    return list.filter((_, i) => i !== idx);
+  }
+  return [...list, { userId, username: username || "User", emoji }];
+};
+
 // Sending clears unread badges on all devices. On the device already
 // viewing this conversation, keep the existing list and row identities.
 export function clearUnreadCount(rows, chatId) {

@@ -28,11 +28,13 @@ import {
   reconcileHistory,
   confirmMessage,
   patchLastMessagesById,
+  toggleReactionList,
 } from "../lib/messageSync";
 
 // Typing-indicator TTL timers (module scope: survives re-subscribes so a
 // lost `stopTyping` can never leave a permanent ghost "typing..." badge).
 const typingTimers = {};
+const reactionRequestSeq = new Map();
 
 const storyClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const storyTime = value => {
@@ -1095,9 +1097,37 @@ export const useChatStore = create((set, get) => ({
   },
 
   reactToMessage: async (messageId, emoji) => {
+    const targetId = idStr(messageId);
+    if (!targetId || !emoji) return;
+    const authUser = useAuthStore.getState().authUser;
+    const myId = authUser?._id;
+    const stateBefore = get();
+    const existingMsg = stateBefore.messages.find((m) => idStr(m._id) === targetId);
+    const prevReactions = existingMsg ? existingMsg.reactions || [] : null;
+    const seq = (reactionRequestSeq.get(targetId) || 0) + 1;
+    reactionRequestSeq.set(targetId, seq);
+
+    if (myId != null && existingMsg) {
+      const optimistic = toggleReactionList(prevReactions, {
+        userId: myId,
+        username: authUser.username || "You",
+        emoji,
+      });
+      set((state) => ({
+        messages: state.messages.map((m) =>
+          idStr(m._id) === targetId ? { ...m, reactions: optimistic } : m
+        ),
+        lastMessages: patchLastMessagesById(state.lastMessages, targetId, (lm) => ({
+          ...lm,
+          reactions: optimistic,
+        })),
+      }));
+    }
+
     try {
       const res = await axiosInstance.post(`/chat/${messageId}/react`, { emoji });
-      const targetId = idStr(messageId);
+      if (reactionRequestSeq.get(targetId) !== seq) return;
+      reactionRequestSeq.delete(targetId);
       set((state) => ({
         messages: state.messages.map((m) =>
           idStr(m._id) === targetId ? { ...m, reactions: res.data.reactions } : m
@@ -1109,6 +1139,20 @@ export const useChatStore = create((set, get) => ({
       }));
     } catch (error) {
       console.error("Error reacting to message:", error);
+      if (reactionRequestSeq.get(targetId) !== seq) return;
+      reactionRequestSeq.delete(targetId);
+      if (prevReactions !== null) {
+        set((state) => ({
+          messages: state.messages.map((m) =>
+            idStr(m._id) === targetId ? { ...m, reactions: prevReactions } : m
+          ),
+          lastMessages: patchLastMessagesById(state.lastMessages, targetId, (lm) => ({
+            ...lm,
+            reactions: prevReactions,
+          })),
+        }));
+      }
+      showNotice("Couldn’t update reaction. Please try again.");
     }
   },
 

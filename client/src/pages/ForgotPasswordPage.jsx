@@ -1,4 +1,5 @@
 import PulseBackdrop from "../components/PulseBackdrop";
+import EmojiSpan from "../components/EmojiSpan";
 import { useState, useRef, useEffect } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
@@ -402,7 +403,7 @@ const ForgotPasswordPage = () => {
                     </div>
                   ) : !hasSmtp ? (
                     <div className="mt-3 p-3 rounded-xl bg-accent-primary/10 border border-accent-primary/20 text-theme-muted text-xs">
-                      <span>💡 <strong>Local Dev Note:</strong> Check your server terminal window where the OTP code is printed.</span>
+                      <span><EmojiSpan text="💡" /> <strong>Local Dev Note:</strong> Check your server terminal window where the OTP code is printed.</span>
                     </div>
                   ) : null}
                 </div>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { orderedMessages, confirmMessage, reconcileHistory, mergeLastMessage, haveConversationMessagesChanged, clearUnreadCount } from "../src/lib/messageSync.js";
+import { orderedMessages, confirmMessage, reconcileHistory, mergeLastMessage, haveConversationMessagesChanged, clearUnreadCount, toggleReactionList } from "../src/lib/messageSync.js";
 
 test("a send echo leaves read inbox rows alone and clears only a real unread badge", () => {
   const rows = [{ _id: "read", unreadCount: 0 }, { id: "group", unreadCount: 3 }];
@@ -120,4 +120,23 @@ test("display order reuses sorted history and keeps queued sends stable", () => 
   assert.equal(orderedMessages(sorted), sorted);
   const unordered = Object.freeze([second, pending, missing, first, next]);
   assert.deepEqual(orderedMessages(unordered), sorted);
+});
+
+test("toggleReactionList adds and removes reactions immutably matching server rules", () => {
+  const initial = Object.freeze([{ userId: "u1", username: "Alice", emoji: "😂" }]);
+  const added = toggleReactionList(initial, { userId: "u2", username: "Bob", emoji: "😂" });
+  assert.equal(initial.length, 1);
+  assert.deepEqual(added, [
+    { userId: "u1", username: "Alice", emoji: "😂" },
+    { userId: "u2", username: "Bob", emoji: "😂" },
+  ]);
+
+  const multi = toggleReactionList(added, { userId: { _id: "u2" }, username: "Bob", emoji: "❤️" });
+  assert.equal(multi.length, 3);
+
+  const removed = toggleReactionList(multi, { userId: "u2", username: "Bob", emoji: "😂" });
+  assert.deepEqual(removed, [
+    { userId: "u1", username: "Alice", emoji: "😂" },
+    { userId: { _id: "u2" }, username: "Bob", emoji: "❤️" },
+  ]);
 });

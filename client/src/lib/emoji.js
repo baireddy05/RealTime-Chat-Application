@@ -4,6 +4,15 @@ export const APPLE_EMOJI_VERSION = "16.0.0";
 export const APPLE_EMOJI_BASE = `https://cdn.jsdelivr.net/npm/emoji-datasource-apple@${APPLE_EMOJI_VERSION}/img/apple/64/`;
 export const TWEMOJI_FALLBACK_BASE = "https://cdn.jsdelivr.net/gh/jdecked/twemoji@17.0.3/assets/svg/";
 
+export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
+const PREWARM_EMOJIS = [
+  "😀", "😂", "😍", "🔥", "👍", "❤️", "🎉", "🚀",
+  "💯", "👏", "✨", "🤔", "🥳", "😎", "🙌", "🙏",
+  "💪", "👀", "⭐", "💡", "☕", "🍕", "🎈", "✅",
+  "😮", "😢", "👋", "🔒", "🎤", "📎", "📍", "📊",
+];
+
 // Codepoints that carry a mandatory `-fe0f` segment in `emoji-datasource-apple@16.0.0`
 // filenames (unless immediately followed by a skin-tone modifier 1f3fb–1f3ff).
 // Verified against all 3,786 entries (base + skin variations) in emoji.json with 0 mismatches.
@@ -128,6 +137,35 @@ function installEmojiFallbackListener() {
 }
 
 installEmojiFallbackListener();
+
+let prewarmScheduled = false;
+/**
+ * Lazily warms the service-worker emoji cache during idle time so common
+ * emojis and quick reactions appear instantaneously (including offline).
+ */
+export function prewarmCommonEmojis() {
+  if (prewarmScheduled || typeof window === "undefined" || typeof fetch !== "function") return;
+  if (typeof navigator !== "undefined") {
+    if (navigator.onLine === false || navigator.connection?.saveData) return;
+  }
+  prewarmScheduled = true;
+  const run = () => {
+    const seen = new Set();
+    for (const emoji of PREWARM_EMOJIS) {
+      const html = parseEmojiToHtml(emoji, true);
+      const match = html.match(/src="([^"]+)"/);
+      const url = match?.[1];
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      fetch(url, { mode: "cors", credentials: "omit" }).catch(() => {});
+    }
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(run, { timeout: 4000 });
+  } else {
+    window.setTimeout(run, 2500);
+  }
+}
 
 /**
  * Escapes HTML characters to prevent XSS before parsing emojis

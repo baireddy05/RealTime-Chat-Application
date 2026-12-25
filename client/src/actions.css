@@ -60,6 +60,29 @@
 .message-emotes button { min-width: 0; width: min(100%,48px); font-size: 1.65rem; border-radius: 50%; }
 .message-emotes button span { font-family: "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji", sans-serif; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; }
 .message-emotes img.emoji { height: 1.75rem; width: 1.75rem; margin: 0; vertical-align: middle; }
+.reaction-tabs {
+  display: flex; align-items: center; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+}
+.reaction-tabs button {
+  flex: none; min-height: 36px; min-width: 0; padding: 0 12px; gap: 5px;
+  border-radius: 9999px; background: var(--surface); color: var(--secondary); font-size: .85rem;
+}
+.reaction-tabs button[aria-selected=true] {
+  background: var(--tint); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--brand);
+}
+.reaction-tabs img.emoji { width: 1.1rem; height: 1.1rem; margin: 0; }
+.reaction-list { display: grid; gap: 4px; list-style: none; padding: 0; margin: 0; }
+.reaction-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px;
+  padding: 6px 8px; border-radius: 16px; text-align: start;
+}
+.reaction-row.is-mine { justify-content: flex-start; font-weight: 500; }
+.reaction-row .chat-avatar { width: 38px; height: 38px; flex: none; }
+.reaction-row-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.reaction-row-meta strong { font-size: .95rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reaction-row-meta small { font-size: .78rem; color: var(--secondary); font-weight: 500; }
+.reaction-row-emoji { flex: none; font-size: 1.45rem; display: inline-flex; align-items: center; }
+.reaction-row-emoji img.emoji { width: 1.45rem; height: 1.45rem; margin: 0; }
 .message-emotes button:last-child { color: var(--brand); background: var(--paper); }
 .message-emotes button[aria-pressed=true] { background: var(--tint); box-shadow: inset 0 0 0 2px var(--brand); }
 .message-primary { display: flex; gap: 8px; }

@@ -4,7 +4,8 @@ import ChatAvatar from "./ChatAvatar";
 import { memo, useRef, useState, useEffect, useCallback } from "react";
 import MessageActions from "./MessageActions";
 import MessageSheet from "./MessageSheet";
-import { Loader, Ban, Clock, Reply, Check, Pin, Forward, Flame, MessageCircle, Copy, Languages, Volume2, VolumeX, X, SmilePlus, MoreHorizontal } from "lucide-react";
+import ReactionsSheet from "./ReactionsSheet";
+import { Loader, Ban, Clock, Reply, Check, Pin, Forward, Flame, MessageCircle, Copy, Languages, Volume2, VolumeX, X, SmilePlus, MoreHorizontal, Plus } from "lucide-react";
 import FormattedMessageText from "./FormattedMessageText";
 import LinkPreview from "./LinkPreview";
 import AudioMessagePlayer from "./AudioMessagePlayer";
@@ -12,7 +13,7 @@ import ContactCard from "./ContactCard";
 import SwipeableMessage from "./SwipeableMessage";
 import MessageTicks from "./MessageTicks";
 import LocationCard from "./LocationModal";
-import { isOnlyEmojis } from "../lib/emoji";
+import { isOnlyEmojis, QUICK_REACTIONS } from "../lib/emoji";
 import EmojiSpan from "./EmojiSpan";
 import { fileKind } from "../lib/mediaViewer";
 import { isGifUrl, isStickerUrl, imageSnippet } from "../lib/attachments";
@@ -132,6 +133,10 @@ const MessageBubble = memo(({
   const [translatedData, setTranslatedData] = useState(null);
   const [isTranslating, setIsTranslating] = useState(false);
   const [showTranslatePicker, setShowTranslatePicker] = useState(false);
+  const [reactionsSheetTab, setReactionsSheetTab] = useState(null);
+  const [showHoverReactions, setShowHoverReactions] = useState(false);
+  const [reactionPop, setReactionPop] = useState(false);
+  const reactionSigRef = useRef(null);
   // Bounded per-message translation cache (LRU-100): long sessions with
   // many translated messages used to pin every result in memory forever.
   const cacheTranslation = (key, payload) => {
@@ -470,6 +475,24 @@ const MessageBubble = memo(({
     if (myId != null && (String(r.userId) === String(myId) || String(r.userId?._id) === String(myId))) acc[r.emoji].hasReacted = true;
     return acc;
   }, {});
+  const reactionGroupList = Object.values(reactionGroups);
+  const reactionSig = reactionGroupList.map((g) => `${g.emoji}:${g.count}`).join("|");
+
+  useEffect(() => {
+    if (reactionSigRef.current === null) {
+      reactionSigRef.current = reactionSig;
+      return;
+    }
+    if (reactionSigRef.current === reactionSig) return;
+    reactionSigRef.current = reactionSig;
+    if (!reactionSig) return;
+    const startId = requestAnimationFrame(() => setReactionPop(true));
+    const endId = setTimeout(() => setReactionPop(false), 300);
+    return () => {
+      cancelAnimationFrame(startId);
+      clearTimeout(endId);
+    };
+  }, [reactionSig]);
 
   const chatTargetIdStr = selectedChat?.id != null ? String(selectedChat.id) : null;
   const readObj = (message.reads || []).find((r) => chatTargetIdStr && String(r?.userId?._id || r?.userId) === chatTargetIdStr);
@@ -1205,12 +1228,54 @@ const MessageBubble = memo(({
               {/* Laptop Hover Quick-Action Pill beside bubble */}
               {!compact && !message.isDeleted && !isSelectionMode && (
                 <div
-                  data-quick-actions="" className={`hidden md:flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-sm transition-all duration-150 shrink-0 ${
-                    isMenuOpen
+                  data-quick-actions=""
+                  onMouseLeave={() => setShowHoverReactions(false)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setShowHoverReactions(false);
+                  }}
+                  className={`relative hidden md:flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[var(--glass-heavy-opaque)] border border-[var(--glass-border)] shadow-sm transition-all duration-150 shrink-0 ${
+                    isMenuOpen || showHoverReactions
                       ? "opacity-100 scale-100 pointer-events-auto"
                       : "opacity-0 scale-95 pointer-events-none group-hover/row:opacity-100 group-hover/row:scale-100 group-hover/row:pointer-events-auto"
                   }`}
                 >
+                  {showHoverReactions && (
+                    <div
+                      role="group"
+                      aria-label="Quick reactions"
+                      className={`hover-react-tray animate-scaleIn ${isMine ? "left-0" : "right-0"}`}
+                    >
+                      {QUICK_REACTIONS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          aria-label={`React ${emoji}`}
+                          aria-pressed={Boolean(reactionGroups[emoji]?.hasReacted)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            reactToMessage(message._id, emoji);
+                            setShowHoverReactions(false);
+                          }}
+                          className="hover-react-btn bouncy-pill"
+                        >
+                          <EmojiSpan text={emoji} />
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        aria-label="More reactions"
+                        title="More reactions"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowHoverReactions(false);
+                          setFullReactionPickerMsgId(message._id);
+                        }}
+                        className="hover-react-btn hover-react-more bouncy-pill"
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1226,8 +1291,9 @@ const MessageBubble = memo(({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setFullReactionPickerMsgId(message._id);
+                      setShowHoverReactions((prev) => !prev);
                     }}
+                    aria-expanded={showHoverReactions}
                     className="w-6 h-6 rounded-full flex items-center justify-center text-theme-muted hover:text-accent-primary hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                     title="React"
                   >
@@ -1238,6 +1304,7 @@ const MessageBubble = memo(({
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      setShowHoverReactions(false);
                       if (isMenuOpen) closeMenu();
                       else handleOpenOptionsMenu(bubbleRef.current, e.timeStamp);
                     }}
@@ -1251,11 +1318,9 @@ const MessageBubble = memo(({
             </div>
 
             {/* WhatsApp-style Reaction Badge tucked onto the bubble corner */}
-            {(() => {
-              const groups = Object.values(reactionGroups);
-              if (groups.length === 0 || message.isDeleted) return null;
-              const isSingle = groups.length === 1 && groups[0].count === 1;
-              const isMultiGroup = groups.length > 1;
+            {reactionGroupList.length > 0 && !message.isDeleted && (() => {
+              const isSingle = reactionGroupList.length === 1 && reactionGroupList[0].count === 1;
+              const isMultiGroup = reactionGroupList.length > 1;
               return (
                 <div
                   className={`relative z-10 -mt-[11px] mb-1.5 flex max-w-full ${
@@ -1265,16 +1330,15 @@ const MessageBubble = memo(({
                   <div
                     role="group"
                     aria-label="Message reactions"
-                    className={`reaction-cluster animate-scaleIn${isSingle ? " is-single" : ""}${isMultiGroup ? " is-multi" : ""}`}
+                    className={`reaction-cluster animate-scaleIn${isSingle ? " is-single" : ""}${isMultiGroup ? " is-multi" : ""}${reactionPop ? " is-popping" : ""}`}
                   >
-                    {groups.map((group) => (
+                    {reactionGroupList.map((group) => (
                       <button
                         key={group.emoji}
                         type="button"
                         data-reacted={group.hasReacted ? "true" : undefined}
-                        aria-pressed={group.hasReacted}
-                        aria-label={`${group.emoji} ${group.count} ${group.count === 1 ? "reaction" : "reactions"}`}
-                        onClick={() => reactToMessage(message._id, group.emoji)}
+                        aria-label={`${group.emoji} ${group.count} ${group.count === 1 ? "reaction" : "reactions"}. View details`}
+                        onClick={() => setReactionsSheetTab(isMultiGroup ? group.emoji : "all")}
                         className="reaction-pill bouncy-pill cursor-pointer"
                         title={group.users.join(", ")}
                       >
@@ -1288,6 +1352,17 @@ const MessageBubble = memo(({
                 </div>
               );
             })()}
+            {reactionsSheetTab !== null && !message.isDeleted && (
+              <ReactionsSheet
+                reactions={message.reactions || []}
+                groups={reactionGroupList}
+                initialEmoji={reactionsSheetTab}
+                authUser={authUser}
+                selectedChat={selectedChat}
+                onToggleReaction={(emoji) => reactToMessage(message._id, emoji)}
+                onClose={() => setReactionsSheetTab(null)}
+              />
+            )}
           </div>
         </div>
       </SwipeableMessage>
