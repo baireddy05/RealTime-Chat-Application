@@ -60,10 +60,97 @@ img.emoji {
   vertical-align: middle !important;
 }
 
+/* WhatsApp-style corner reaction badge */
+.reaction-cluster {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 29px;
+  padding: 2px 4px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, rgb(var(--bg-surface-rgb)) 80%, #0e1112);
+  border: 1.5px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.36);
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.reaction-cluster.is-single {
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  justify-content: center;
+}
+
+.reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 25px;
+  height: 25px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: transparent;
+  border: none;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: inherit;
+}
+
+.reaction-cluster.is-single .reaction-pill {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+
+.reaction-cluster.is-multi .reaction-pill[data-reacted="true"] {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+@media (hover: hover) {
+  .reaction-pill:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.reaction-pill:focus-visible {
+  outline: 2px solid rgb(var(--accent-primary-rgb));
+  outline-offset: 1px;
+}
+
+.reaction-count {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+  padding-right: 1px;
+}
+
+:root[data-theme="light"] .reaction-cluster,
+:root[data-ui-theme="daylight"] .reaction-cluster {
+  background: #ffffff;
+  border: 1.5px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  color: #334155;
+}
+
+:root[data-theme="light"] .reaction-cluster.is-multi .reaction-pill[data-reacted="true"],
+:root[data-ui-theme="daylight"] .reaction-cluster.is-multi .reaction-pill[data-reacted="true"] {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+@media (hover: hover) {
+  :root[data-theme="light"] .reaction-pill:hover,
+  :root[data-ui-theme="daylight"] .reaction-pill:hover {
+    background: rgba(15, 23, 42, 0.06);
+  }
+}
+
 /* Reactions pill emoji */
 .reaction-pill img.emoji {
-  height: 1.125rem !important;
-  width: 1.125rem !important;
+  height: 1.15rem !important;
+  width: 1.15rem !important;
   margin: 0 !important;
   vertical-align: middle !important;
 }

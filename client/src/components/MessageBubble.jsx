@@ -1250,28 +1250,44 @@ const MessageBubble = memo(({
               )}
             </div>
 
-            {/* Reactions Display below the bubble */}
-            {Object.keys(reactionGroups).length > 0 && !message.isDeleted && (
-              <div className={`flex flex-wrap gap-1 max-w-[280px] sm:max-w-md ${isMine ? "justify-end mr-2 mt-1" : "justify-start ml-2 mt-1"}`}>
-                {Object.values(reactionGroups).map((group) => (
-                  <button
-                    key={group.emoji}
-                    type="button"
-                    onClick={() => reactToMessage(message._id, group.emoji)}
-                    className={`reaction-pill bouncy-pill animate-scaleIn flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shadow-sm border cursor-pointer
-                      ${group.hasReacted 
-                        ? "bg-accent-primary/20 text-accent-primary border-accent-primary/40" 
-                        : "chat-date-pill hover:border-accent-primary/35"
-                      }
-                    `}
-                    title={group.users.join(", ")}
+            {/* WhatsApp-style Reaction Badge tucked onto the bubble corner */}
+            {(() => {
+              const groups = Object.values(reactionGroups);
+              if (groups.length === 0 || message.isDeleted) return null;
+              const isSingle = groups.length === 1 && groups[0].count === 1;
+              const isMultiGroup = groups.length > 1;
+              return (
+                <div
+                  className={`relative z-10 -mt-[11px] mb-1.5 flex max-w-full ${
+                    isMine && !isSelectionMode ? "justify-end mr-1.5" : "justify-start ml-1.5"
+                  }`}
+                >
+                  <div
+                    role="group"
+                    aria-label="Message reactions"
+                    className={`reaction-cluster animate-scaleIn${isSingle ? " is-single" : ""}${isMultiGroup ? " is-multi" : ""}`}
                   >
-                    <EmojiSpan text={group.emoji} />
-                    <span className="tabular-nums">{group.count}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+                    {groups.map((group) => (
+                      <button
+                        key={group.emoji}
+                        type="button"
+                        data-reacted={group.hasReacted ? "true" : undefined}
+                        aria-pressed={group.hasReacted}
+                        aria-label={`${group.emoji} ${group.count} ${group.count === 1 ? "reaction" : "reactions"}`}
+                        onClick={() => reactToMessage(message._id, group.emoji)}
+                        className="reaction-pill bouncy-pill cursor-pointer"
+                        title={group.users.join(", ")}
+                      >
+                        <EmojiSpan text={group.emoji} />
+                        {group.count > 1 && (
+                          <span className="reaction-count tabular-nums">{group.count}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </SwipeableMessage>
