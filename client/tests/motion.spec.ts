@@ -716,7 +716,7 @@ test("emoji picker stays off the startup path and opens on demand", async ({ pag
   expect(pickerRequests).toEqual([]);
   await toggle.click();
   await expect(page.locator(".emoji-picker-container .EmojiPickerReact")).toBeVisible();
-  await page.locator(".emoji-text").first().click();
+  await page.locator("#media-picker-popover button img.emoji").first().click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).not.toHaveValue("");
   expect(errors).toEqual([]);
 });

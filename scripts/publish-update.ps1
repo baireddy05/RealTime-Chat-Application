@@ -281,7 +281,7 @@ $jsonText = $manifestObj | ConvertTo-Json -Depth 6
 
 & scp @SshOptions $tmpManifest "${SshHost}:/tmp/pulse-manifest.json"
 if ($LASTEXITCODE -ne 0) { throw "Failed uploading manifest.json" }
-& ssh @SshOptions $SshHost "mv /tmp/pulse-manifest.json ${RemoteUpdatesDir}/manifest.json"
+& ssh -n @SshOptions $SshHost "mv /tmp/pulse-manifest.json ${RemoteUpdatesDir}/manifest.json"
 if ($LASTEXITCODE -ne 0) { throw "Failed moving manifest.json into place" }
 
 Write-Host "`n[5/5] Broadcasting live update notification over Socket.io..." -ForegroundColor Cyan

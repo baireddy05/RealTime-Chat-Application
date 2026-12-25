@@ -72,7 +72,10 @@ test.describe('Mobile Navigation & Gestures', () => {
     const shot = async (name:string) => {
       if (process.env.PULSE_UI_SHOTS) await page.screenshot({path:'node_modules/'+name+'.png',scale:'css',animations:'disabled'});
     };
-    await expect(actions.locator('.message-emotes button span')).toHaveText(['👍','❤️','😂','😮','😢','🙏']);
+    const emoteAlts = await actions.locator('.message-emotes button img.emoji').evaluateAll(els =>
+      els.map(el => el.getAttribute('alt'))
+    );
+    expect(emoteAlts).toEqual(['👍','❤️','😂','😮','😢','🙏']);
     // The dialog is portaled outside the non-selectable message bubble.
     const infoLabel = actions.getByText('Message info', {exact:true});
     await expect(infoLabel).toHaveCSS('user-select','none');

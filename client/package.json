@@ -9,6 +9,7 @@
     "postbuild": "node scripts/stamp-sw-dist.js",
     "lint": "oxlint",
     "test": "node --test test/*.test.js",
+    "test:e2e:emoji": "playwright test tests/emojis-and-reactions.spec.ts --project=chromium --project=\"Mobile Chrome\"",
     "preview": "vite preview",
     "cap:sync": "cap sync android",
     "cap:open": "cap open android",
