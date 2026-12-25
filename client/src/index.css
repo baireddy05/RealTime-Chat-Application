@@ -56,8 +56,17 @@ img.emoji {
 .emoji-only-text img.emoji {
   height: 3rem !important;
   width: 3rem !important;
-  margin: 0.1rem 0.15rem !important;
+  margin: 0.08rem 0.15rem !important;
   vertical-align: middle !important;
+}
+
+.emoji-only-text.is-mine-emoji img.emoji {
+  margin: 0.08rem 0 0.08rem 0.25rem !important;
+}
+
+.emoji-only-text .plain-message {
+  margin: 0;
+  line-height: 1.15;
 }
 
 /* WhatsApp-style corner reaction badge */

@@ -1033,12 +1033,26 @@ const MessageBubble = memo(({
                       )}
                       {message.text && (
                         <div className="flex flex-col max-w-full min-w-0">
-                          <div className="bubble-text-row flex flex-wrap items-end gap-x-2.5 gap-y-1 max-w-full min-w-0">
-                            <div className={`${isJustEmoji ? "text-[44px] leading-tight emoji-only-text drop-shadow-md" : "text-[15.5px] leading-relaxed break-words [overflow-wrap:anywhere] [word-break:break-word] whitespace-pre-wrap font-normal min-w-0 max-w-full"}`}>
+                          <div
+                            className={`bubble-text-row flex max-w-full min-w-0 ${
+                              isJustEmoji
+                                ? `flex-col gap-y-0.5 ${isMine && !isSelectionMode ? "items-end" : "items-start"}`
+                                : "flex-wrap items-end gap-x-2.5 gap-y-1"
+                            }`}
+                          >
+                            <div
+                              className={`${
+                                isJustEmoji
+                                  ? `text-[44px] leading-tight emoji-only-text drop-shadow-md ${isMine && !isSelectionMode ? "text-right is-mine-emoji" : "text-left"}`
+                                  : "text-[15.5px] leading-relaxed break-words [overflow-wrap:anywhere] [word-break:break-word] whitespace-pre-wrap font-normal min-w-0 max-w-full"
+                              }`}
+                            >
                               <FormattedMessageText text={message.decryptedText || message.text} isMine={isMine} searchQuery={searchQuery} highlightNames={mentionNames} />
                             </div>
                             <div
-                              className="bubble-time inline-flex items-center gap-1 text-[10px] select-none ml-auto self-end flex-shrink-0 -mb-0.5 pb-0.5"
+                              className={`bubble-time inline-flex items-center gap-1 text-[10px] select-none flex-shrink-0 -mb-0.5 pb-0.5 ${
+                                isJustEmoji ? "self-end" : "ml-auto self-end"
+                              }`}
                               style={
                                 !isJustEmoji
                                   ? { color: isMine ? "var(--bubble-outgoing-subtext)" : "var(--bubble-incoming-subtext)" }
