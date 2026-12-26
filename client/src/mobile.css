@@ -20,13 +20,16 @@
   --mobile-tonal: color-mix(in srgb, var(--mobile-ink) 6%, var(--mobile-page));
   --mobile-line: color-mix(in srgb, var(--mobile-ink) 10%, var(--mobile-page));
   --mobile-accent: rgb(var(--accent-primary-rgb));
-  --mobile-action: color-mix(in srgb, var(--mobile-accent) 54%, #211912);
-  --mobile-tint: color-mix(in srgb, var(--mobile-accent) 16%, var(--mobile-page));
+  --mobile-action: var(--theme-action, color-mix(in srgb, var(--mobile-accent) 68%, #000000));
+  --mobile-tint: color-mix(in srgb, var(--mobile-accent) 22%, var(--mobile-page));
   --mobile-chat: rgb(var(--bg-chat-rgb));
 }
-/* Derive theme highlights independently of user overrides to other colors. */
-:root[data-theme=dark] { --mobile-action: color-mix(in srgb, var(--mobile-accent) 37%, #211912); }
-:root[data-theme=light] { --mobile-action: color-mix(in srgb, var(--mobile-accent) 88%, #241813); }
+/* Derive theme highlights cleanly without muddy brown mixing; custom color
+   overrides recompute from the user's chosen accent. */
+:root[data-theme=dark] { --mobile-action: var(--theme-action, color-mix(in srgb, var(--mobile-accent) 64%, #000000)); }
+:root[data-theme=light] { --mobile-action: var(--theme-action, color-mix(in srgb, var(--mobile-accent) 92%, #000000)); }
+:root[data-custom-colors][data-theme=dark] { --mobile-action: color-mix(in srgb, var(--mobile-accent) 64%, #000000); }
+:root[data-custom-colors][data-theme=light] { --mobile-action: color-mix(in srgb, var(--mobile-accent) 92%, #000000); }
 body, #root, #root .font-sans, input, textarea, button {
   font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', Roboto, system-ui, sans-serif;
 }
@@ -183,9 +186,9 @@ body, #root, #root .font-sans, input, textarea, button {
 .thread-actions button { color: var(--mobile-accent); }
 .thread-actions > div button { color: var(--mobile-ink); }
 .thread-avatar { font-size: 15px; }
-[data-conversation="default"] .chat-wallpaper { background-size: 300px 300px !important; opacity: .036; }
+[data-conversation="default"] .chat-wallpaper { background-size: 300px 300px !important; opacity: .05; }
 .message-bubble-touch[data-bubble] {
-  box-shadow: 0 1px 2px #0c244612 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16) !important;
   border: none !important;
 }
 .message-bubble-touch .bubble-time { font-size: 11.5px; font-weight: 550; font-variant-numeric: tabular-nums; }

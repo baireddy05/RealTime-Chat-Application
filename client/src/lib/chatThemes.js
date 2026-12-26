@@ -9,7 +9,7 @@ const buildDoodleSvg = (stroke) => `data:image/svg+xml;utf8,<svg xmlns='http://w
 
 // White doodles for dark chat backgrounds, dark-slate for light ones.
 export const CHAT_DOODLE_SVG = buildDoodleSvg('%23ffffff');
-export const CHAT_DOODLE_SVG_LIGHT = buildDoodleSvg('%2347423c');
+export const CHAT_DOODLE_SVG_LIGHT = buildDoodleSvg('%232b3440');
 
 // IDs are stored with conversations, so palette changes keep the same keys.
 function chatPreset(id, name, description, start, end, incoming) {
@@ -18,25 +18,25 @@ function chatPreset(id, name, description, start, end, incoming) {
     id, name, description,
     accentColor: start,
     bubbleOutgoing: gradient,
-    bubbleOutgoingDark: id === "default" ? "linear-gradient(125deg, #f5d3b5, #e9b893)" : gradient,
-    bubbleIncoming: "#fffefa",
+    bubbleOutgoingDark: id === "default" ? "linear-gradient(125deg, #c2410c, #9a3412)" : gradient,
+    bubbleIncoming: "#ffffff",
     bubbleIncomingDark: incoming,
-    wallpaperGradient: id === "default" ? "transparent" : `linear-gradient(145deg, ${start}14, ${end}33)`,
+    wallpaperGradient: id === "default" ? "transparent" : `linear-gradient(145deg, ${start}22, ${end}44)`,
     hasDoodles: id !== "oled-minimal",
     previewGradient: id === "default" ? "var(--bubble-outgoing-gradient)" : gradient,
   };
 }
 
 export const CHAT_THEME_PRESETS = [
-  chatPreset("default", "Pulse Glass", "Follows the app theme", "#894527", "#76391d", "#41403d"),
-  chatPreset("emerald-glow", "Emerald", "Pine and eucalyptus", "#275548", "#214736", "#2d3c35"),
-  chatPreset("midnight-navy", "Midnight Navy", "Ink and slate", "#38576d", "#253f55", "#303941"),
-  chatPreset("crimson-velvet", "Crimson Velvet", "Garnet and rosewood", "#8c394c", "#743345", "#412e32"),
-  chatPreset("lavender-amethyst", "Amethyst", "Plum and heather", "#67405a", "#51344a", "#3b303a"),
-  chatPreset("sunset-amber", "Burnt Amber", "Terracotta and umber", "#914a25", "#793a23", "#44362e"),
-  chatPreset("cyber-cyan", "Sea Glass", "Deep teal and sea green", "#255b64", "#214953", "#26393c"),
-  chatPreset("coffee-mocha", "Mocha", "Cocoa and espresso", "#6d4d3a", "#503829", "#3a312b"),
-  chatPreset("oled-minimal", "OLED Black", "Carbon and charcoal", "#393937", "#252524", "#151515"),
+  chatPreset("default", "Pulse Glass", "Follows the app theme", "#1d4ed8", "#0369a1", "#23232b"),
+  chatPreset("emerald-glow", "Emerald", "Vibrant emerald and teal", "#047857", "#065f46", "#133126"),
+  chatPreset("midnight-navy", "Midnight Navy", "Cobalt and deep sapphire", "#1d4ed8", "#1e3a8a", "#172646"),
+  chatPreset("crimson-velvet", "Crimson Velvet", "Ruby and deep garnet", "#be123c", "#881337", "#361421"),
+  chatPreset("lavender-amethyst", "Amethyst", "Royal violet and plum", "#7e22ce", "#581c87", "#2a173c"),
+  chatPreset("sunset-amber", "Burnt Amber", "Tangerine and copper", "#c2410c", "#9a3412", "#36190f"),
+  chatPreset("cyber-cyan", "Sea Glass", "Electric cyan and deep teal", "#0e7490", "#155e75", "#112f3a"),
+  chatPreset("coffee-mocha", "Mocha", "Caramel and dark espresso", "#854d0e", "#713f12", "#2f2014"),
+  chatPreset("oled-minimal", "OLED Black", "Pure black and slate", "#2e2e36", "#18181c", "#111114"),
 ];
 
 export const getThemeById = (themeId) => {

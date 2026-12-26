@@ -2,13 +2,13 @@
 :root {
   --jewel: rgb(var(--accent-primary-rgb));
   --spectrum: rgb(var(--accent-secondary-rgb));
-  --pearl: color-mix(in srgb,var(--jewel) 38%,white);
-  --depth: color-mix(in srgb,var(--spectrum) 42%,#181614);
-  --water: color-mix(in srgb,var(--jewel) 15%,transparent);
-  --deep: color-mix(in srgb,var(--spectrum) 12%,transparent);
-  --rim: color-mix(in srgb,var(--mobile-ink) 12%,transparent);
-  --mist: color-mix(in srgb,var(--mobile-ink) 7%,transparent);
-  --mist-hover: color-mix(in srgb,var(--jewel) 13%,transparent);
+  --pearl: color-mix(in srgb,var(--jewel) 48%,white);
+  --depth: color-mix(in srgb,var(--spectrum) 48%,#0a0a0f);
+  --water: color-mix(in srgb,var(--jewel) 24%,transparent);
+  --deep: color-mix(in srgb,var(--spectrum) 20%,transparent);
+  --rim: color-mix(in srgb,var(--mobile-ink) 16%,transparent);
+  --mist: color-mix(in srgb,var(--mobile-ink) 8%,transparent);
+  --mist-hover: color-mix(in srgb,var(--jewel) 18%,transparent);
   --edge: #ffffff50;
   --shade: #100c0859;
   --glint: inset 0 1px 0 var(--edge),inset 0 -1px 0 #ffffff26,
@@ -23,14 +23,14 @@
   --blur: none;
   --sheet-blur: none;
   --overlay-blur: none;
-  --glass-brightness: .78;
-  --glass-secondary-ink: color-mix(in srgb,var(--mobile-ink) 83%,var(--mobile-page));
+  --glass-brightness: .92;
+  --glass-secondary-ink: color-mix(in srgb,var(--mobile-ink) 86%,var(--mobile-page));
   --bubble-in-opacity: 1;
   --bubble-out-opacity: 1;
-  --danger-ink: #ff9ca9;
+  --danger-ink: #ff8a9b;
   --current: radial-gradient(ellipse 90% 66% at 96% -9%,var(--water),transparent 82%);
   --sculpture: url("./assets/smoked-glass.webp");
-  --sculpture-filter: grayscale(.85);
+  --sculpture-filter: grayscale(.55) saturate(1.1);
   --tide: url("./assets/tide.svg");
   /* A narrow reflection along the curved top, a softer return at the foot.
      These are background layers, so labels and icons keep their full contrast. */
@@ -41,7 +41,7 @@
   --sheet-glass: var(--polish),var(--sheen),var(--sheet-frost);
   --dark-polish: radial-gradient(ellipse 68% 60% at 10% -10%,#ffffff38,transparent 80%),
     radial-gradient(ellipse 60% 48% at 94% 110%,#ffffff18,transparent);
-  --dark-glass: var(--dark-polish),rgb(29 27 25 / .84);
+  --dark-glass: var(--dark-polish),rgb(16 16 20 / .92);
   --dark-edge: inset 0 1px #ffffff4a,inset 0 -1px #ffffff20,inset 1px 2px 4px #ffffff0f;
   --modal-shade: rgb(13 11 9 / .38);
   --lens: radial-gradient(ellipse 64% 46% at 12% -10%,#ffffff77,transparent 94%),
@@ -53,12 +53,12 @@
   --bubble-glint: inset 0 1px 0 #ffffff36,inset 0 4px 7px -5px #ffffff26,0 2px 5px #130d080e;
   --bubble-polish: radial-gradient(ellipse 76% 48% at 16% -5%,#ffffff17,transparent 85%);
 }
-:root[data-ui-theme=midnight] { --sculpture-filter: saturate(.88); }
+:root[data-ui-theme=midnight] { --sculpture-filter: saturate(1.08); }
 :root[data-theme=light] {
-  --danger-ink: #9c2d37;
-  --sculpture-filter: grayscale(1) invert(1) sepia(.12);
-  --water: color-mix(in srgb,var(--jewel) 9%,transparent);
-  --deep: color-mix(in srgb,var(--spectrum) 10%,transparent);
+  --danger-ink: #b91c1c;
+  --sculpture-filter: grayscale(.75) invert(1) sepia(.05);
+  --water: color-mix(in srgb,var(--jewel) 16%,transparent);
+  --deep: color-mix(in srgb,var(--spectrum) 14%,transparent);
   --edge: #ffffffb3;
   --mist: #ffffff73;
   --caustic: #ffffff70;
@@ -74,22 +74,22 @@
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root {
-    --blur: blur(14px) saturate(120%) brightness(var(--glass-brightness));
+    --blur: blur(14px) saturate(135%) brightness(var(--glass-brightness));
     --overlay-blur: blur(8px);
-    --sheet-blur: blur(24px) saturate(112%) brightness(var(--glass-brightness));
-    --frost: color-mix(in srgb,var(--mobile-page) 24%,transparent);
-    --input-frost: color-mix(in srgb,rgb(var(--bg-input-rgb)) 24%,transparent);
-    --rail-frost: color-mix(in srgb,rgb(var(--bg-rail-rgb)) 24%,transparent);
-    --sheet-frost: color-mix(in srgb,var(--mobile-page) 70%,transparent);
-    --bubble-in-opacity: .58;
-    --bubble-out-opacity: .9;
+    --sheet-blur: blur(24px) saturate(128%) brightness(var(--glass-brightness));
+    --frost: color-mix(in srgb,var(--mobile-page) 46%,transparent);
+    --input-frost: color-mix(in srgb,rgb(var(--bg-input-rgb)) 48%,transparent);
+    --rail-frost: color-mix(in srgb,rgb(var(--bg-rail-rgb)) 46%,transparent);
+    --sheet-frost: color-mix(in srgb,var(--mobile-page) 84%,transparent);
+    --bubble-in-opacity: .88;
+    --bubble-out-opacity: .98;
   }
   :root[data-theme=light] {
-    --bubble-in-opacity: .56;
-    --bubble-out-opacity: .94;
+    --bubble-in-opacity: .92;
+    --bubble-out-opacity: 1;
   }
   [data-conversation]:not([data-conversation=default]),[data-conversation][data-wallpaper] {
-    --bubble-in-opacity: .72;
+    --bubble-in-opacity: .94;
     --bubble-out-opacity: 1;
   }
 }
@@ -97,9 +97,9 @@
    Give text a denser tint there while retaining the reflections and rim. */
 @supports (-webkit-backdrop-filter: blur(1px)) {
   :root {
-    --sheet-frost: color-mix(in srgb,var(--mobile-page) 96%,transparent);
-    --frost: color-mix(in srgb,var(--mobile-page) 78%,transparent);
-    --dark-glass: var(--dark-polish),rgb(29 27 25 / .96);
+    --sheet-frost: color-mix(in srgb,var(--mobile-page) 97%,transparent);
+    --frost: color-mix(in srgb,var(--mobile-page) 86%,transparent);
+    --dark-glass: var(--dark-polish),rgb(16 16 20 / .96);
   }
 }
 .rail-hint {
@@ -481,7 +481,7 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
   :root[data-ambient] .settings-overlay .pulse-echo::after { animation-play-state: paused; }
 }
 .panel-overlay .theme-sample {
-  background-image: var(--polish),linear-gradient(125deg,transparent,color-mix(in srgb,var(--sample-accent) 26%,transparent));
+  background-image: var(--polish),linear-gradient(125deg,transparent,color-mix(in srgb,var(--sample-accent) 46%,transparent));
   box-shadow: var(--glint);
 }
 .panel-overlay .theme-sample::after { background-image: var(--lens); box-shadow: inset 0 1px #ffffff54; }

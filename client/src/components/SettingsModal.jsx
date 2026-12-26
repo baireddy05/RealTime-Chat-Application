@@ -815,7 +815,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                             <span
                               className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
                                 isSelected && typingShockwavesEnabled
-                                  ? "border-accent-primary bg-accent-primary text-white"
+                                  ? "border-[var(--mobile-action)] bg-[var(--mobile-action)] text-white"
                                   : "border-black/15 dark:border-white/15"
                               }`}
                             >
@@ -876,7 +876,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                               <span
                                 className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
                                   active
-                                    ? "border-accent-primary bg-accent-primary text-white"
+                                    ? "border-[var(--mobile-action)] bg-[var(--mobile-action)] text-white"
                                     : "border-black/15 dark:border-white/15"
                                 }`}
                               >
