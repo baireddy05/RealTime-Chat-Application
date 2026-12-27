@@ -23,6 +23,13 @@ app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.set("etag", "strong");
 
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  next();
+});
+
 // Keep-Alive & Health Check Endpoints for Cronjobs / Monitoring / Uptime Checkers
 // Placed before CORS to ensure external cron services (cron-job.org, UptimeRobot, Render keep-alive)
 // always receive 200 OK without any origin or header restrictions.
@@ -63,8 +70,8 @@ app.use((err, req, res, next) => {
   const status = err.status || err.statusCode || 500;
   res.status(status).json({
     status: "error",
-    error: err.name || "Error",
-    message: err.message || "An unexpected server error occurred",
+    error: status >= 500 ? "InternalError" : err.name || "Error",
+    message: status >= 500 ? "An unexpected server error occurred" : err.message || "Request failed",
   });
 });
 
