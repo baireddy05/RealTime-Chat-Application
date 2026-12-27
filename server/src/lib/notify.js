@@ -1,6 +1,8 @@
 import { sendWebPush } from "./push.js";
 import { sendFcm } from "./fcm.js";
 import { sendSsePush } from "../controllers/push.controller.js";
+import DeviceToken from "../models/DeviceToken.model.js";
+import PushSubscription from "../models/PushSubscription.model.js";
 import crypto from "crypto";
 
 // Decrypt E2EE message text for push notification preview
@@ -174,6 +176,69 @@ export const notifyIncomingCall = async ({ callerId, callerName, receiverId, cal
     });
   } catch (err) {
     console.error("[Notify] notifyIncomingCall failed:", err.message);
+  }
+};
+
+export const formatUpdateNotification = (manifest = {}) => {
+  const web = manifest?.web && typeof manifest.web === "object" ? manifest.web : null;
+  const apk = manifest?.apk && typeof manifest.apk === "object" ? manifest.apk : null;
+  if (!web && !apk) return null;
+
+  const webTs = Date.parse(web?.publishedAt || "") || 0;
+  const apkTs = Date.parse(apk?.publishedAt || "") || 0;
+  const useApk = Boolean(apk && (!web || apkTs >= webTs));
+  const entry = useApk ? apk : web;
+  const kind = useApk ? "apk" : "web";
+  const version = useApk
+    ? String(entry.versionName || entry.versionCode || "")
+    : String(entry.version || "");
+  if (!version) return null;
+
+  const sizeMb = Number(entry.size) > 0 ? ` (${(Number(entry.size) / (1024 * 1024)).toFixed(2)} MB)` : "";
+  const rawNotes = typeof entry.notes === "string" ? entry.notes.trim() : "";
+  const defaultBody = useApk
+    ? `New app update${sizeMb} is ready. Open Pulse Chat to install.`
+    : `New UI update${sizeMb} is ready. Open Pulse Chat to refresh.`;
+  const fullBody = rawNotes ? `${useApk ? "App" : "UI"} update${sizeMb}: ${rawNotes}` : defaultBody;
+  const body = fullBody.length > 140 ? `${fullBody.slice(0, 139)}…` : fullBody;
+
+  return {
+    title: `Pulse Chat Update v${version}`,
+    body,
+    data: {
+      type: "update",
+      chatType: "system",
+      chatId: "app_updates",
+      senderName: "Pulse Chat Update",
+      version,
+      updateKind: kind,
+      url: "/",
+    },
+  };
+};
+
+// Broadcast an OS/web push notification for a newly published update to every
+// unique user with a registered device token or Web Push subscription.
+export const notifyAppUpdate = async (manifest) => {
+  const notif = formatUpdateNotification(manifest);
+  if (!notif) return { users: 0, sent: 0 };
+
+  try {
+    const [fcmUsers, webUsers] = await Promise.all([
+      DeviceToken.distinct("userId"),
+      PushSubscription.distinct("userId"),
+    ]);
+    const targets = [...new Set([...fcmUsers, ...webUsers].map((id) => id?.toString?.()).filter(Boolean))];
+    const BATCH_SIZE = 20;
+    for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+      const batch = targets.slice(i, i + BATCH_SIZE);
+      await Promise.allSettled(batch.map((userId) => notifyUser(userId, notif)));
+    }
+    console.log(`[Notify] Broadcast update notification (${notif.data.updateKind} v${notif.data.version}) to ${targets.length} users`);
+    return { users: targets.length, version: notif.data.version, kind: notif.data.updateKind };
+  } catch (err) {
+    console.error("[Notify] notifyAppUpdate failed:", err.message);
+    return { users: 0, error: err.message };
   }
 };
 

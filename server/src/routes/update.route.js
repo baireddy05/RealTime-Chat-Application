@@ -4,6 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { io } from "../lib/socket.js";
+import { notifyAppUpdate } from "../lib/notify.js";
 
 const router = express.Router();
 
@@ -117,8 +118,9 @@ router.get(
   streamSafeArtifact(APK_DIR, APK_NAME_RE, "application/vnd.android.package-archive")
 );
 
-// POST /api/updates/announce — Admin trigger after uploading new artifacts; pushes Socket.io alert to connected users
-router.post("/announce", (req, res) => {
+// POST /api/updates/announce — Admin trigger after uploading new artifacts;
+// pushes Socket.io alert to connected users AND push notifications to all subscribed devices.
+router.post("/announce", async (req, res) => {
   const auth = isAuthorizedPublish(req);
   if (!auth.ok) {
     if (auth.reason === "unconfigured") {
@@ -129,7 +131,10 @@ router.post("/announce", (req, res) => {
 
   const manifest = readManifest();
   io.emit("app:update-available", manifest);
-  res.json({ ok: true, announced: true, manifest });
+
+  const shouldPush = req.body?.sendPush !== false;
+  const push = shouldPush ? await notifyAppUpdate(manifest) : { skipped: true };
+  res.json({ ok: true, announced: true, push, manifest });
 });
 
 export default router;

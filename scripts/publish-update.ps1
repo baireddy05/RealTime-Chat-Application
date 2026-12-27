@@ -296,3 +296,6 @@ if ($newApk) {
 }
 Write-Host "  Manifest: $ApiBase/api/updates/manifest" -ForegroundColor Gray
 Write-Host "  Live Announce: $($announceRes.announced)" -ForegroundColor Gray
+if ($announceRes.push -and $null -ne $announceRes.push.users) {
+  Write-Host "  Push Notified: $($announceRes.push.users) user(s) ($($announceRes.push.kind) v$($announceRes.push.version))" -ForegroundColor Gray
+}

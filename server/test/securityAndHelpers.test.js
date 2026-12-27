@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isSafeUrl } from "../src/lib/safeUrl.js";
 import { getRoomRole, serializePublicRoom } from "../src/lib/roomRole.js";
-import { previewForMessage } from "../src/lib/notify.js";
+import { previewForMessage, formatUpdateNotification } from "../src/lib/notify.js";
 
 test("isSafeUrl allows public HTTP/HTTPS URLs on standard ports", () => {
   assert.equal(isSafeUrl("https://example.com/page"), true);
@@ -65,4 +65,27 @@ test("previewForMessage distinguishes stickers, GIFs, and photos accurately", ()
   assert.equal(previewForMessage({ image: "https://media.giphy.com/media/abc/stickers/wave.gif" }), "⭐ Sticker");
   assert.equal(previewForMessage({ image: "https://media.giphy.com/media/abc/giphy.gif", text: "Look at this" }), "Look at this");
   assert.equal(previewForMessage({ isSticker: true }), "⭐ Sticker");
+});
+
+test("formatUpdateNotification picks newest artifact and formats safe push metadata", () => {
+  assert.equal(formatUpdateNotification({}), null);
+
+  const apkNotif = formatUpdateNotification({
+    web: { version: "2.4.13.28", size: 1401882, publishedAt: "2026-12-27T17:29:00Z" },
+    apk: { versionName: "2.4.14", versionCode: 254, size: 3427131, notes: "Faster & smaller", publishedAt: "2026-12-27T17:42:00Z" },
+  });
+  assert.equal(apkNotif.title, "Pulse Chat Update v2.4.14");
+  assert.match(apkNotif.body, /App update \(3\.27 MB\): Faster & smaller/);
+  assert.equal(apkNotif.data.type, "update");
+  assert.equal(apkNotif.data.updateKind, "apk");
+  assert.equal(apkNotif.data.chatId, "app_updates");
+
+  const webNotif = formatUpdateNotification({
+    web: { version: "2.4.14.1", size: 1400000, notes: "x".repeat(200), publishedAt: "2026-12-28T00:00:00Z" },
+    apk: { versionName: "2.4.14", versionCode: 254, size: 3427131, publishedAt: "2026-12-27T17:42:00Z" },
+  });
+  assert.equal(webNotif.title, "Pulse Chat Update v2.4.14.1");
+  assert.equal(webNotif.data.updateKind, "web");
+  assert.ok(webNotif.body.length <= 140);
+  assert.ok(webNotif.body.endsWith("…"));
 });
