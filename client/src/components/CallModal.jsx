@@ -93,7 +93,8 @@ function ActiveCall({ call, name }) {
   const { callState, localStream, remoteStream, isScreenSharing, screenStream, isMuted, isPeerMuted,
     isMinimized, isReconnecting, callDuration, currentFacingMode, callNotice, sendLayoutUpdate,
     toggleMute, toggleVideo, toggleSwapVideo, setMinimized, endCall } = call;
-  const [fit, setFit] = useState(false);
+  const [fitMode, setFitMode] = useState("auto");
+  const [effectiveFit, setEffectiveFit] = useState(false);
   const [immersive, setImmersive] = useState(false);
   const [corner, setCorner] = useState("br");
   const connected = callState === "connected";
@@ -105,9 +106,14 @@ function ActiveCall({ call, name }) {
   const swapped = both && call.isSwapped;
   const showVideo = video && (remote || (!connected && local) || isScreenSharing);
   const main = swapped || !remote ? local : remote;
+  const isFitted = main === screenStream || fitMode === true || (fitMode === "auto" && effectiveFit);
   const time = formatCallTimer(callDuration);
   const status = !connected ? "Calling…" : isReconnecting ? "Reconnecting…" : time;
   const canFlip = local && !isScreenSharing && (call.hasMultipleCameras || Capacitor.isNativePlatform());
+  const swapVideos = () => {
+    setFitMode("auto");
+    toggleSwapVideo();
+  };
 
   useEffect(() => {
     let timer;
@@ -155,7 +161,13 @@ function ActiveCall({ call, name }) {
           label={(video ? "Video" : "Voice") + " call with " + name} onBack={connected ? collapse : endCall} onKeyDown={shortcuts}>
           <div className="pc-layout" data-immersive={hidden}>
             {showVideo && <div className="pc-main-video">
-              <Media stream={main} mirror={main === local && mirror} fit={fit || main === screenStream} />
+              <Media
+                stream={main}
+                mirror={main === local && mirror}
+                fit={main === screenStream ? true : fitMode}
+                peerIsPortrait={main === remote ? call.peerIsPortrait : null}
+                onEffectiveFit={setEffectiveFit}
+              />
             </div>}
             <CallHeader call={call} action={canFlip ? <FlipCamera call={call} /> :
               connected && !isReconnecting && <Signal quality={call.connectionQuality} />}>
@@ -183,7 +195,7 @@ function ActiveCall({ call, name }) {
                 <div className="pc-preview" data-corner="br">
                   <Media stream={local} mirror={mirror} /><span>You</span>
                 </div>}
-              {both && <Preview corner={corner} move={setCorner} swap={toggleSwapVideo}
+              {both && <Preview corner={corner} move={setCorner} swap={swapVideos}
                 label={swapped ? name : isScreenSharing ? "Screen" : "You"}>
                 <Media stream={swapped ? remote : local} mirror={!swapped && mirror} />
               </Preview>}
@@ -198,9 +210,9 @@ function ActiveCall({ call, name }) {
               )}
             </div>
             <CallDock call={call}>
-              {showVideo && main !== screenStream && <button onClick={() => setFit(!fit)}>
-                {fit ? <Maximize /> : <Minimize />}{fit ? "Fill screen" : "Fit video to screen"}</button>}
-              {both && <button onClick={toggleSwapVideo}><Expand />Swap videos</button>}
+              {showVideo && main !== screenStream && <button onClick={() => setFitMode(isFitted ? false : true)}>
+                {isFitted ? <Maximize /> : <Minimize />}{isFitted ? "Fill screen" : "Fit video to screen"}</button>}
+              {both && <button onClick={swapVideos}><Expand />Swap videos</button>}
               {both && <button onClick={() => setCorner(corners[(corners.indexOf(corner) + 1) % 4])}>
                 <Move />Move preview</button>}
             </CallDock>

@@ -102,16 +102,84 @@ export function CallIdentity({ name, src, status, stream, muted, ringing, childr
   );
 }
 
-export function Media({ stream, audio = false, muted = true, mirror = false, fit = false }) {
+export function Media({
+  stream,
+  audio = false,
+  muted = true,
+  mirror = false,
+  fit = false,
+  peerIsPortrait = null,
+  onEffectiveFit,
+}) {
   const ref = useRef(null);
+  const [autoFit, setAutoFit] = useState(false);
+  const lastReportedRef = useRef(null);
+
   useEffect(() => {
     const el = ref.current;
     el.srcObject = stream || null;
     if (stream) el.play().catch(() => {});
     return () => { el.srcObject = null; };
   }, [stream]);
+
+  useEffect(() => {
+    if (audio || fit !== "auto") return;
+    const el = ref.current;
+    if (!el) return;
+
+    const measure = () => {
+      const vw = el.videoWidth;
+      const vh = el.videoHeight;
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      if (!cw || !ch) return;
+
+      let shouldContain;
+      if (vw > 0 && vh > 0) {
+        const videoRatio = vw / vh;
+        const boxRatio = cw / ch;
+        const ratioMismatch = Math.max(videoRatio / boxRatio, boxRatio / videoRatio);
+        const videoPortrait = vh > vw;
+        const boxPortrait = ch > cw;
+        shouldContain = (videoPortrait !== boxPortrait && ratioMismatch > 1.25) || ratioMismatch > 1.65;
+      } else if (typeof peerIsPortrait === "boolean") {
+        shouldContain = peerIsPortrait !== (ch > cw);
+      } else {
+        return;
+      }
+
+      setAutoFit((prev) => (prev === shouldContain ? prev : shouldContain));
+    };
+
+    measure();
+    el.addEventListener("loadedmetadata", measure);
+    el.addEventListener("resize", measure);
+    let ro = null;
+    if (typeof ResizeObserver === "function") {
+      ro = new ResizeObserver(measure);
+      ro.observe(el);
+    } else {
+      window.addEventListener("resize", measure);
+    }
+    return () => {
+      el.removeEventListener("loadedmetadata", measure);
+      el.removeEventListener("resize", measure);
+      if (ro) ro.disconnect();
+      else window.removeEventListener("resize", measure);
+    };
+  }, [audio, fit, stream, peerIsPortrait]);
+
+  const effectiveFit = fit === "auto" ? autoFit : Boolean(fit);
+
+  useEffect(() => {
+    if (audio || typeof onEffectiveFit !== "function") return;
+    if (lastReportedRef.current === effectiveFit) return;
+    lastReportedRef.current = effectiveFit;
+    onEffectiveFit(effectiveFit);
+  }, [audio, effectiveFit, onEffectiveFit]);
+
   return audio ? <audio ref={ref} autoPlay muted={muted} hidden /> :
-    <video ref={ref} autoPlay playsInline muted data-mirror={mirror} data-fit={fit} />;
+    <video ref={ref} autoPlay playsInline muted data-mirror={mirror} data-fit={effectiveFit} />;
 }
 
 export function MiniCall({ call, name, status, children }) {

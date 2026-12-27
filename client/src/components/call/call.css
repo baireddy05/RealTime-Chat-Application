@@ -242,7 +242,14 @@ dialog.pc-sheet[open] { display: flex; justify-content: center; align-items: end
 .pc-layout[data-immersive=true] :is(.pc-head,.pc-dock,.pc-preview) { visibility: hidden; }
 .pc-layout[data-immersive=true] .pc-main-video::after { display: none; }
 .pc-layout[data-immersive=true] .pc-visibility { position: fixed; inset: 0; }
-.pc-main-video { position: absolute; inset: 0; background: #050b13; }
+.pc-main-video {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 95% 68% at 90% 0%, #10545580, transparent 92%),
+    radial-gradient(ellipse 90% 78% at 5% 24%, #254b8199, transparent 90%),
+    linear-gradient(164deg, #112b43, var(--night) 80%);
+}
 .pc-main-video::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(#131210e0, transparent 26%, transparent 65%, #131210f5);

@@ -22,7 +22,7 @@ function Participant({ member, pinned, onPin }) {
   return (
     <button className="pc-tile" onClick={onPin} data-speaking={speaking} data-pinned={pinned}
       aria-pressed={pinned} aria-label={(pinned ? "Unpin " : "Pin ") + name + (isMuted ? ", muted" : "")}>
-      {visible ? <Media stream={stream} mirror={mirror} fit={pinned} /> :
+      {visible ? <Media stream={stream} mirror={mirror} fit={pinned ? true : "auto"} /> :
         <CallAvatar name={member.initials || name} src={profilePic} className="pc-member" textSize="" />}
       {pinned && <span className="pc-pin"><Pin size={17} /></span>}
       <span className="pc-caption">
