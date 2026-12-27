@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isSafeUrl } from "../src/lib/safeUrl.js";
 import { getRoomRole, serializePublicRoom } from "../src/lib/roomRole.js";
+import { previewForMessage } from "../src/lib/notify.js";
 
 test("isSafeUrl allows public HTTP/HTTPS URLs on standard ports", () => {
   assert.equal(isSafeUrl("https://example.com/page"), true);
@@ -53,4 +54,15 @@ test("getRoomRole rejects missing or invalid room ids safely", async () => {
     const res = await getRoomRole(badId, "507f1f77bcf86cd799439001");
     assert.deepEqual(res, { room: null, isMember: false, isAdmin: false, isCreator: false });
   }
+});
+
+test("previewForMessage distinguishes stickers, GIFs, and photos accurately", () => {
+  assert.equal(previewForMessage({ image: "https://res.cloudinary.com/demo/image/upload/pic.jpg" }), "📷 Photo");
+  assert.equal(previewForMessage({ image: "https://media.giphy.com/media/abc/giphy.gif" }), "🎞️ GIF");
+  assert.equal(previewForMessage({ image: "https://media.tenor.com/xyz/cool" }), "🎞️ GIF");
+  assert.equal(previewForMessage({ image: "data:image/gif;base64,R0lGODlh" }), "🎞️ GIF");
+  assert.equal(previewForMessage({ image: "https://media.giphy.com/media/abc/giphy.gif", isSticker: true }), "⭐ Sticker");
+  assert.equal(previewForMessage({ image: "https://media.giphy.com/media/abc/stickers/wave.gif" }), "⭐ Sticker");
+  assert.equal(previewForMessage({ image: "https://media.giphy.com/media/abc/giphy.gif", text: "Look at this" }), "Look at this");
+  assert.equal(previewForMessage({ isSticker: true }), "⭐ Sticker");
 });

@@ -97,6 +97,68 @@ const formatDateDivider = (dateStr) => {
   });
 };
 
+const UploadProgressOverlay = ({ progress = 0, phase = "uploading", rounded = false, compact = false }) => {
+  const pct = Math.min(100, Math.max(0, Math.round(Number(progress) || 0)));
+  const isDeterminate = pct > 0 && pct < 100 && phase === "uploading";
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - pct / 100);
+  const label = phase === "preparing" ? "Preparing…" : isDeterminate ? `${pct}%` : "Sending…";
+
+  if (compact) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-[10.5px] font-semibold shadow-md select-none tabular-nums"
+      >
+        <Loader size={12} className="animate-spin shrink-0" />
+        <span>{isDeterminate ? `Uploading ${pct}%` : label}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 bg-black/40 backdrop-blur-[2px] text-white pointer-events-none select-none ${
+        rounded ? "rounded-full" : ""
+      }`}
+    >
+      <div className="relative w-12 h-12 rounded-full bg-black/60 shadow-lg flex items-center justify-center">
+        {isDeterminate ? (
+          <svg width="44" height="44" viewBox="0 0 44 44" className="-rotate-90">
+            <circle cx="22" cy="22" r={r} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="3" />
+            <circle
+              cx="22"
+              cy="22"
+              r={r}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeDasharray={c}
+              strokeDashoffset={offset}
+              className="transition-[stroke-dashoffset] duration-150 ease-out"
+            />
+          </svg>
+        ) : (
+          <Loader size={20} className="animate-spin" />
+        )}
+        {isDeterminate && (
+          <span className="absolute text-[10px] font-bold tabular-nums">{pct}%</span>
+        )}
+      </div>
+      {!isDeterminate && (
+        <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-black/55 shadow-sm">
+          {label}
+        </span>
+      )}
+    </div>
+  );
+};
+
 const MessageBubble = memo(({
   compact,
   mentionNames,
@@ -362,7 +424,7 @@ const MessageBubble = memo(({
 
     const handleDownloadFile = async (e) => {
       e.stopPropagation();
-      if (downloadingFileId === message._id) return;
+      if (message.isUploading || downloadingFileId === message._id) return;
       const fileUrl = typeof message.file === "object" ? message.file?.url : null;
       if (!fileUrl) {
         showNotice("File unavailable for download.");
@@ -515,7 +577,7 @@ const MessageBubble = memo(({
   const isJustEmoji = !message.isDeleted && !message.image && !message.file && !message.audio && !message.videoNote && !message.location && !message.contact && !message.replyTo && !message.isForwarded && !message.isPinned && isOnlyEmojis(message.decryptedText || message.text);
   const fileMedia = fileKind(message.file);
   const openMedia = () => {
-    if (!isSelectionMode) setActiveMedia(message);
+    if (!isSelectionMode && !message.isUploading) setActiveMedia(message);
   };
   const mediaKeys = event => {
     if (event.key === "Enter" || event.key === " ") {
@@ -840,8 +902,11 @@ const MessageBubble = memo(({
                                   loading="lazy"
                                   decoding="async"
                                   role="button" tabIndex={0} aria-label={isSticker ? "Expand sticker" : isGif ? "Expand GIF" : "Expand photo"} onKeyDown={mediaKeys} onClick={openMedia}
-                                  className={`w-auto h-auto max-w-full ${isGif ? 'max-h-[240px] sm:max-h-[280px]' : 'max-h-[380px] sm:max-h-[460px]'} object-contain ${isCleanPhotoCard ? "rounded-[15px]" : "rounded-2xl"} cursor-pointer hover:opacity-95 transition-[opacity,transform] active:scale-[0.99] shadow-sm block bg-black/5 dark:bg-white/5`}
+                                  className={`w-auto h-auto max-w-full ${isGif ? 'max-h-[240px] sm:max-h-[280px]' : 'max-h-[380px] sm:max-h-[460px]'} object-contain ${isCleanPhotoCard ? "rounded-[15px]" : "rounded-2xl"} ${message.isUploading ? "cursor-default" : "cursor-pointer hover:opacity-95"} transition-[opacity,transform] active:scale-[0.99] shadow-sm block bg-black/5 dark:bg-white/5`}
                                 />
+                                {message.isUploading && (
+                                  <UploadProgressOverlay progress={message.uploadProgress} phase={message.uploadPhase} />
+                                )}
                                 {isGif && (
                                   <span className="absolute bottom-1.5 left-1.5 px-1.5 py-px rounded-md bg-black/60 text-white text-[9px] font-bold tracking-wide pointer-events-none select-none">
                                     GIF
@@ -873,13 +938,13 @@ const MessageBubble = memo(({
                       )}
                       {message.file && (
                         <div
-                          onClick={fileMedia ? openMedia : handleDownloadFile}
-                          className="flex items-center justify-between p-2.5 rounded-xl transition-[background-color,border-color,transform] border my-1 max-w-sm bg-current/5 border-current/10 hover:bg-current/10 cursor-pointer active:scale-[0.99] group/doc"
-                          title={fileMedia ? "Expand " + fileMedia : "Click to download / view document"}
+                          onClick={message.isUploading ? undefined : (fileMedia ? openMedia : handleDownloadFile)}
+                          className={`relative overflow-hidden flex items-center justify-between p-2.5 rounded-xl transition-[background-color,border-color,transform] border my-1 max-w-sm bg-current/5 border-current/10 ${message.isUploading ? "cursor-default" : "hover:bg-current/10 cursor-pointer active:scale-[0.99]"} group/doc`}
+                          title={message.isUploading ? "Uploading…" : fileMedia ? "Expand " + fileMedia : "Click to download / view document"}
                         >
                           <div className="flex items-center gap-2.5 min-w-0"
-                            role={fileMedia ? "button" : undefined} tabIndex={fileMedia ? 0 : undefined}
-                            aria-label={fileMedia ? "Expand " + fileMedia : undefined} onKeyDown={fileMedia ? mediaKeys : undefined}>
+                            role={fileMedia && !message.isUploading ? "button" : undefined} tabIndex={fileMedia && !message.isUploading ? 0 : undefined}
+                            aria-label={fileMedia && !message.isUploading ? "Expand " + fileMedia : undefined} onKeyDown={fileMedia && !message.isUploading ? mediaKeys : undefined}>
                             <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-current/10 shrink-0 group-hover/doc:scale-105 transition-transform">
                               <span className="material-symbols-outlined text-xl">{fileMedia === "video" ? "play_circle" : fileMedia ? "image" : "description"}</span>
                             </div>
@@ -887,24 +952,32 @@ const MessageBubble = memo(({
                               <span className="text-xs font-semibold truncate opacity-95 group-hover/doc:text-accent-primary transition-colors">
                                 {message.file.name}
                               </span>
-                              <span className="text-[11px] font-mono opacity-70">
-                                {formatFileSize(message.file.size)} • {fileMedia || "Document"}
+                              <span className="text-[11px] font-mono opacity-70 tabular-nums">
+                                {formatFileSize(message.file.size)} • {message.isUploading ? (message.uploadProgress > 0 && message.uploadProgress < 100 ? `Uploading ${Math.round(message.uploadProgress)}%` : "Uploading…") : (fileMedia || "Document")}
                               </span>
                             </div>
                           </div>
                           <button
                             type="button"
                             onClick={handleDownloadFile}
-                            disabled={downloadingFileId === message._id}
+                            disabled={message.isUploading || downloadingFileId === message._id}
                             className="p-2 rounded-lg transition-[background-color,opacity,transform] ml-2 shrink-0 bg-current/10 hover:bg-current/20 text-current cursor-pointer active:scale-95 disabled:opacity-50 flex items-center justify-center"
-                            title={fileMedia ? "Download " + fileMedia : "Download Document"}
+                            title={message.isUploading ? "Uploading…" : fileMedia ? "Download " + fileMedia : "Download Document"}
                           >
-                            {downloadingFileId === message._id ? (
+                            {message.isUploading || downloadingFileId === message._id ? (
                               <Loader size={16} className="animate-spin" />
                             ) : (
                               <span className="material-symbols-outlined text-base">download</span>
                             )}
                           </button>
+                          {message.isUploading && (
+                            <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-current/15">
+                              <div
+                                className="h-full bg-accent-primary origin-left transition-transform duration-150 ease-out"
+                                style={{ transform: `scaleX(${Math.max(0.05, Math.min(1, (message.uploadProgress || 0) / 100))})` }}
+                              />
+                            </div>
+                          )}
                         </div>
                       )}
                       {message.contact && (
@@ -936,22 +1009,31 @@ const MessageBubble = memo(({
                         </button>
                       )}
                       {(message.audio || openedAudioUrl) && !viewOnceUnopenedAudio && (
-                        <div className="mb-0.5">
-                          <AudioMessagePlayer audioUrl={openedAudioUrl || message.audio} isMine={isMine} />
+                        <div className="relative mb-0.5 flex flex-col gap-1">
+                          <div className={message.isUploading ? "opacity-60 pointer-events-none" : ""}>
+                            <AudioMessagePlayer audioUrl={openedAudioUrl || message.audio} isMine={isMine} />
+                          </div>
+                          {message.isUploading && (
+                            <UploadProgressOverlay progress={message.uploadProgress} phase={message.uploadPhase} compact />
+                          )}
                         </div>
                       )}
                       {message.videoNote && (
                         <div className="relative mb-1 w-48 h-48 sm:w-60 sm:h-60">
-                          <video src={message.videoNote} controls playsInline loop preload="metadata" className="w-full h-full object-cover rounded-full bg-black/20 border-[3px] border-accent-primary/20 shadow-md" />
-                          <button type="button" aria-label="Expand video note" title="Expand video note"
-                            className="absolute top-0 right-0 w-11 h-11 grid place-items-center bg-black/65 text-white border border-white/20 rounded-full"
-                            onClick={event => {
-                              const video = event.currentTarget.previousElementSibling;
-                              video.pause();
-                              setActiveMedia({ ...message, startTime: video.currentTime });
-                            }}>
-                            <span className="material-symbols-outlined">open_in_full</span>
-                          </button>
+                          <video src={message.videoNote} controls={!message.isUploading} playsInline loop preload="metadata" className="w-full h-full object-cover rounded-full bg-black/20 border-[3px] border-accent-primary/20 shadow-md" />
+                          {message.isUploading ? (
+                            <UploadProgressOverlay progress={message.uploadProgress} phase={message.uploadPhase} rounded />
+                          ) : (
+                            <button type="button" aria-label="Expand video note" title="Expand video note"
+                              className="absolute top-0 right-0 w-11 h-11 grid place-items-center bg-black/65 text-white border border-white/20 rounded-full"
+                              onClick={event => {
+                                const video = event.currentTarget.previousElementSibling;
+                                video.pause();
+                                setActiveMedia({ ...message, startTime: video.currentTime });
+                              }}>
+                              <span className="material-symbols-outlined">open_in_full</span>
+                            </button>
+                          )}
                         </div>
                       )}
                       {message.location && (

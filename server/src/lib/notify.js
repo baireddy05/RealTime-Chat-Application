@@ -37,6 +37,24 @@ const decryptMessageText = (ciphertextStr, { senderId, receiverId, roomId }) => 
   }
 };
 
+const isGifUrl = (url) => {
+  if (typeof url !== "string" || !url) return false;
+  if (/^data:/i.test(url)) return /^data:image\/gif[;,]/i.test(url);
+  const u = url.toLowerCase();
+  return (
+    /\.gif(\?|#|$)/.test(u) ||
+    u.includes("giphy.com") ||
+    u.includes("tenor.com") ||
+    u.includes("giphy.gif")
+  );
+};
+
+const isStickerUrl = (url) => {
+  if (typeof url !== "string" || !url) return false;
+  const u = url.toLowerCase();
+  return u.includes("/stickers/") || u.includes("giphy-preview.gif") || u.includes("sticker");
+};
+
 // Build push preview from message fields, resolving E2EE ciphertext to clear text for notifications
 export const previewForMessage = (msg, context = {}) => {
   if (!msg) return "New message";
@@ -54,14 +72,14 @@ export const previewForMessage = (msg, context = {}) => {
     const t = plainText.trim();
     return t.length > 120 ? `${t.slice(0, 120)}…` : t;
   }
-  if (msg.image) return "📷 Photo";
+  if (msg.isSticker || isStickerUrl(msg.image)) return "⭐ Sticker";
+  if (msg.image) return isGifUrl(msg.image) ? "🎞️ GIF" : "📷 Photo";
   if (msg.videoNote) return "🎬 Video message";
   if (msg.audio) return "🎤 Voice message";
   if (msg.file && (msg.file.url || msg.file.name)) return `📎 ${msg.file.name || "File"}`;
   if (msg.contact && (msg.contact.fullName || msg.contact.username || msg.contact.phone)) return "👤 Shared contact";
   if (msg.poll && msg.poll.question) return "📊 New poll";
   if (msg.location && (msg.location.lat != null || msg.location.name)) return msg.location.name ? `📍 ${msg.location.name}` : "📍 Shared location";
-  if (msg.isSticker) return "⭐ Sticker";
   return "New message";
 };
 

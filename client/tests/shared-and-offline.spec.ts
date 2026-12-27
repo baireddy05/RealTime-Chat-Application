@@ -104,3 +104,75 @@ test("OfflineBanner displays offline warning and reconnected confirmation", asyn
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(page.locator("[data-offline-banner]")).toContainText("Back online");
 });
+
+test("photo and document sends show inline upload progress immediately in chat", async ({ page }) => {
+  let releaseImageUpload!: () => void;
+  const imageUploadGate = new Promise<void>((resolve) => {
+    releaseImageUpload = resolve;
+  });
+  let releaseDocUpload!: () => void;
+  const docUploadGate = new Promise<void>((resolve) => {
+    releaseDocUpload = resolve;
+  });
+  const remoteImg = "https://res.cloudinary.com/demo/image/upload/uploaded-sample.png";
+  const png1x1 = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64"
+  );
+
+  await setupMockedApp(page);
+  await page.route("**/api/upload/signature", (route) =>
+    route.fulfill({ json: { apiKey: "k", timestamp: 1, signature: "s", cloudName: "demo" } })
+  );
+  await page.route("https://api.cloudinary.com/v1_1/demo/image/upload", async (route) => {
+    await imageUploadGate;
+    await route.fulfill({ json: { secure_url: remoteImg } });
+  });
+  await page.route("**/api/upload/document", async (route) => {
+    await docUploadGate;
+    await route.fulfill({ json: { url: "https://example.com/report.pdf", fileId: "doc-1" } });
+  });
+  await page.route(`**/api/chat/send/${PEER._id}`, async (route) => {
+    const body = route.request().postDataJSON() || {};
+    await route.fulfill({
+      json: {
+        _id: body.image ? "807f1f77bcf86cd799439091" : "807f1f77bcf86cd799439092",
+        senderId: { _id: ME._id, username: ME.username },
+        receiverId: PEER._id,
+        text: body.text || "",
+        image: body.image || null,
+        file: body.file || null,
+        clientMessageId: body.clientMessageId,
+        createdAt: new Date().toISOString(),
+        reactions: [],
+      },
+    });
+  });
+
+  await page.goto("/");
+  await page.getByText(PEER.username, { exact: true }).first().click();
+
+  // 1. Photo upload shows immediate in-chat overlay while composer clears
+  await page.locator('input[type="file"][accept="image/*"]').setInputFiles({
+    name: "snap.png",
+    mimeType: "image/png",
+    buffer: png1x1,
+  });
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.locator('[role="status"]').filter({ hasText: /Preparing|Sending|%/ }).first()).toBeVisible();
+  releaseImageUpload();
+  await expect(page.locator(`img[src="${remoteImg}"]`)).toBeVisible();
+
+  // 2. Document upload shows immediate in-chat uploading subtitle until confirmed
+  await page.locator('input[type="file"][accept*=".pdf"]').setInputFiles({
+    name: "report.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+  });
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("report.pdf")).toBeVisible();
+  await expect(page.getByText(/Uploading/)).toBeVisible();
+  releaseDocUpload();
+  await expect(page.getByText(/Uploading/)).toHaveCount(0);
+  await expect(page.getByText("report.pdf", { exact: true })).toBeVisible();
+});

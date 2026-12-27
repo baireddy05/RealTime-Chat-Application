@@ -185,6 +185,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const {
     sendMessage: sendToChat, editMessage, setReplyingTo, setEditingMessage,
     setDisappearingTimer, setChatDisappearing, setDraft, shareLiveLocation,
+    addOptimisticUpload, updateOptimisticUpload, removeOptimisticUpload,
   } = useChatStore.getState();
   const selectedChat = useChatStore(state => state.selectedChat);
   const replyingTo = useChatStore(state => state.replyingTo);
@@ -196,8 +197,9 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const authUser = useAuthStore(state => state.authUser);
   const socket = useAuthStore(state => state.socket);
   const isSending = useChatStore(isComposerBusy);
-  const sendMessage = data => sendToChat(data, {
+  const sendMessage = (data, extraOpts) => sendToChat(data, {
     selectedChat, replyingTo, disappearingTimer, senderId: authUser?._id,
+    ...extraOpts,
   });
   const socketRef = useRef(socket);
   useEffect(() => {
@@ -642,7 +644,37 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     });
   };
 
-  const uploadToCloudinary = async (file) => {
+  const uploadFormDataWithProgress = (url, formData, onProgress) =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      xhr.timeout = 120000;
+      let lastPct = -1;
+      if (typeof onProgress === "function" && xhr.upload) {
+        xhr.upload.onprogress = (ev) => {
+          if (!ev.lengthComputable || ev.total <= 0) return;
+          const pct = Math.min(99, Math.max(1, Math.round((ev.loaded / ev.total) * 100)));
+          if (pct !== lastPct) {
+            lastPct = pct;
+            onProgress(pct);
+          }
+        };
+      }
+      xhr.onload = () => {
+        try {
+          const uploadData = JSON.parse(xhr.responseText || "{}");
+          if (xhr.status >= 200 && xhr.status < 300) resolve(uploadData);
+          else reject(new Error(uploadData?.error?.message || `Upload failed (${xhr.status})`));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      xhr.onerror = () => reject(new Error("Network error during upload"));
+      xhr.ontimeout = () => reject(new Error("Upload timed out"));
+      xhr.send(formData);
+    });
+
+  const uploadToCloudinary = async (file, onProgress) => {
     try {
       const { data } = await axiosInstance.get("/upload/signature");
       const formData = new FormData();
@@ -651,11 +683,11 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       formData.append("timestamp", data.timestamp);
       formData.append("signature", data.signature);
 
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${data.cloudName}/image/upload`, {
-        method: "POST",
-        body: formData,
-      });
-      const uploadData = await res.json();
+      const uploadData = await uploadFormDataWithProgress(
+        `https://api.cloudinary.com/v1_1/${data.cloudName}/image/upload`,
+        formData,
+        onProgress
+      );
       return uploadData.secure_url;
     } catch (error) {
       console.error("Upload failed", error);
@@ -667,13 +699,22 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   // delivery with 401s, producing links that can never be downloaded again).
   // Returns { url, fileId }. Throws when the file cannot be stored, so the
   // sender knows instead of sending a dead link.
-  const uploadRawFile = async (fileObj) => {
+  const uploadRawFile = async (fileObj, onProgress) => {
     const formData = new FormData();
     formData.append("file", fileObj.file, fileObj.name || "document");
+    let lastPct = -1;
     try {
       const { data } = await axiosInstance.post("/upload/document", formData, {
         headers: { "Content-Type": "multipart/form-data" },
         timeout: 120000,
+        onUploadProgress: (ev) => {
+          if (typeof onProgress !== "function" || !ev?.total) return;
+          const pct = Math.min(99, Math.max(1, Math.round((ev.loaded / ev.total) * 100)));
+          if (pct !== lastPct) {
+            lastPct = pct;
+            onProgress(pct);
+          }
+        },
       });
       if (data?.url) {
         return { url: data.url, fileId: data.fileId || null };
@@ -695,7 +736,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     throw new Error("couldn't upload the document (check your connection and retry)");
   };
 
-  const uploadAudioToCloudinary = async (audioBlob) => {
+  const uploadAudioToCloudinary = async (audioBlob, onProgress) => {
     try {
       const { data } = await axiosInstance.get("/upload/signature");
       const formData = new FormData();
@@ -704,11 +745,11 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       formData.append("timestamp", data.timestamp);
       formData.append("signature", data.signature);
 
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${data.cloudName}/video/upload`, {
-        method: "POST",
-        body: formData,
-      });
-      const uploadData = await res.json();
+      const uploadData = await uploadFormDataWithProgress(
+        `https://api.cloudinary.com/v1_1/${data.cloudName}/video/upload`,
+        formData,
+        onProgress
+      );
       return uploadData.secure_url;
     } catch (error) {
       console.error("Audio upload failed", error);
@@ -923,12 +964,38 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     const isVideo = isRecordingVideo;
     if (recorder && isRecording) {
       recorder.onstop = async () => {
+        let previewBlobUrl = null;
+        let tempId = null;
         try {
           const mimeType = recorder.mimeType || (isVideo ? "video/webm" : "audio/webm");
           const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+          audioChunksRef.current = [];
+          try {
+            recorder.stream?.getTracks()?.forEach((track) => track.stop());
+          } catch {}
+          if (streamRef.current) {
+            streamRef.current.getTracks().forEach((track) => track.stop());
+          }
+          setIsRecording(false);
+          setIsRecordingVideo(false);
+          setRecordingSeconds(0);
+
           if (audioBlob.size > 0) {
             setIsUploading(true);
-            const mediaUrl = await uploadAudioToCloudinary(audioBlob);
+            previewBlobUrl = URL.createObjectURL(audioBlob);
+            tempId = addOptimisticUpload({
+              selectedChat,
+              senderId: authUser?._id,
+              messageData: {
+                text: "",
+                ...(isVideo ? { videoNote: previewBlobUrl } : { audio: previewBlobUrl }),
+                uploadPhase: "uploading",
+              },
+              replyTo: null,
+            });
+            const mediaUrl = await uploadAudioToCloudinary(audioBlob, (pct) => {
+              if (tempId) updateOptimisticUpload(tempId, { uploadProgress: pct, uploadPhase: "uploading" });
+            });
             if (mediaUrl) {
               const payload = { text: "" };
               if (isVideo) {
@@ -936,23 +1003,21 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               } else {
                 payload.audio = mediaUrl;
               }
-              await sendMessage(payload);
+              await sendMessage(payload, tempId ? { existingTempId: tempId } : undefined);
             } else {
+              if (tempId) removeOptimisticUpload(tempId);
               showNotice("Failed to upload recording. Please try again.");
             }
           }
         } catch (err) {
+          if (tempId) removeOptimisticUpload(tempId);
           console.error("Failed to send recording:", err);
           showNotice("Failed to send recording. Please try again.");
         } finally {
-          setIsUploading(false);
-          try {
-            recorder.stream?.getTracks()?.forEach((track) => track.stop());
-          } catch {}
-          if (streamRef.current) {
-            streamRef.current.getTracks().forEach((track) => track.stop());
+          if (previewBlobUrl) {
+            try { URL.revokeObjectURL(previewBlobUrl); } catch {}
           }
-          audioChunksRef.current = [];
+          setIsUploading(false);
           setIsRecording(false);
           setIsRecordingVideo(false);
           setRecordingSeconds(0);
@@ -1046,18 +1111,26 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     if (currentReply) setReplyingTo(null);
     setScheduledFor(null);
 
+    const optimisticReply = currentReply ? {
+      messageId: currentReply._id,
+      senderName: currentReply.senderId?.username || currentReply.senderName || "User",
+      text: currentReply.decryptedText || currentReply.text || (currentReply.image ? imageSnippet(currentReply) : currentReply.file ? `📎️ ${currentReply.file.name}` : "Attachment"),
+      image: currentReply.viewOnce ? null : currentReply.image || null,
+      file: currentReply.file || null,
+    } : undefined;
+
     const restoreFailedSend = () => {
-      if (useAuthStore.getState().authUser?._id !== authUser?._id) return;
+      if (useAuthStore.getState().authUser?._id !== authUser?._id) return false;
       const state = useChatStore.getState();
       if (!mounted.current) {
         if (currentText && !state.drafts[chatKey]) setDraft(chatKey, currentText);
         else if (currentText) state.keepUnsentText(chatKey, currentText);
-        return;
+        return false;
       }
       // A second draft may already be in progress by the time the request fails.
       if (draftTextRef.current || state.editingMessage || isComposingRef.current) {
         if (currentText) state.keepUnsentText(chatKey, currentText);
-        return;
+        return false;
       }
       setText(currentText);
       setDraft(chatKey, currentText);
@@ -1066,15 +1139,43 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       setIsViewOnce(currentViewOnce);
       setScheduledFor(currentSchedule);
       if (currentReply && !state.replyingTo) setReplyingTo(currentReply);
+      return true;
     };
+
+    let uploadTempId = null;
+    if (currentImage || currentDoc) {
+      uploadTempId = addOptimisticUpload({
+        selectedChat,
+        senderId: authUser?._id,
+        messageData: {
+          text: currentText,
+          image: currentImage ? currentImage.preview : null,
+          viewOnce: currentViewOnce,
+          file: currentDoc
+            ? {
+                url: null,
+                name: currentDoc.name,
+                size: currentDoc.size,
+                fileType: currentDoc.type,
+              }
+            : null,
+          uploadPhase: currentImage ? "preparing" : "uploading",
+        },
+        replyTo: optimisticReply || null,
+      });
+    }
 
     if (currentImage) {
       setIsUploading(true);
       const finalFile = await compressImage(currentImage.file, isHD);
-      imageUrl = await uploadToCloudinary(finalFile);
+      if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadPhase: "uploading", uploadProgress: 0 });
+      imageUrl = await uploadToCloudinary(finalFile, (pct) => {
+        if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadProgress: pct, uploadPhase: "uploading" });
+      });
       setIsUploading(false);
       if (!imageUrl) {
-        restoreFailedSend();
+        if (uploadTempId) removeOptimisticUpload(uploadTempId);
+        if (!restoreFailedSend()) revokePreviewUrl(currentImage);
         showNotice("Couldn't upload the photo. Please check your connection and retry.");
         return;
       }
@@ -1083,7 +1184,10 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     if (currentDoc) {
       setIsUploading(true);
       try {
-        const uploaded = await uploadRawFile(currentDoc);
+        if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadPhase: "uploading", uploadProgress: 0 });
+        const uploaded = await uploadRawFile(currentDoc, (pct) => {
+          if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadProgress: pct, uploadPhase: "uploading" });
+        });
         const url = typeof uploaded === "string" ? uploaded : uploaded?.url;
         const fileId = typeof uploaded === "object" ? uploaded?.fileId || null : null;
         if (!url) throw new Error("upload failed");
@@ -1096,32 +1200,33 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
         };
       } catch (err) {
         setIsUploading(false);
-        restoreFailedSend();
+        if (uploadTempId) removeOptimisticUpload(uploadTempId);
+        if (!restoreFailedSend()) revokePreviewUrl(currentImage);
         showNotice(`Couldn't send "${currentDoc.name || "document"}": ${err?.message || "upload failed"}`);
         return;
       }
       setIsUploading(false);
     }
 
-    const result = await sendMessage({
-      text: currentText,
-      image: imageUrl,
-      viewOnce: currentViewOnce,
-      file: filePayload,
-      scheduledFor: scheduledDateIso,
-      replyTo: currentReply ? {
-        messageId: currentReply._id,
-        senderName: currentReply.senderId?.username || currentReply.senderName || "User",
-        text: currentReply.decryptedText || currentReply.text || (currentReply.image ? imageSnippet(currentReply) : currentReply.file ? `📎️ ${currentReply.file.name}` : "Attachment"),
-        image: currentReply.viewOnce ? null : currentReply.image || null,
-        file: currentReply.file || null,
-      } : undefined,
-      isWhisper: isWhisperMode,
-      isAnnouncement: isAnnouncementMode,
-    });
+    const result = await sendMessage(
+      {
+        text: currentText,
+        image: imageUrl,
+        viewOnce: currentViewOnce,
+        file: filePayload,
+        scheduledFor: scheduledDateIso,
+        replyTo: optimisticReply,
+        isWhisper: isWhisperMode,
+        isAnnouncement: isAnnouncementMode,
+      },
+      {
+        replyingTo: currentReply,
+        ...(uploadTempId ? { existingTempId: uploadTempId } : {}),
+      }
+    );
 
     if (!result.success) {
-      restoreFailedSend();
+      if (!restoreFailedSend()) revokePreviewUrl(currentImage);
       return;
     }
     revokePreviewUrl(currentImage);

@@ -11,7 +11,7 @@ import { io } from "../lib/socket.js";
 import { notifyNewMessage } from "../lib/notify.js";
 
 export const LAST_MESSAGE_SELECT =
-  "text image file audio videoNote location poll contact createdAt senderId receiverId isDeleted isEdited isEncrypted viewOnce viewedOnceBy deliveries reads readBy";
+  "text image isSticker file audio videoNote location poll contact createdAt senderId receiverId isDeleted isEdited isEncrypted viewOnce viewedOnceBy deliveries reads readBy";
 
 import { getRoomRole, serializePublicRoom } from "../lib/roomRole.js";
 

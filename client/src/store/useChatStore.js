@@ -1194,9 +1194,74 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
+  addOptimisticUpload: ({ selectedChat, senderId, messageData, replyTo }) => {
+    if (!selectedChat) return null;
+    const authUser = useAuthStore.getState().authUser;
+    if (!authUser?._id || (senderId && senderId !== authUser._id)) return null;
+    const tempId = "temp_" + Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0")
+    ).join("");
+    const originalText = messageData.text || "";
+    const optimisticMsg = {
+      _id: tempId,
+      tempId,
+      text: originalText,
+      decryptedText: originalText,
+      senderId: {
+        _id: authUser._id,
+        username: authUser.username || "You",
+        profilePic: authUser.profilePic,
+      },
+      viewOnce: Boolean(messageData.viewOnce),
+      image: messageData.image || null,
+      file: messageData.file || null,
+      audio: messageData.audio || null,
+      videoNote: messageData.videoNote || null,
+      contact: messageData.contact || null,
+      location: messageData.location || null,
+      isSticker: Boolean(messageData.isSticker),
+      createdAt: new Date().toISOString(),
+      replyTo: replyTo || null,
+      isOptimistic: true,
+      isUploading: true,
+      uploadProgress: 0,
+      uploadPhase: messageData.uploadPhase || "uploading",
+      status: "sending",
+      reactions: [],
+    };
+    set((state) => {
+      const sameChat =
+        state.selectedChat?.id?.toString() === selectedChat.id?.toString() &&
+        state.selectedChat?.type === selectedChat.type;
+      return sameChat ? { messages: [...state.messages, optimisticMsg] } : {};
+    });
+    soundManager.playSendSound();
+    return tempId;
+  },
+
+  updateOptimisticUpload: (tempId, patch) => {
+    if (!tempId || !patch) return;
+    set((state) => {
+      const idx = state.messages.findIndex((m) => m._id === tempId);
+      if (idx === -1) return {};
+      const next = state.messages.slice();
+      next[idx] = { ...next[idx], ...patch };
+      return { messages: next };
+    });
+  },
+
+  removeOptimisticUpload: (tempId) => {
+    if (!tempId) return;
+    set((state) => {
+      if (!state.messages.some((m) => m._id === tempId)) return {};
+      return { messages: state.messages.filter((m) => m._id !== tempId) };
+    });
+  },
+
   sendMessage: async (messageData, context = get()) => {
     // Uploads and location lookups may finish in a different conversation.
-    const { selectedChat, replyingTo, disappearingTimer, senderId } = context;
+    const { selectedChat, replyingTo, disappearingTimer, senderId, existingTempId } = context;
     if (!selectedChat) return { success: false, error: "No chat selected" };
     const authUser = useAuthStore.getState().authUser;
     if (!authUser?._id || (senderId && senderId !== authUser._id)) {
@@ -1206,10 +1271,10 @@ export const useChatStore = create((set, get) => ({
     const previous = get()[sendKey];
     if (previous?.blocking) return { success: false, error: "Already sending" };
 
-    const tempId = "temp_" + Array.from(
+    const tempId = existingTempId || ("temp_" + Array.from(
       crypto.getRandomValues(new Uint8Array(16)),
       byte => byte.toString(16).padStart(2, "0")
-    ).join("");
+    ).join(""));
     // Reserve the next POST in this conversation before publishing its
     // optimistic row. Other chats never wait on this queue.
     let finish;
@@ -1284,15 +1349,34 @@ export const useChatStore = create((set, get) => ({
 
         set((state) => {
           // An upload may finish after switching conversations.
-          const sameChat = state.selectedChat?.id === selectedChat.id && state.selectedChat?.type === selectedChat.type;
+          const sameChat = state.selectedChat?.id?.toString() === selectedChat.id?.toString() && state.selectedChat?.type === selectedChat.type;
+          const existingIdx = existingTempId && sameChat
+            ? state.messages.findIndex((m) => m._id === existingTempId)
+            : -1;
+          let nextMessages = state.messages;
+          if (sameChat) {
+            if (existingIdx !== -1) {
+              // Keep local preview URLs until server confirms to avoid a visual flash.
+              nextMessages = state.messages.slice();
+              nextMessages[existingIdx] = {
+                ...nextMessages[existingIdx],
+                isUploading: false,
+                uploadProgress: 100,
+                uploadPhase: "sending",
+                replyTo: payload.replyTo || nextMessages[existingIdx].replyTo || null,
+              };
+            } else {
+              nextMessages = [...state.messages, optimisticMsg];
+            }
+          }
           return {
             [sendKey]: outgoing,
-            messages: sameChat ? [...state.messages, optimisticMsg] : state.messages,
+            messages: nextMessages,
             lastMessages: { ...state.lastMessages, [selectedChat.id]: optimisticMsg },
             replyingTo: sameChat && state.replyingTo === replyingTo ? null : state.replyingTo,
           };
         });
-        soundManager.playSendSound();
+        if (!existingTempId) soundManager.playSendSound();
       } else {
         set({ [sendKey]: outgoing });
       }
