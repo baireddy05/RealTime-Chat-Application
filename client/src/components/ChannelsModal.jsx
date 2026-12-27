@@ -121,7 +121,7 @@ const ChannelsModal = ({ onClose, onOpenChannel }) => {
               type="button"
               onClick={handleCreate}
               disabled={!name.trim() || isCreating}
-              className="w-full py-2 rounded-xl bg-accent-primary text-white text-xs font-bold hover:opacity-90 disabled:opacity-40 transition-all flex items-center justify-center gap-1.5"
+              className="w-full py-2 rounded-xl bg-[var(--mobile-action)] text-white text-xs font-bold hover:opacity-90 disabled:opacity-40 transition-all flex items-center justify-center gap-1.5"
             >
               {isCreating ? <Loader size={13} className="animate-spin" /> : <Plus size={13} />}
               Create channel
@@ -178,7 +178,7 @@ const ChannelsModal = ({ onClose, onOpenChannel }) => {
                   className={`px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 transition-all disabled:opacity-50 flex items-center gap-1 ${
                     c.followed
                       ? "bg-[var(--glass-hover)] text-theme-muted border border-[var(--glass-border)]"
-                      : "bg-accent-primary text-white"
+                      : "bg-[var(--mobile-action)] text-white"
                   }`}
                 >
                   {busyId === c._id ? (

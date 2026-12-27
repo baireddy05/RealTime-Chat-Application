@@ -84,7 +84,7 @@ export default function AppUpdateBanner() {
                   <button
                     type="button"
                     onClick={installNativeApkUpdate}
-                    className="px-3.5 py-1.5 rounded-xl text-[11px] font-bold bg-accent-primary text-black active:scale-95 transition-transform"
+                    className="px-3.5 py-1.5 rounded-xl text-[11px] font-bold bg-[var(--mobile-action)] text-white active:scale-95 transition-transform"
                   >
                     Retry Install
                   </button>

@@ -183,7 +183,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
                 type="button"
                 onClick={dismiss}
                 title="Message"
-                className="w-10 h-10 rounded-full bg-accent-primary text-white hover:opacity-90 flex items-center justify-center transition-opacity shadow-md"
+                className="w-10 h-10 rounded-full bg-[var(--mobile-action)] text-white hover:opacity-90 flex items-center justify-center transition-opacity shadow-md"
               >
                 <MessageCircle size={16} />
               </button>

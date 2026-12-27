@@ -140,7 +140,7 @@ const CallsModal = ({ onClose }) => {
                     onClick={() => setFilter(f.id)}
                     className={`px-3 py-1 rounded-full text-[11px] font-semibold bouncy-pill cursor-pointer transition-colors ${
                       active
-                        ? "bg-accent-primary text-white shadow-sm"
+                        ? "bg-[var(--mobile-action)] text-white shadow-sm"
                         : "bg-[var(--glass-surface)] text-theme-muted hover:text-theme-main border border-[var(--glass-border)]"
                     }`}
                   >

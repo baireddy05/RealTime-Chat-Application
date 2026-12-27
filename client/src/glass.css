@@ -892,6 +892,7 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
   .thread-head + .thread-transcript[data-empty=false] { --header-overlap: 0px; }
   .pulse-backdrop { display: none; }
 }
+:root[data-oled] .pulse-backdrop { display: none; }
 /* These controls sit above moving text. Keep the highlights and tint
    without re-sampling the whole backdrop on every scroll or IME frame. */
 .pulse-workspace [data-chat-pane] :is(.thread-person,.thread-head .thread-actions,

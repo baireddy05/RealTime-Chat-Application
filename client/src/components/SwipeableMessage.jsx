@@ -347,7 +347,7 @@ const SwipeableMessage = ({ children, onReply, disabled = false }) => {
         {showBadge && <div
           className={`w-8 h-8 rounded-full flex items-center justify-center transition-[transform,background-color] duration-150 shadow-md ${
             isThresholdMet
-              ? "bg-accent-primary text-white shadow-accent-primary/40 ring-2 ring-accent-primary/30 scale-105"
+              ? "bg-[var(--mobile-action)] text-white shadow-accent-primary/40 ring-2 ring-accent-primary/30 scale-105"
               : "bg-[var(--glass-heavy)] border border-[var(--glass-border)] text-theme-muted"
           }`}
         >

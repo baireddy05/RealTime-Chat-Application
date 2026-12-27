@@ -300,7 +300,13 @@ const SettingsModal = ({ onClose, layerRef }) => {
   const setTypingHapticsMode = useChatStore(s => s.setTypingHapticsMode);
   const soundMuted = useChatStore(s => s.soundMuted);
   const toggleSound = useChatStore(s => s.toggleSound);
-  const { uiThemeId, setUiTheme, customVars, resetCustomVars } = useThemeStore();
+  const uiThemeId = useThemeStore((s) => s.uiThemeId);
+  const setUiTheme = useThemeStore((s) => s.setUiTheme);
+  const oledMode = useThemeStore((s) => s.oledMode);
+  const setOledMode = useThemeStore((s) => s.setOledMode);
+  const themeScheme = useThemeStore((s) => s.theme);
+  const customVars = useThemeStore((s) => s.customVars);
+  const resetCustomVars = useThemeStore((s) => s.resetCustomVars);
   const customCount = Object.keys(customVars || {}).length;
   const authUser = useAuthStore(s => s.authUser);
   const updateProfile = useAuthStore(s => s.updateProfile);
@@ -675,7 +681,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                         <span
                           className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
                             isActive
-                              ? "border-accent-primary bg-accent-primary text-white"
+                              ? "border-[var(--mobile-action)] bg-[var(--mobile-action)] text-white"
                               : "border-black/15 dark:border-white/15"
                           }`}
                         >
@@ -688,6 +694,41 @@ const SettingsModal = ({ onClose, layerRef }) => {
                 <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
                   Applies instantly across chats, calls, and menus on this device.
                 </p>
+
+                <div className={`rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] p-3.5 sm:p-4 flex items-center justify-between gap-3 ${themeScheme === "light" ? "opacity-60" : ""}`}>
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                      <span>OLED true black</span>
+                      {oledMode && themeScheme === "dark" && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                      {themeScheme === "light"
+                        ? "Switch to a dark theme to enable pure #000000 backgrounds."
+                        : "Use pure #000000 backgrounds for maximum contrast and OLED battery savings."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={themeScheme === "light"}
+                    onClick={() => setOledMode(!oledMode)}
+                    role="switch"
+                    aria-label="OLED true black"
+                    aria-checked={oledMode && themeScheme === "dark"}
+                    className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                      themeScheme === "light" ? "cursor-not-allowed bg-zinc-300 dark:bg-zinc-700" : "cursor-pointer"
+                    } ${oledMode && themeScheme === "dark" ? "bg-[var(--mobile-action)]" : "bg-zinc-300 dark:bg-zinc-700"}`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition-transform duration-200 ${
+                        oledMode && themeScheme === "dark" ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
 
               {/* Background animations */}
@@ -1181,7 +1222,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                   <button
                     type="button"
                     onClick={reloadToApplyOta}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-accent-primary text-black text-[11px] font-bold active:scale-95 transition-transform shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--mobile-action)] text-white text-[11px] font-bold active:scale-95 transition-transform shrink-0 cursor-pointer"
                   >
                     <RefreshCw size={12} />
                     <span>Restart</span>

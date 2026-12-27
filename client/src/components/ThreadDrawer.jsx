@@ -250,7 +250,7 @@ const ThreadDrawer = ({ onClose }) => {
                       isReplyStickerOnly
                         ? "bg-transparent shadow-none"
                         : isMe
-                        ? "bg-accent-primary text-white rounded-tr-sm"
+                        ? "bg-[var(--mobile-action)] text-white rounded-tr-sm"
                         : "bg-[var(--glass-surface)] border border-[var(--glass-border)] text-theme-main rounded-tl-sm"
                     }`}
                   >
@@ -367,7 +367,7 @@ const ThreadDrawer = ({ onClose }) => {
             <button
               type="submit"
               disabled={!replyText.trim() || isSending}
-              className="p-2.5 rounded-xl bg-accent-primary text-white hover:bg-accent-primary/90 disabled:opacity-40 disabled:cursor-not-allowed shadow-md hover:shadow-accent-primary/25 transition-all flex items-center justify-center flex-shrink-0"
+              className="p-2.5 rounded-xl bg-[var(--mobile-action)] text-white hover:bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed shadow-md hover:shadow-accent-primary/25 transition-all flex items-center justify-center flex-shrink-0"
               title="Send reply"
             >
               {isSending ? (

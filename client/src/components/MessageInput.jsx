@@ -1273,7 +1273,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                 onClick={() => setIsHD(!isHD)}
                 className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all shadow-sm cursor-pointer ${
                   isHD
-                    ? "bg-accent-primary text-white ring-1 ring-accent-primary"
+                    ? "bg-[var(--mobile-action)] text-white ring-1 ring-accent-primary"
                     : "bg-black/10 text-zinc-500 dark:bg-white/10 dark:text-zinc-400 hover:bg-black/20 dark:hover:bg-white/20"
                 }`}
                 title={isHD ? "Sending in High Quality" : "Sending compressed"}
@@ -1285,7 +1285,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                 onClick={() => setIsViewOnce((v) => !v)}
                 className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all shadow-sm flex items-center gap-0.5 cursor-pointer ${
                   isViewOnce
-                    ? "bg-accent-primary text-white ring-1 ring-accent-primary"
+                    ? "bg-[var(--mobile-action)] text-white ring-1 ring-accent-primary"
                     : "bg-black/10 text-zinc-500 dark:bg-white/10 dark:text-zinc-400 hover:bg-black/20 dark:hover:bg-white/20"
                 }`}
                 title={isViewOnce ? "View-once ON: photo vanishes after opening" : "Send as view-once photo"}
@@ -1677,7 +1677,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                   setShowScheduleMenu(false);
                   setCustomScheduleDate("");
                 }}
-                className="px-2.5 py-1 rounded-xl bg-accent-primary text-white text-[11px] font-medium disabled:opacity-40"
+                className="px-2.5 py-1 rounded-xl bg-[var(--mobile-action)] text-white text-[11px] font-medium disabled:opacity-40"
               >
                 Set
               </button>
@@ -1781,7 +1781,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
             <button
               type="button"
               onClick={stopAndSendRecording}
-              className="px-3.5 py-1 rounded-full bg-accent-primary hover:bg-accent-primary/80 text-white font-medium text-xs flex items-center gap-1 shadow-md shadow-accent-primary/25 transition-transform active:scale-95"
+              className="px-3.5 py-1 rounded-full bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white font-medium text-xs flex items-center gap-1 shadow-md shadow-accent-primary/25 transition-transform active:scale-95"
               title="Send voice note"
             >
               <Check size={14} />

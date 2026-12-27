@@ -276,7 +276,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                 <button
                   onClick={handleSaveInfo}
                   disabled={isSaving || !editedName.trim()}
-                  className="px-3 py-1 rounded-lg bg-accent-primary text-white text-xs font-medium flex items-center gap-1"
+                  className="px-3 py-1 rounded-lg bg-[var(--mobile-action)] text-white text-xs font-medium flex items-center gap-1"
                 >
                   {isSaving ? <Loader size={12} className="animate-spin" /> : <Check size={12} />}
                   <span>Save</span>
@@ -383,7 +383,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                 {evError && <p className="text-[11px] text-red-400">{evError}</p>}
                 <div className="flex gap-2">
                   <button type="button" onClick={() => { setShowEventForm(false); setEvError(""); }} className="flex-1 py-2 rounded-xl text-xs font-medium text-theme-muted hover:bg-[var(--glass-hover)] transition-colors">Cancel</button>
-                  <button type="button" onClick={handleCreateEvent} disabled={evSaving} className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-accent-primary hover:opacity-90 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5">
+                  <button type="button" onClick={handleCreateEvent} disabled={evSaving} className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5">
                     {evSaving ? <Loader size={13} className="animate-spin" /> : <CalendarPlus size={13} />} Create
                   </button>
                 </div>
@@ -509,7 +509,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                         <div
                           className={`w-5 h-5 rounded-lg flex items-center justify-center border transition-all shrink-0 ${
                             isChecked
-                              ? "bg-accent-primary border-accent-primary text-white"
+                              ? "bg-[var(--mobile-action)] border-[var(--mobile-action)] text-white"
                               : "border-[var(--glass-border)]"
                           }`}
                         >
@@ -533,7 +533,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                   type="button"
                   onClick={handleAddMembers}
                   disabled={selectedNewMembers.length === 0 || isAddingMembers}
-                  className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-accent-primary hover:opacity-90 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5"
                 >
                   {isAddingMembers ? <Loader size={13} className="animate-spin" /> : <UserPlus size={13} />}
                   Add ({selectedNewMembers.length})

@@ -250,7 +250,7 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
               type="button"
               onClick={handleSend}
               disabled={!code.trim()}
-              className="flex-[2] sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 sm:py-2 rounded-2xl bg-accent-primary hover:bg-accent-primary/90 text-white text-xs font-semibold shadow-glow active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-all whitespace-nowrap"
+              className="flex-[2] sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 sm:py-2 rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white text-xs font-semibold shadow-glow active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-all whitespace-nowrap"
             >
               <Send size={13} />
               <span>Send Snippet</span>

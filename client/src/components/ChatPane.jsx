@@ -1747,7 +1747,7 @@ const ChatPane = ({ onBack }) => {
           >
             <span className="material-symbols-outlined text-[20px]">arrow_downward</span>
             {unreadBelowCount > 0 && (
-              <span className="absolute -top-1.5 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-accent-primary text-black font-mono text-[9.5px] font-bold flex items-center justify-center shadow-md animate-badge-pop">
+              <span className="absolute -top-1.5 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-[var(--mobile-action)] text-white font-mono text-[9.5px] font-bold flex items-center justify-center shadow-md animate-badge-pop">
                 {unreadBelowCount}
               </span>
             )}

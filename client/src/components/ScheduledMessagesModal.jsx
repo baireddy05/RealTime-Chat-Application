@@ -222,7 +222,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
         <div className="px-5 py-3 border-t border-[var(--glass-border)] flex justify-end">
           <button
             onClick={dismiss}
-            className="px-4 py-1.5 rounded-xl bg-accent-primary text-white text-[12px] font-medium hover:bg-accent-primary/90 transition-all shadow"
+            className="px-4 py-1.5 rounded-xl bg-[var(--mobile-action)] text-white text-[12px] font-medium hover:bg-[var(--mobile-action)] hover:opacity-90 transition-all shadow"
           >
             Close
           </button>

@@ -156,7 +156,7 @@ const BroadcastModal = ({ onClose }) => {
                     </span>
                     <span
                       className={`w-5 h-5 rounded-lg flex items-center justify-center border transition-all shrink-0 ${
-                        checked ? "bg-accent-primary border-accent-primary text-white" : "border-[var(--glass-border)]"
+                        checked ? "bg-[var(--mobile-action)] border-[var(--mobile-action)] text-white" : "border-[var(--glass-border)]"
                       }`}
                     >
                       {checked && <Check size={12} strokeWidth={3} />}
@@ -180,7 +180,7 @@ const BroadcastModal = ({ onClose }) => {
                 type="button"
                 onClick={handleSave}
                 disabled={!name.trim() || selected.length === 0 || isSaving}
-                className="flex-1 py-2 rounded-xl bg-accent-primary text-white text-xs font-bold hover:opacity-90 disabled:opacity-40 transition-all flex items-center justify-center gap-1.5"
+                className="flex-1 py-2 rounded-xl bg-[var(--mobile-action)] text-white text-xs font-bold hover:opacity-90 disabled:opacity-40 transition-all flex items-center justify-center gap-1.5"
               >
                 {isSaving ? <Loader size={13} className="animate-spin" /> : <Plus size={13} />}
                 {editingId ? `Save (${selected.length})` : `Create list (${selected.length})`}
@@ -245,7 +245,7 @@ const BroadcastModal = ({ onClose }) => {
                         type="button"
                         onClick={() => handleSend(list._id)}
                         disabled={!composerText.trim() || isSending}
-                        className="flex-1 py-2 rounded-xl bg-accent-primary text-white text-xs font-bold hover:opacity-90 disabled:opacity-40 transition-all flex items-center justify-center gap-1.5"
+                        className="flex-1 py-2 rounded-xl bg-[var(--mobile-action)] text-white text-xs font-bold hover:opacity-90 disabled:opacity-40 transition-all flex items-center justify-center gap-1.5"
                       >
                         {isSending ? <Loader size={13} className="animate-spin" /> : <Send size={13} />}
                         Send to {(list.recipients || []).length}

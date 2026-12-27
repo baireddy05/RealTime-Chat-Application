@@ -110,7 +110,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--glass-border)] bg-[var(--glass-hover)]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-accent-primary flex items-center justify-center text-white shadow-md shadow-accent-primary/25">
+            <div className="w-9 h-9 rounded-full bg-[var(--mobile-action)] flex items-center justify-center text-white shadow-md shadow-accent-primary/25">
               <Forward size={18} />
             </div>
             <div>
@@ -180,7 +180,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
                     <div
                       className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${
                         isSelfSelected
-                          ? "border-accent-primary bg-accent-primary text-white"
+                          ? "border-[var(--mobile-action)] bg-[var(--mobile-action)] text-white"
                           : "border-[var(--glass-border)]"
                       }`}
                     >
@@ -225,7 +225,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
                           <div
                             className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${
                               isSelected
-                                ? "border-accent-primary bg-accent-primary text-white"
+                                ? "border-[var(--mobile-action)] bg-[var(--mobile-action)] text-white"
                                 : "border-[var(--glass-border)]"
                             }`}
                           >
@@ -274,7 +274,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
                           <div
                             className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${
                               isSelected
-                                ? "border-accent-primary bg-accent-primary text-white"
+                                ? "border-[var(--mobile-action)] bg-[var(--mobile-action)] text-white"
                                 : "border-[var(--glass-border)]"
                             }`}
                           >
@@ -325,7 +325,7 @@ const ForwardModal = ({ message, messages, onClose }) => {
               type="button"
               onClick={handleForward}
               disabled={!selectedTarget || isSending || successText}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-accent-primary hover:bg-accent-primary/80 shadow-md shadow-accent-primary/25 transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 shadow-md shadow-accent-primary/25 transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
             >
               <Send size={12} />
               <span>{isSending ? "Sending..." : "Forward"}</span>

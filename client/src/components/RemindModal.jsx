@@ -123,7 +123,7 @@ const RemindModal = ({ message, onClose }) => {
                 type="button"
                 disabled={!customDate || isSaving}
                 onClick={() => submit(new Date(customDate))}
-                className="px-3.5 py-1.5 rounded-xl bg-accent-primary text-white text-[11px] font-medium disabled:opacity-40 flex items-center gap-1"
+                className="px-3.5 py-1.5 rounded-xl bg-[var(--mobile-action)] text-white text-[11px] font-medium disabled:opacity-40 flex items-center gap-1"
               >
                 {isSaving && <Loader size={12} className="animate-spin" />}
                 <span>Set</span>

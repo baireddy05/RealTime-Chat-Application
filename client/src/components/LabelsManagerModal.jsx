@@ -65,7 +65,7 @@ const LabelsManagerModal = ({ onClose }) => {
               type="button"
               onClick={handleCreate}
               disabled={isSaving || !name.trim()}
-              className="px-3.5 py-2 rounded-xl bg-accent-primary text-white text-xs font-bold disabled:opacity-40 flex items-center gap-1"
+              className="px-3.5 py-2 rounded-xl bg-[var(--mobile-action)] text-white text-xs font-bold disabled:opacity-40 flex items-center gap-1"
             >
               {isSaving ? <Loader size={13} className="animate-spin" /> : <Plus size={13} />} Add
             </button>

@@ -1480,7 +1480,7 @@ const Sidebar = ({
             <button
               type="submit"
               disabled={(!newStatusText.trim() && !mediaFile) || isUploadingMedia}
-              className="px-4 py-1.5 rounded-xl bg-accent-primary hover:bg-accent-primary/80 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-40 cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-40 cursor-pointer"
             >
               {isUploadingMedia ? <Loader size={12} className="animate-spin" /> : <Send size={12} />}
               <span>{isUploadingMedia ? "Uploading…" : "Post"}</span>
@@ -1550,7 +1550,7 @@ const Sidebar = ({
                 onClick={() => setCallsFilter(tab)}
                 className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize bouncy-pill cursor-pointer transition-colors ${
                   callsFilter === tab
-                    ? "bg-accent-primary text-white"
+                    ? "bg-[var(--mobile-action)] text-white"
                     : "bg-black/[0.04] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-300"
                 }`}
               >

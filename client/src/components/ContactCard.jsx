@@ -115,7 +115,7 @@ const ContactCard = ({ contact, isMine = false }) => {
         >
           <ChatAvatar src={profilePic} name={contactName} />
           {contactUserId && (
-            <div className="absolute -bottom-0.5 -right-0.5 bg-accent-primary text-white p-0.5 rounded-full ring-2 ring-black/20">
+            <div className="absolute -bottom-0.5 -right-0.5 bg-[var(--mobile-action)] text-white p-0.5 rounded-full ring-2 ring-black/20">
               <ShieldCheck size={10} />
             </div>
           )}

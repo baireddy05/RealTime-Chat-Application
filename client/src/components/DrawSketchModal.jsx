@@ -329,7 +329,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               onClick={() => setTool("pen")}
               className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-medium transition-all cursor-pointer ${
                 tool === "pen"
-                  ? "bg-accent-primary text-white shadow-md font-semibold"
+                  ? "bg-[var(--mobile-action)] text-white shadow-md font-semibold"
                   : "text-theme-muted hover:text-theme-main"
               }`}
             >
@@ -341,7 +341,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               onClick={() => setTool("highlighter")}
               className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-medium transition-all cursor-pointer ${
                 tool === "highlighter"
-                  ? "bg-accent-primary text-white shadow-md font-semibold"
+                  ? "bg-[var(--mobile-action)] text-white shadow-md font-semibold"
                   : "text-theme-muted hover:text-theme-main"
               }`}
             >
@@ -353,7 +353,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               onClick={() => setTool("eraser")}
               className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-medium transition-all cursor-pointer ${
                 tool === "eraser"
-                  ? "bg-accent-primary text-white shadow-md font-semibold"
+                  ? "bg-[var(--mobile-action)] text-white shadow-md font-semibold"
                   : "text-theme-muted hover:text-theme-main"
               }`}
             >
@@ -464,7 +464,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               type="button"
               onClick={handleSend}
               disabled={!isCanvasDirty}
-              className="flex items-center gap-2 px-5 py-2 rounded-2xl bg-accent-primary hover:bg-accent-primary/90 text-white text-xs font-semibold shadow-glow active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-all"
+              className="flex items-center gap-2 px-5 py-2 rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white text-xs font-semibold shadow-glow active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-all"
             >
               <Send size={13} />
               <span>Send Sketch</span>

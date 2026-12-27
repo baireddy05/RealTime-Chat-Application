@@ -282,7 +282,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
 
                         <div className="flex items-center gap-2 shrink-0">
                           {isSelected ? (
-                            <div className="w-6 h-6 rounded-full bg-accent-primary text-white flex items-center justify-center">
+                            <div className="w-6 h-6 rounded-full bg-[var(--mobile-action)] text-white flex items-center justify-center">
                               <Check size={14} />
                             </div>
                           ) : (
@@ -292,7 +292,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                                 e.stopPropagation();
                                 handleSelectFriend(friend);
                               }}
-                              className="px-2.5 py-1 rounded-xl text-[11px] font-medium bg-[var(--glass-hover)] hover:bg-accent-primary hover:text-white text-theme-main transition-colors"
+                              className="px-2.5 py-1 rounded-xl text-[11px] font-medium bg-[var(--glass-hover)] hover:bg-[var(--mobile-action)] hover:opacity-90 hover:text-white text-theme-main transition-colors"
                             >
                               Select
                             </button>
@@ -332,7 +332,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                         </div>
 
                         {isSelected ? (
-                          <div className="w-6 h-6 rounded-full bg-accent-primary text-white flex items-center justify-center">
+                          <div className="w-6 h-6 rounded-full bg-[var(--mobile-action)] text-white flex items-center justify-center">
                             <Check size={14} />
                           </div>
                         ) : (
@@ -342,7 +342,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                               e.stopPropagation();
                               handleSelectFriend(user);
                             }}
-                            className="px-2.5 py-1 rounded-xl text-[11px] font-medium bg-[var(--glass-hover)] hover:bg-accent-primary hover:text-white text-theme-main transition-colors"
+                            className="px-2.5 py-1 rounded-xl text-[11px] font-medium bg-[var(--glass-hover)] hover:bg-[var(--mobile-action)] hover:opacity-90 hover:text-white text-theme-main transition-colors"
                           >
                             Select
                           </button>
@@ -361,7 +361,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
               <div className="p-4 rounded-3xl bg-[var(--glass-surface)] border border-[var(--glass-border)] flex flex-col items-center text-center relative overflow-hidden">
                 <div className="w-20 h-20 rounded-3xl overflow-hidden border-2 border-accent-primary/40 shadow-glass mb-3 relative">
                   <span className="person-avatar w-full h-full text-sm shrink-0"><ChatAvatar name={authUser?.username} src={authUser?.profilePic} /></span>
-                  <div className="absolute top-1 right-1 bg-accent-primary text-white p-0.5 rounded-full">
+                  <div className="absolute top-1 right-1 bg-[var(--mobile-action)] text-white p-0.5 rounded-full">
                     <ShieldCheck size={12} />
                   </div>
                 </div>
@@ -471,7 +471,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
               type="button"
               disabled={!customName.trim()}
               onClick={handleCustomSubmit}
-              className="px-5 py-2 text-xs font-semibold rounded-2xl bg-accent-primary hover:bg-accent-primary/90 text-white shadow-md shadow-accent-primary/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-5 py-2 text-xs font-semibold rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white shadow-md shadow-accent-primary/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Send size={13} />
               <span>Send Contact</span>
@@ -481,7 +481,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
               type="button"
               disabled={!selectedContact}
               onClick={handleSendSelected}
-              className="px-5 py-2 text-xs font-semibold rounded-2xl bg-accent-primary hover:bg-accent-primary/90 text-white shadow-md shadow-accent-primary/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-5 py-2 text-xs font-semibold rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white shadow-md shadow-accent-primary/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Send size={13} />
               <span>
