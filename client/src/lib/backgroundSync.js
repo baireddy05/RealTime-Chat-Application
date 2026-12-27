@@ -80,3 +80,16 @@ export async function getPendingNativeChat() {
   }
   return null;
 }
+
+export async function getPendingNativeSettingsTab() {
+  if (!Capacitor.isNativePlatform() || !PulseBackground) return null;
+  try {
+    const res = await PulseBackground.getPendingSettingsTab();
+    if (res && res.tab) {
+      return res.tab;
+    }
+  } catch (e) {
+    console.warn("[Pulse Background Sync] getPendingSettingsTab error:", e);
+  }
+  return null;
+}

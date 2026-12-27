@@ -35,7 +35,7 @@ import { useFriendStore } from "../store/useFriendStore";
 import { usePWAInstall } from "../hooks/usePWAInstall";
 import TypingPulseBackground from "../components/TypingPulseBackground";
 import { useBackHandler, backManager } from "../lib/backNavigation";
-import { getPendingNativeChat } from "../lib/backgroundSync";
+import { getPendingNativeChat, getPendingNativeSettingsTab } from "../lib/backgroundSync";
 
 const MENU_MODALS = [
   SettingsModal,
@@ -296,18 +296,28 @@ const HomePage = () => {
       } catch {}
     };
 
+    const openPendingSettings = async () => {
+      const tab = await getPendingNativeSettingsTab();
+      if (tab && useAuthStore.getState().authUser) {
+        closeOverlays();
+        useChatStore.getState().openSettingsTab(tab);
+      }
+    };
     const openPending = async () => {
+      await openPendingSettings();
       const pending = await getPendingNativeChat();
       if (pending?.chatId && useAuthStore.getState().authUser) {
         openDeepChat(pending.chatType, pending.chatId, pending);
       }
     };
+    window.addEventListener("pulse:pending-settings", openPendingSettings);
     window.addEventListener("pulse:pending-chat", openPending);
     window.addEventListener("pulse:open-chat", closeOverlays);
     window.addEventListener("pulse:open-call-from", closeOverlays);
     consumeParams();
     openPending();
     return () => {
+      window.removeEventListener("pulse:pending-settings", openPendingSettings);
       window.removeEventListener("pulse:pending-chat", openPending);
       window.removeEventListener("pulse:open-chat", closeOverlays);
       window.removeEventListener("pulse:open-call-from", closeOverlays);

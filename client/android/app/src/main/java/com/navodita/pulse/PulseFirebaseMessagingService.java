@@ -40,6 +40,8 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
     private static final String TAG = "PulseFCMService";
     public static final String CHANNEL_MESSAGE_ID = "pulse_v5_messages";
     public static final String CHANNEL_CALL_ID = "pulse_calls_v2";
+    public static final String CHANNEL_UPDATES_ID = "pulse_updates_v1";
+    public static final String UPDATE_NOTIF_TAG = "app_updates";
     private static final String PREF_STACKS = "pulse_msg_stacks";
     private static volatile boolean channelsInitialized = false;
     private static volatile Bitmap cachedCircularLargeIcon = null;
@@ -107,6 +109,23 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
                     callChannel.setSound(ringtoneUri, callAudioAttributes);
                     nm.createNotificationChannel(callChannel);
                 }
+
+                // App updates channel — single replaceable alert, never stacked as chat messages
+                NotificationChannel updatesChannel = nm.getNotificationChannel(CHANNEL_UPDATES_ID);
+                if (updatesChannel == null) {
+                    updatesChannel = new NotificationChannel(
+                        CHANNEL_UPDATES_ID,
+                        "App Updates",
+                        NotificationManager.IMPORTANCE_HIGH
+                    );
+                    updatesChannel.setDescription("Alerts when a new Pulse Chat update is available");
+                    updatesChannel.enableLights(true);
+                    updatesChannel.setLightColor(0xFF00E5FF);
+                    updatesChannel.setShowBadge(true);
+                    updatesChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                    updatesChannel.setSound(defaultSoundUri, audioAttributes);
+                    nm.createNotificationChannel(updatesChannel);
+                }
             }
         }
         channelsInitialized = true;
@@ -117,6 +136,19 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
         if (key == null) return 1;
         int h = key.hashCode() & 0x7fffffff;
         return h == 0 ? 1 : h;
+    }
+
+    public static void cancelUpdateNotification(Context ctx) {
+        if (ctx == null) return;
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.cancel(UPDATE_NOTIF_TAG, safeNotifId("pulse_app_updates"));
+            }
+            clearStackForChat(ctx, UPDATE_NOTIF_TAG);
+        } catch (Exception e) {
+            Log.w(TAG, "cancelUpdateNotification error: " + e.getMessage());
+        }
     }
 
     public static void clearStackForChat(Context ctx, String chatId) {
@@ -176,6 +208,12 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
         }
 
         String type = data != null ? data.get("type") : "message";
+        String chatId = (data != null && data.containsKey("chatId")) ? data.get("chatId") : null;
+
+        if ("update".equals(type) || UPDATE_NOTIF_TAG.equals(chatId)) {
+            handleUpdateNotification(data);
+            return;
+        }
 
         if ("call".equals(type)) {
             long remaining = ringTimeLeft(remoteMessage.getSentTime(), System.currentTimeMillis());
@@ -206,7 +244,6 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
         // Suppress tray notification only when MainActivity is actively resumed in foreground
         // and the user is currently viewing this exact chat. Rely on MainActivity.isAppInForeground
         // rather than disk prefs so killed processes never suppress background notifications.
-        String chatId = (data != null && data.containsKey("chatId")) ? data.get("chatId") : null;
         SharedPreferences activePrefs = getSharedPreferences("pulse_active_chat", Context.MODE_PRIVATE);
         boolean isFg = MainActivity.isAppInForeground;
         String activeId = MainActivity.activeChatId != null ? MainActivity.activeChatId : activePrefs.getString("active_chat_id", null);
@@ -218,6 +255,61 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
         }
 
         handleMessageNotification(remoteMessage, data);
+    }
+
+    private void handleUpdateNotification(Map<String, String> data) {
+        try {
+            ensureNotificationChannel(this);
+            // Clear any legacy stacked "Pulse Chat Update (N messages)" notification first
+            clearStackForChat(this, UPDATE_NOTIF_TAG);
+
+            String title = data != null ? data.get("title") : null;
+            String body = data != null ? data.get("body") : null;
+            if (title == null || title.trim().isEmpty()) title = "Pulse Chat Update";
+            if (body == null || body.trim().isEmpty()) body = "A new update is available. Tap to open Updates.";
+
+            int notifId = safeNotifId("pulse_app_updates");
+
+            Intent launchIntent = new Intent(this, MainActivity.class);
+            launchIntent.setAction(Intent.ACTION_VIEW);
+            launchIntent.setData(Uri.parse("pulse://settings/updates"));
+            launchIntent.setPackage(getPackageName());
+            launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            launchIntent.putExtra("type", "update");
+            launchIntent.putExtra("settingsTab", "updates");
+
+            PendingIntent pendingIntent = PendingIntent.getActivity(
+                this,
+                notifId,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_UPDATES_ID)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
+                .setSmallIcon(R.drawable.ic_stat_pulse)
+                .setColor(0xFF00E5FF)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+
+            Bitmap largeIcon = getNotificationLargeIcon();
+            if (largeIcon != null) {
+                builder.setLargeIcon(largeIcon);
+            }
+
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(UPDATE_NOTIF_TAG, notifId, builder.build());
+                Log.i(TAG, "Displayed replaceable update notification: " + title);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error displaying update notification: " + e.getMessage(), e);
+        }
     }
 
     private void handleMessageNotification(RemoteMessage remoteMessage, Map<String, String> data) {

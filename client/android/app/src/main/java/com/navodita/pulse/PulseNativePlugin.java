@@ -109,6 +109,8 @@ public class PulseNativePlugin extends Plugin {
 
     private static final java.util.concurrent.atomic.AtomicReference<JSObject> pendingChat =
         new java.util.concurrent.atomic.AtomicReference<>();
+    private static final java.util.concurrent.atomic.AtomicReference<String> pendingSettingsTab =
+        new java.util.concurrent.atomic.AtomicReference<>();
 
     static void queueChat(String chatId, String chatType, String senderName) {
         JSObject target = new JSObject();
@@ -118,10 +120,24 @@ public class PulseNativePlugin extends Plugin {
         pendingChat.set(target);
     }
 
+    static void queueSettingsTab(String tab) {
+        pendingSettingsTab.set(tab == null || tab.trim().isEmpty() ? "updates" : tab.trim());
+    }
+
     @PluginMethod
     public void getPendingChat(PluginCall call) {
         JSObject target = pendingChat.getAndSet(null);
         call.resolve(target != null ? target : new JSObject());
+    }
+
+    @PluginMethod
+    public void getPendingSettingsTab(PluginCall call) {
+        String tab = pendingSettingsTab.getAndSet(null);
+        JSObject result = new JSObject();
+        if (tab != null && !tab.isEmpty()) {
+            result.put("tab", tab);
+        }
+        call.resolve(result);
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());

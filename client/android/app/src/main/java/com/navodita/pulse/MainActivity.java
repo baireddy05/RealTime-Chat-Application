@@ -118,16 +118,23 @@ public class MainActivity extends BridgeActivity {
 
     private void handleIntent(Intent intent) {
         if (intent == null) return;
+        String type = intent.getStringExtra("type");
+        String settingsTab = intent.getStringExtra("settingsTab");
         String chatId = intent.getStringExtra("chatId");
         String chatType = intent.getStringExtra("chatType");
         String senderName = intent.getStringExtra("senderName");
 
-        // Inspect Uri data if passed like pulse://chat/user/123?senderName=rithwik or pulse://call/123
+        // Inspect Uri data if passed like pulse://settings/updates, pulse://chat/user/123, or pulse://call/123
         Uri data = intent.getData();
         if (data != null && "pulse".equals(data.getScheme())) {
             java.util.List<String> segments = data.getPathSegments();
             String host = data.getHost();
-            if ("chat".equals(host) && segments != null && segments.size() >= 2) {
+            if ("settings".equals(host)) {
+                settingsTab = (segments != null && !segments.isEmpty() && !segments.get(0).isEmpty())
+                    ? segments.get(0)
+                    : "updates";
+                type = "update";
+            } else if ("chat".equals(host) && segments != null && segments.size() >= 2) {
                 chatType = segments.get(0);
                 chatId = segments.get(1);
                 String qSender = data.getQueryParameter("senderName");
@@ -139,6 +146,22 @@ public class MainActivity extends BridgeActivity {
                 chatId = segments.get(0);
                 senderName = data.getQueryParameter("callerName");
             }
+        }
+
+        if ("update".equals(type) || (settingsTab != null && !settingsTab.isEmpty())
+                || PulseFirebaseMessagingService.UPDATE_NOTIF_TAG.equals(chatId) || "system".equals(chatType)) {
+            String targetTab = (settingsTab != null && !settingsTab.isEmpty()) ? settingsTab : "updates";
+            PulseNativePlugin.queueSettingsTab(targetTab);
+            intent.removeExtra("type");
+            intent.removeExtra("settingsTab");
+            intent.removeExtra("chatId");
+            intent.removeExtra("chatType");
+            intent.removeExtra("senderName");
+            intent.setData(null);
+
+            PulseFirebaseMessagingService.cancelUpdateNotification(this);
+            if (getBridge() != null) getBridge().triggerWindowJSEvent("pulse:pending-settings");
+            return;
         }
 
         String callerId = intent.getStringExtra("callerId");
