@@ -60,7 +60,7 @@ export const SpoilerSpan = memo(({ children }) => {
         setRevealed((prev) => !prev);
       }}
       title={revealed ? "Click to conceal spoiler" : "Spoiler: Click to reveal"}
-      className={`inline-block px-1.5 py-0.5 rounded-lg cursor-pointer transition-all duration-200 select-none mx-0.5 font-medium ${
+      className={`inline-block px-1.5 py-0.5 rounded-lg cursor-pointer transition-[background-color,border-color,color,opacity,transform] duration-200 select-none mx-0.5 font-medium ${
         revealed
           ? "text-inherit shadow-sm"
           : "bg-slate-700/80 dark:bg-slate-800/90 text-transparent blur-[5px] hover:blur-[3px] border border-white/10"

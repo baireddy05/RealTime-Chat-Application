@@ -1113,7 +1113,7 @@ const ChatPane = ({ onBack }) => {
             <button
               type="button"
               onClick={closeSearch}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-95 transition-all shrink-0 cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-95 transition-[background-color,border-color,color,opacity,transform] shrink-0 cursor-pointer"
               title="Close search"
             >
               <span className="material-symbols-outlined text-[20px]">arrow_back</span>
@@ -1767,7 +1767,7 @@ const ChatPane = ({ onBack }) => {
           <button
             type="button"
             onClick={() => setIsScheduledOpen(true)}
-            className="px-2.5 py-0.5 rounded-full bg-accent-primary/15 hover:bg-accent-primary/25 text-accent-primary text-[11px] font-semibold transition-all cursor-pointer"
+            className="px-2.5 py-0.5 rounded-full bg-accent-primary/15 hover:bg-accent-primary/25 text-accent-primary text-[11px] font-semibold transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
           >
             View
           </button>

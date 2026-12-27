@@ -21,8 +21,10 @@ const SignUpPage = () => {
   const [formData, setFormData] = useState({ username: "", email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const { signup, isSigningUp } = useAuthStore();
-  const { theme, toggleTheme } = useThemeStore();
+  const signup = useAuthStore((s) => s.signup);
+  const isSigningUp = useAuthStore((s) => s.isSigningUp);
+  const theme = useThemeStore((s) => s.theme);
+  const toggleTheme = useThemeStore((s) => s.toggleTheme);
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -55,7 +57,7 @@ const SignUpPage = () => {
           <button
             onClick={() => navigate("/welcome")}
             type="button"
-            className="p-2 sm:p-2.5 rounded-full glass-input hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main transition-all active:scale-90 cursor-pointer shadow-sm border border-black/10 dark:border-white/10 flex items-center gap-1.5 text-xs font-semibold"
+            className="p-2 sm:p-2.5 rounded-full glass-input hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main transition-[background-color,border-color,color,opacity,transform] active:scale-90 cursor-pointer shadow-sm border border-black/10 dark:border-white/10 flex items-center gap-1.5 text-xs font-semibold"
             title="Back to Welcome"
           >
             <ArrowLeft size={16} />
@@ -66,7 +68,7 @@ const SignUpPage = () => {
         <div className="pointer-events-auto">
           <button
             onClick={toggleTheme}
-            className="p-2.5 sm:p-3 rounded-full glass-input hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main transition-all active:scale-90 cursor-pointer shadow-sm border border-black/10 dark:border-white/10"
+            className="p-2.5 sm:p-3 rounded-full glass-input hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main transition-[background-color,border-color,color,opacity,transform] active:scale-90 cursor-pointer shadow-sm border border-black/10 dark:border-white/10"
             title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
             type="button"
           >
@@ -121,7 +123,7 @@ const SignUpPage = () => {
                   </div>
                   <input id="username"
                     type="text"
-                    className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all border border-black/10 dark:border-white/10"
+                    className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-[background-color,border-color,color,opacity,transform] border border-black/10 dark:border-white/10"
                     placeholder="johndoe"
                     aria-label="Username"
                     value={formData.username}
@@ -142,7 +144,7 @@ const SignUpPage = () => {
                   </div>
                   <input id="email"
                     type="email"
-                    className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all border border-black/10 dark:border-white/10"
+                    className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-[background-color,border-color,color,opacity,transform] border border-black/10 dark:border-white/10"
                     placeholder="name@example.com"
                     aria-label="Email"
                     value={formData.email}
@@ -163,7 +165,7 @@ const SignUpPage = () => {
                   </div>
                   <input id="password"
                     type={showPassword ? "text" : "password"}
-                    className="w-full pl-11 pr-11 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all border border-black/10 dark:border-white/10"
+                    className="w-full pl-11 pr-11 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-[background-color,border-color,color,opacity,transform] border border-black/10 dark:border-white/10"
                     placeholder="••••••••"
                     aria-label="Password"
                     value={formData.password}
@@ -185,7 +187,7 @@ const SignUpPage = () => {
               <button
                 type="submit"
                 disabled={isSigningUp}
-                className="w-full py-4 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+                className="w-full py-4 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
               >
                 {isSigningUp ? (
                   <>

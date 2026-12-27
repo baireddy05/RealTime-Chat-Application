@@ -164,7 +164,7 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
                 setSelectedCategory('all');
                 setSearchQuery('');
               }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeTab === 'gifs'
                   ? 'bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm'
                   : 'text-theme-muted hover:text-theme-main'
@@ -180,7 +180,7 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
                 setSelectedCategory('all');
                 setSearchQuery('');
               }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeTab === 'stickers'
                   ? 'bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm'
                   : 'text-theme-muted hover:text-theme-main'
@@ -207,7 +207,7 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
               }
             }}
             placeholder={`Search ${activeTab === 'gifs' ? 'GIFs...' : 'animated stickers...'}`}
-            className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-theme-main placeholder:text-theme-muted focus:outline-none focus:ring-1 focus:ring-accent-primary transition-all"
+            className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-theme-main placeholder:text-theme-muted focus:outline-none focus:ring-1 focus:ring-accent-primary transition-[background-color,border-color,color,opacity,transform]"
           />
           {searchQuery && (
             <button
@@ -231,7 +231,7 @@ const GifPicker = ({ onGifSelect, initialTab = 'gifs', hideTopTabs = true }) => 
               setSelectedCategory(cat.id);
               if (searchQuery) setSearchQuery('');
             }}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-all cursor-pointer ${
+            className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,transform] cursor-pointer ${
               selectedCategory === cat.id
                 ? 'bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm'
                 : 'bg-black/5 dark:bg-white/5 text-theme-muted hover:text-theme-main hover:bg-black/10 dark:hover:bg-white/10 border border-black/5 dark:border-white/10'

@@ -304,7 +304,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
             <button
               type="button"
               onClick={handleDownload}
-              className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all cursor-pointer"
+              className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Download Sketch"
             >
               <Download size={16} />
@@ -312,7 +312,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
             <button
               type="button"
               onClick={dismiss}
-              className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all cursor-pointer"
+              className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Close"
             >
               <X size={18} />
@@ -327,7 +327,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
             <button
               type="button"
               onClick={() => setTool("pen")}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-medium transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-medium transition-[background-color,border-color,color,opacity,transform] cursor-pointer ${
                 tool === "pen"
                   ? "bg-[var(--mobile-action)] text-white shadow-md font-semibold"
                   : "text-theme-muted hover:text-theme-main"
@@ -339,7 +339,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
             <button
               type="button"
               onClick={() => setTool("highlighter")}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-medium transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-medium transition-[background-color,border-color,color,opacity,transform] cursor-pointer ${
                 tool === "highlighter"
                   ? "bg-[var(--mobile-action)] text-white shadow-md font-semibold"
                   : "text-theme-muted hover:text-theme-main"
@@ -351,7 +351,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
             <button
               type="button"
               onClick={() => setTool("eraser")}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-medium transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-medium transition-[background-color,border-color,color,opacity,transform] cursor-pointer ${
                 tool === "eraser"
                   ? "bg-[var(--mobile-action)] text-white shadow-md font-semibold"
                   : "text-theme-muted hover:text-theme-main"
@@ -370,7 +370,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
                 key={s.label}
                 type="button"
                 onClick={() => setStrokeSize(s.size)}
-                className={`px-2 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
+                className={`px-2 py-1 rounded-lg text-[11px] font-medium transition-[background-color,border-color,color,opacity,transform] cursor-pointer ${
                   strokeSize === s.size
                     ? "bg-black/10 dark:bg-white/20 text-theme-main font-bold"
                     : "text-theme-muted hover:text-theme-main"
@@ -409,7 +409,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               type="button"
               onClick={undo}
               disabled={history.length <= 1}
-              className="p-1.5 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
+              className="p-1.5 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] disabled:opacity-30 disabled:pointer-events-none transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Undo"
             >
               <RotateCcw size={15} />
@@ -418,7 +418,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               type="button"
               onClick={clearCanvas}
               disabled={!isCanvasDirty}
-              className="p-1.5 rounded-xl text-red-500 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
+              className="p-1.5 rounded-xl text-red-500 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-30 disabled:pointer-events-none transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Clear Canvas"
             >
               <Trash2 size={15} />
@@ -456,7 +456,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
             <button
               type="button"
               onClick={dismiss}
-              className="px-4 py-2 rounded-2xl text-xs font-medium text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all"
+              className="px-4 py-2 rounded-2xl text-xs font-medium text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform]"
             >
               Cancel
             </button>
@@ -464,7 +464,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               type="button"
               onClick={handleSend}
               disabled={!isCanvasDirty}
-              className="flex items-center gap-2 px-5 py-2 rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white text-xs font-semibold shadow-glow active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-all"
+              className="flex items-center gap-2 px-5 py-2 rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white text-xs font-semibold shadow-glow active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-[background-color,border-color,color,opacity,transform]"
             >
               <Send size={13} />
               <span>Send Sketch</span>

@@ -360,14 +360,14 @@ const ThreadDrawer = ({ onClose }) => {
                 onChange={(e) => setReplyText(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={`Reply to @${parentSender}...`}
-                className="w-full bg-[var(--glass-hover)] border border-[var(--glass-border)] focus:border-accent-primary rounded-xl px-3.5 py-2.5 text-xs text-theme-main placeholder-theme-muted outline-none transition-all pr-8"
+                className="w-full bg-[var(--glass-hover)] border border-[var(--glass-border)] focus:border-accent-primary rounded-xl px-3.5 py-2.5 text-xs text-theme-main placeholder-theme-muted outline-none transition-[background-color,border-color,color,opacity,transform] pr-8"
               />
             </div>
 
             <button
               type="submit"
               disabled={!replyText.trim() || isSending}
-              className="p-2.5 rounded-xl bg-[var(--mobile-action)] text-white hover:bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed shadow-md hover:shadow-accent-primary/25 transition-all flex items-center justify-center flex-shrink-0"
+              className="p-2.5 rounded-xl bg-[var(--mobile-action)] text-white hover:bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed shadow-md hover:shadow-accent-primary/25 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center flex-shrink-0"
               title="Send reply"
             >
               {isSending ? (

@@ -456,7 +456,7 @@ export default function KeystrokePreview({
             />
             <span
               aria-hidden="true"
-              className={`w-1.5 h-1.5 rounded-full shrink-0 transition-all duration-200 ${
+              className={`w-1.5 h-1.5 rounded-full shrink-0 transition-[background-color,border-color,color,opacity,transform] duration-200 ${
                 isActive && enabled ? "scale-125 opacity-95" : "scale-90 opacity-30"
               }`}
               style={{

@@ -54,8 +54,11 @@ const ForgotPasswordPage = () => {
   const [hasSmtp, setHasSmtp] = useState(true);
   const [copiedToast, setCopiedToast] = useState("");
 
-  const { requestPasswordResetOtp, verifyPasswordResetOtp, resetPasswordWithOtp } = useAuthStore();
-  const { theme, toggleTheme } = useThemeStore();
+  const requestPasswordResetOtp = useAuthStore((s) => s.requestPasswordResetOtp);
+  const verifyPasswordResetOtp = useAuthStore((s) => s.verifyPasswordResetOtp);
+  const resetPasswordWithOtp = useAuthStore((s) => s.resetPasswordWithOtp);
+  const theme = useThemeStore((s) => s.theme);
+  const toggleTheme = useThemeStore((s) => s.toggleTheme);
   const navigate = useNavigate();
 
   // Handle 1-click clipboard copy from email link
@@ -219,7 +222,7 @@ const ForgotPasswordPage = () => {
         <div className="pointer-events-auto">
           <Link
             to="/login"
-            className="p-2 sm:p-2.5 rounded-full glass-input hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main transition-all active:scale-90 cursor-pointer shadow-sm border border-black/10 dark:border-white/10 flex items-center gap-1.5 text-xs font-semibold"
+            className="p-2 sm:p-2.5 rounded-full glass-input hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main transition-[background-color,border-color,color,opacity,transform] active:scale-90 cursor-pointer shadow-sm border border-black/10 dark:border-white/10 flex items-center gap-1.5 text-xs font-semibold"
             title="Back to Sign In"
           >
             <ArrowLeft size={16} />
@@ -230,7 +233,7 @@ const ForgotPasswordPage = () => {
         <div className="pointer-events-auto">
           <button
             onClick={toggleTheme}
-            className="p-2.5 sm:p-3 rounded-full glass-input hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main transition-all active:scale-90 cursor-pointer shadow-sm border border-black/10 dark:border-white/10"
+            className="p-2.5 sm:p-3 rounded-full glass-input hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main transition-[background-color,border-color,color,opacity,transform] active:scale-90 cursor-pointer shadow-sm border border-black/10 dark:border-white/10"
             title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
             type="button"
           >
@@ -266,7 +269,7 @@ const ForgotPasswordPage = () => {
                 {[1, 2, 3].map((s) => (
                   <div key={s} aria-current={step === s ? "step" : undefined} className="flex items-center flex-1 last:flex-none">
                     <div
-                      className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs transition-all ${
+                      className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs transition-[background-color,border-color,color,opacity,transform] ${
                         step === s
                           ? "bg-[var(--mobile-action)] text-white font-bold scale-105"
                           : step > s
@@ -278,7 +281,7 @@ const ForgotPasswordPage = () => {
                     </div>
                     {s < 3 && (
                       <div
-                        className={`h-[2px] flex-1 mx-2 transition-all ${
+                        className={`h-[2px] flex-1 mx-2 transition-[background-color,border-color,color,opacity,transform] ${
                           step > s ? "bg-emerald-400/50" : "bg-white/10 dark:bg-white/5"
                         }`}
                       />
@@ -325,7 +328,7 @@ const ForgotPasswordPage = () => {
                       </div>
                       <input id="reset-account"
                         type="text"
-                        className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all border border-black/10 dark:border-white/10"
+                        className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-[background-color,border-color,color,opacity,transform] border border-black/10 dark:border-white/10"
                         placeholder="name@example.com or username"
                         value={identifier}
                         onChange={(e) => setIdentifier(e.target.value)}
@@ -339,7 +342,7 @@ const ForgotPasswordPage = () => {
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full py-4 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+                    className="w-full py-4 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
                   >
                     {isLoading ? (
                       <>
@@ -392,7 +395,7 @@ const ForgotPasswordPage = () => {
                           onClick={() => {
                             setOtpDigits(devOtp.split(""));
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold text-[11px] transition-all cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold text-[11px] transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
                         >
                           Auto-fill
                         </button>
@@ -422,7 +425,7 @@ const ForgotPasswordPage = () => {
                         value={digit}
                         onChange={(e) => handleOtpChange(idx, e.target.value)}
                         onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        className="w-12 h-14 sm:w-14 sm:h-16 text-center text-2xl font-extrabold rounded-2xl glass-input text-theme-main focus:outline-none focus:ring-2 focus:ring-accent-primary/40 focus:border-accent-primary border border-black/10 dark:border-white/10 transition-all selection:bg-transparent"
+                        className="w-12 h-14 sm:w-14 sm:h-16 text-center text-2xl font-extrabold rounded-2xl glass-input text-theme-main focus:outline-none focus:ring-2 focus:ring-accent-primary/40 focus:border-accent-primary border border-black/10 dark:border-white/10 transition-[background-color,border-color,color,opacity,transform] selection:bg-transparent"
                       />
                     ))}
                   </div>
@@ -443,7 +446,7 @@ const ForgotPasswordPage = () => {
                   <button
                     type="submit"
                     disabled={isLoading || otpDigits.join("").length !== 6}
-                    className="w-full py-4 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full py-4 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading ? (
                       <>
@@ -512,7 +515,7 @@ const ForgotPasswordPage = () => {
                       </div>
                       <input
                         id="reset-new-password" type={showPassword ? "text" : "password"}
-                        className="w-full pl-11 pr-11 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all border border-black/10 dark:border-white/10"
+                        className="w-full pl-11 pr-11 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-[background-color,border-color,color,opacity,transform] border border-black/10 dark:border-white/10"
                         placeholder="At least 6 characters"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
@@ -542,7 +545,7 @@ const ForgotPasswordPage = () => {
                       </div>
                       <input
                         id="reset-confirm-password" type={showConfirmPassword ? "text" : "password"}
-                        className="w-full pl-11 pr-11 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all border border-black/10 dark:border-white/10"
+                        className="w-full pl-11 pr-11 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-[background-color,border-color,color,opacity,transform] border border-black/10 dark:border-white/10"
                         placeholder="Re-enter your password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
@@ -578,7 +581,7 @@ const ForgotPasswordPage = () => {
                   <button
                     type="submit"
                     disabled={isLoading || !newPassword || newPassword !== confirmPassword || newPassword.length < 6}
-                    className="w-full py-4 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+                    className="w-full py-4 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
                   >
                     {isLoading ? (
                       <>
@@ -611,7 +614,7 @@ const ForgotPasswordPage = () => {
                 <button
                   type="button"
                   onClick={() => navigate("/login")}
-                  className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-accent-primary to-emerald-400 text-black font-extrabold text-sm shadow-[0_4px_25px_rgba(0,240,255,0.3)] active:scale-[0.98] hover:brightness-105 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-accent-primary to-emerald-400 text-black font-extrabold text-sm shadow-[0_4px_25px_rgba(0,240,255,0.3)] active:scale-[0.98] hover:brightness-105 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>Sign In with New Password</span>
                 </button>

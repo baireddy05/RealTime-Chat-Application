@@ -13,7 +13,12 @@ export default function IncomingCallModal() {
 }
 
 function Incoming() {
-  const { peerUser, callType, isAnswering, answerCall, rejectCall, rejectCallWithMessage } = useCallStore();
+  const peerUser = useCallStore((s) => s.peerUser);
+  const callType = useCallStore((s) => s.callType);
+  const isAnswering = useCallStore((s) => s.isAnswering);
+  const answerCall = useCallStore((s) => s.answerCall);
+  const rejectCall = useCallStore((s) => s.rejectCall);
+  const rejectCallWithMessage = useCallStore((s) => s.rejectCallWithMessage);
   const [showReplies, setShowReplies] = useState(false);
   const name = peerUser.name || peerUser.username || "Pulse User";
   const video = callType === "video";

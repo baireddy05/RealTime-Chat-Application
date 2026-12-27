@@ -264,7 +264,7 @@ const AudioMessagePlayer = ({ audioUrl }) => {
 
   return (
     <div
-      className="flex items-center gap-3 p-3 rounded-2xl min-w-[270px] sm:min-w-[300px] max-w-[340px] select-none shadow-sm transition-all border text-current"
+      className="flex items-center gap-3 p-3 rounded-2xl min-w-[270px] sm:min-w-[300px] max-w-[340px] select-none shadow-sm transition-[background-color,border-color,color,opacity,transform] border text-current"
       style={{
         backgroundImage: "var(--bubble-polish)",
         backgroundColor: "color-mix(in srgb, currentColor 6%, transparent)",
@@ -353,7 +353,7 @@ const AudioMessagePlayer = ({ audioUrl }) => {
             <button
               type="button"
               onClick={toggleSpeed}
-              className="text-[9.5px] font-bold px-2 py-0.5 rounded-full transition-all active:scale-95 text-current border"
+              className="text-[9.5px] font-bold px-2 py-0.5 rounded-full transition-[background-color,border-color,color,opacity,transform] active:scale-95 text-current border"
               style={{
                 backgroundColor: "color-mix(in srgb, currentColor 12%, transparent)",
                 borderColor: "color-mix(in srgb, currentColor 20%, transparent)",

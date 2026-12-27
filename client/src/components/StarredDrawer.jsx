@@ -92,7 +92,7 @@ const StarredDrawer = ({ onClose, onJumpToMessage }) => {
               return (
                 <div
                   key={msg._id}
-                  className="bg-[var(--glass-panel)] rounded-2xl p-3.5 border border-[var(--glass-border)] shadow-sm hover:border-accent-primary/40 hover:shadow-glass transition-all group"
+                  className="bg-[var(--glass-panel)] rounded-2xl p-3.5 border border-[var(--glass-border)] shadow-sm hover:border-accent-primary/40 hover:shadow-glass transition-[background-color,border-color,color,opacity,transform] group"
                 >
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span className="text-xs font-semibold text-accent-primary truncate">{sender}</span>

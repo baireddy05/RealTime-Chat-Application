@@ -186,7 +186,7 @@ const SetStatusModal = ({ onClose }) => {
                   key={preset.title} aria-pressed={isSelected}
                   type="button"
                   onClick={() => handleSelectPreset(preset)}
-                  className={`text-left p-3 rounded-2xl transition-all flex flex-col justify-between gap-1.5 border group ${
+                  className={`text-left p-3 rounded-2xl transition-[background-color,border-color,color,opacity,transform] flex flex-col justify-between gap-1.5 border group ${
                     isSelected
                       ? "bg-zinc-900 text-white dark:bg-white/15 dark:text-white border-zinc-900 dark:border-white/30 ring-1 ring-zinc-900/30 dark:ring-white/40 shadow-lg"
                       : "bg-black/[0.03] hover:bg-black/[0.06] dark:bg-white/[0.03] dark:hover:bg-white/[0.07] text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white border-black/5 dark:border-white/10 shadow-sm"
@@ -237,7 +237,7 @@ const SetStatusModal = ({ onClose }) => {
               type="button"
               onClick={handleSave}
               disabled={isSaving}
-              className="px-6 py-2.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 active:scale-95 shadow-md transition-all text-xs disabled:opacity-50"
+              className="px-6 py-2.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 active:scale-95 shadow-md transition-[background-color,border-color,color,opacity,transform] text-xs disabled:opacity-50"
             >
               {isSaving ? "Saving..." : "Save Status"}
             </button>

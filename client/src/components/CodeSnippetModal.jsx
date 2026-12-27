@@ -150,7 +150,7 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
           <button
             type="button"
             onClick={dismiss}
-            className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all cursor-pointer shrink-0"
+            className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] cursor-pointer shrink-0"
             title="Close"
           >
             <X size={18} />
@@ -242,7 +242,7 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
             <button
               type="button"
               onClick={dismiss}
-              className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-2xl text-xs font-medium text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all text-center"
+              className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-2xl text-xs font-medium text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] text-center"
             >
               Cancel
             </button>
@@ -250,7 +250,7 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
               type="button"
               onClick={handleSend}
               disabled={!code.trim()}
-              className="flex-[2] sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 sm:py-2 rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white text-xs font-semibold shadow-glow active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-all whitespace-nowrap"
+              className="flex-[2] sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 sm:py-2 rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white text-xs font-semibold shadow-glow active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-[background-color,border-color,color,opacity,transform] whitespace-nowrap"
             >
               <Send size={13} />
               <span>Send Snippet</span>

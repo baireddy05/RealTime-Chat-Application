@@ -5,7 +5,8 @@ import PulseBackdrop from "../components/PulseBackdrop";
 import PulseLogo from "../components/PulseLogo";
 
 export default function WelcomePage() {
-  const { theme, toggleTheme } = useThemeStore();
+  const theme = useThemeStore((s) => s.theme);
+  const toggleTheme = useThemeStore((s) => s.toggleTheme);
   const dark = theme === "dark";
 
   return (

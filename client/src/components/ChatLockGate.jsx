@@ -187,7 +187,7 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
         {[0, 1, 2, 3].map((i) => (
           <span
             key={i}
-            className={`w-3.5 h-3.5 rounded-full border transition-all ${
+            className={`w-3.5 h-3.5 rounded-full border transition-[background-color,border-color,color,opacity,transform] ${
               i < pin.length
                 ? "bg-accent-primary border-accent-primary scale-110"
                 : "border-[var(--glass-border)] bg-transparent"
@@ -203,7 +203,7 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
             key={d}
             type="button"
             onClick={() => pressDigit(d)}
-            className="h-12 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] text-lg font-semibold text-theme-main hover:bg-[var(--glass-active)] active:scale-95 transition-all touch-manipulation"
+            className="h-12 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] text-lg font-semibold text-theme-main hover:bg-[var(--glass-active)] active:scale-95 transition-[background-color,border-color,color,opacity,transform] touch-manipulation"
           >
             {d}
           </button>
@@ -212,14 +212,14 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
         <button
           type="button"
           onClick={() => pressDigit("0")}
-          className="h-12 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] text-lg font-semibold text-theme-main hover:bg-[var(--glass-active)] active:scale-95 transition-all touch-manipulation"
+          className="h-12 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] text-lg font-semibold text-theme-main hover:bg-[var(--glass-active)] active:scale-95 transition-[background-color,border-color,color,opacity,transform] touch-manipulation"
         >
           0
         </button>
         <button
           type="button"
           onClick={backspace}
-          className="h-12 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] text-theme-muted hover:text-theme-main active:scale-95 transition-all flex items-center justify-center touch-manipulation"
+          className="h-12 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] text-theme-muted hover:text-theme-main active:scale-95 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center touch-manipulation"
           title="Backspace"
         >
           <Delete size={18} />

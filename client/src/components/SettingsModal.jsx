@@ -149,7 +149,7 @@ const ChatLockSettings = () => {
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="px-4 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-all"
+          className="px-4 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 disabled:opacity-50 transition-[background-color,border-color,color,opacity,transform]"
         >
           {saving ? "Saving…" : pinSet ? "Change PIN" : "Set PIN"}
         </button>
@@ -310,21 +310,19 @@ const SettingsModal = ({ onClose, layerRef }) => {
   const customCount = Object.keys(customVars || {}).length;
   const authUser = useAuthStore(s => s.authUser);
   const updateProfile = useAuthStore(s => s.updateProfile);
-  const {
-    nativeVersion,
-    nativeBuild,
-    otaVersion,
-    checking: checkingUpdates,
-    otaDownloading,
-    otaProgress,
-    otaReadyBundle,
-    apkUpdate,
-    apkDownloading,
-    apkProgress,
-    permissionRequired,
-    statusText: updateStatusText,
-    error: updateError,
-  } = useAppUpdateStore();
+  const nativeVersion = useAppUpdateStore((s) => s.nativeVersion);
+  const nativeBuild = useAppUpdateStore((s) => s.nativeBuild);
+  const otaVersion = useAppUpdateStore((s) => s.otaVersion);
+  const checkingUpdates = useAppUpdateStore((s) => s.checking);
+  const otaDownloading = useAppUpdateStore((s) => s.otaDownloading);
+  const otaProgress = useAppUpdateStore((s) => s.otaProgress);
+  const otaReadyBundle = useAppUpdateStore((s) => s.otaReadyBundle);
+  const apkUpdate = useAppUpdateStore((s) => s.apkUpdate);
+  const apkDownloading = useAppUpdateStore((s) => s.apkDownloading);
+  const apkProgress = useAppUpdateStore((s) => s.apkProgress);
+  const permissionRequired = useAppUpdateStore((s) => s.permissionRequired);
+  const updateStatusText = useAppUpdateStore((s) => s.statusText);
+  const updateError = useAppUpdateStore((s) => s.error);
 
   const [activeTab, setActiveTab] = useState("appearance");
   const [previewVisible, setPreviewVisible] = useState(true);
@@ -601,7 +599,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                   <button
                     type="button"
                     onClick={() => setPreviewMobileOpen(true)}
-                    className="lg:hidden text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 hover:opacity-90 transition-all"
+                    className="lg:hidden text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 hover:opacity-90 transition-[background-color,border-color,color,opacity,transform]"
                   >
                     Open preview
                   </button>
@@ -679,7 +677,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                           <span className="text-[11px] text-zinc-500 block truncate">{t.tagline}</span>
                         </span>
                         <span
-                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-all ${
+                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity,transform] ${
                             isActive
                               ? "border-[var(--mobile-action)] bg-[var(--mobile-action)] text-white"
                               : "border-black/15 dark:border-white/15"
@@ -836,7 +834,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                                 setTypingShockwavesEnabled(true);
                               }
                             }}
-                            className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all active:scale-[0.98] cursor-pointer ${
+                            className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-[background-color,border-color,color,opacity,transform] active:scale-[0.98] cursor-pointer ${
                               isSelected && typingShockwavesEnabled
                                 ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/35"
                                 : "border-black/5 dark:border-white/5 hover:border-black/15 dark:hover:border-white/15 bg-black/[0.015] dark:bg-white/[0.02]"
@@ -900,7 +898,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                                 setTypingHapticsMode(mode.id);
                                 if (mode.id !== "off") triggerHaptic("tick", { webDuration: 0 });
                               }}
-                              className={`flex items-start justify-between gap-2 p-2.5 rounded-xl border text-left transition-all bouncy-card cursor-pointer ${
+                              className={`flex items-start justify-between gap-2 p-2.5 rounded-xl border text-left transition-[background-color,border-color,color,opacity,transform] bouncy-card cursor-pointer ${
                                 active
                                   ? "border-accent-primary bg-accent-primary/10 ring-1 ring-accent-primary/35"
                                   : "border-black/5 dark:border-white/5 hover:border-black/15 dark:hover:border-white/15 bg-black/[0.015] dark:bg-white/[0.02]"
@@ -1053,7 +1051,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                 {!notificationsAllowed ? (
                   <button
                     onClick={handleRequestNotification}
-                    className="text-xs font-bold px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 hover:opacity-90 active:scale-95 transition-all shadow-sm shrink-0"
+                    className="text-xs font-bold px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 hover:opacity-90 active:scale-95 transition-[background-color,border-color,color,opacity,transform] shadow-sm shrink-0"
                   >
                     Enable
                   </button>
@@ -1091,7 +1089,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                 ) : (
                   <button
                     onClick={handleEnablePush}
-                    className="text-xs font-bold px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 hover:opacity-90 active:scale-95 transition-all shadow-sm shrink-0"
+                    className="text-xs font-bold px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 hover:opacity-90 active:scale-95 transition-[background-color,border-color,color,opacity,transform] shadow-sm shrink-0"
                   >
                     Enable
                   </button>
@@ -1165,7 +1163,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                     type="button"
                     disabled={checkingUpdates || apkDownloading || otaDownloading}
                     onClick={() => checkForAppUpdates({ force: true, silent: false })}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-[11px] font-bold hover:opacity-90 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-[11px] font-bold hover:opacity-90 active:scale-95 disabled:opacity-50 transition-[background-color,border-color,color,opacity,transform] shrink-0 cursor-pointer"
                   >
                     <RefreshCw size={12} className={checkingUpdates ? "animate-spin" : ""} />
                     <span>{checkingUpdates ? "Checking..." : "Check Now"}</span>
@@ -1303,7 +1301,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
           </div>
           <button
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 active:scale-95 transition-all shadow-md cursor-pointer"
+            className="px-5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 active:scale-95 transition-[background-color,border-color,color,opacity,transform] shadow-md cursor-pointer"
           >
             Done
           </button>
@@ -1336,7 +1334,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
             <div className="flex items-center justify-end px-4 py-3 border-t border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
               <button
                 onClick={() => setPreviewMobileOpen(false)}
-                className="px-5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 active:scale-95 transition-all shadow-md cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 active:scale-95 transition-[background-color,border-color,color,opacity,transform] shadow-md cursor-pointer"
               >
                 Close
               </button>

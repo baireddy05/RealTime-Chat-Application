@@ -16,8 +16,9 @@ const CreateGroupModal = ({ onClose }) => {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  const { friends } = useFriendStore();
-  const { createRoom, setSelectedChat } = useChatStore();
+  const friends = useFriendStore((s) => s.friends);
+  const createRoom = useChatStore((s) => s.createRoom);
+  const setSelectedChat = useChatStore((s) => s.setSelectedChat);
 
   const toggleMember = (userId) => {
     if (selectedMembers.includes(userId)) {
@@ -119,7 +120,7 @@ const CreateGroupModal = ({ onClose }) => {
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="off"
                 enterKeyHint="next"
-                className="w-full rounded-2xl pl-10 pr-3 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 border border-black/10 dark:border-white/10 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-all bg-black/[0.03] dark:bg-white/5"
+                className="w-full rounded-2xl pl-10 pr-3 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 border border-black/10 dark:border-white/10 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-[background-color,border-color,color,opacity,transform] bg-black/[0.03] dark:bg-white/5"
               />
             </div>
           </div>
@@ -133,7 +134,7 @@ const CreateGroupModal = ({ onClose }) => {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
-              className="w-full rounded-2xl px-3 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 border border-black/10 dark:border-white/10 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-all resize-none bg-black/[0.03] dark:bg-white/5"
+              className="w-full rounded-2xl px-3 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 border border-black/10 dark:border-white/10 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-[background-color,border-color,color,opacity,transform] resize-none bg-black/[0.03] dark:bg-white/5"
             />
           </div>
 
@@ -178,7 +179,7 @@ const CreateGroupModal = ({ onClose }) => {
                       </div>
 
                       <div
-                        className={`w-5 h-5 rounded-lg flex items-center justify-center border transition-all ${
+                        className={`w-5 h-5 rounded-lg flex items-center justify-center border transition-[background-color,border-color,color,opacity,transform] ${
                           isChecked
                             ? "bg-zinc-900 border-zinc-900 text-white dark:bg-white dark:border-white dark:text-black font-bold shadow-sm"
                             : "border-black/20 bg-black/5 dark:border-white/20 dark:bg-white/5"
@@ -205,7 +206,7 @@ const CreateGroupModal = ({ onClose }) => {
             <button
               type="submit" form="create-group"
               disabled={isLoading || !name.trim()}
-              className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 dark:text-black dark:bg-white dark:hover:bg-zinc-200 shadow-md transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+              className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 dark:text-black dark:bg-white dark:hover:bg-zinc-200 shadow-md transition-[background-color,border-color,color,opacity,transform] active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
             >
               {isLoading ? <Loader size={14} className="animate-spin text-white dark:text-black" /> : <Users size={14} />}
               <span>Create Group</span>

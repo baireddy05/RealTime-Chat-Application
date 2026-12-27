@@ -398,7 +398,7 @@ const HomePage = () => {
       {/* 2. Zone 1: Slim Activity Rail (Floating Island: 64px width on md+) */}
       {!compact && <ActivityRail
         user={authUser}
-        className="hidden md:flex w-16 h-full flex-col items-center justify-between py-3.5 z-40 glass-panel rounded-2xl md:rounded-3xl border border-[var(--glass-border)] border-t-[var(--glass-border-top)] shadow-glass shrink-0 transition-all duration-200"
+        className="hidden md:flex w-16 h-full flex-col items-center justify-between py-3.5 z-40 glass-panel rounded-2xl md:rounded-3xl border border-[var(--glass-border)] border-t-[var(--glass-border-top)] shadow-glass shrink-0 transition-[background-color,border-color,color,opacity,transform] duration-200"
       >
         {/* Top: Pulse Glowing Monogram */}
         <div className="flex flex-col items-center gap-4">
@@ -578,7 +578,7 @@ const HomePage = () => {
         <div className="absolute -left-2.5 -right-2.5 top-0 bottom-0 cursor-col-resize flex items-center justify-center">
           {/* Visual Vertical Grip Line / Pill */}
           <div
-            className={`w-1 rounded-full transition-all duration-200 ${
+            className={`w-1 rounded-full transition-[background-color,border-color,color,opacity,transform] duration-200 ${
               isResizing
                 ? "bg-zinc-900 dark:bg-white h-24 shadow-[0_0_12px_rgba(0,0,0,0.3)] dark:shadow-[0_0_12px_rgba(255,255,255,0.5)] scale-125"
                 : "bg-transparent group-hover:bg-zinc-400/60 dark:group-hover:bg-white/50 h-14 group-hover:h-20"

@@ -8,16 +8,14 @@ import { imageSnippet } from "../lib/attachments";
 import { useBackHandler } from "../lib/backNavigation";
 
 const ScheduledMessagesModal = ({ isOpen, onClose }) => {
-  const {
-    selectedChat,
-    scheduledMessages,
-    getScheduledMessages,
-    cancelScheduledMessage,
-    reminders,
-    getReminders,
-    cancelReminder,
-    jumpToMessage,
-  } = useChatStore();
+  const selectedChat = useChatStore((s) => s.selectedChat);
+  const scheduledMessages = useChatStore((s) => s.scheduledMessages);
+  const getScheduledMessages = useChatStore((s) => s.getScheduledMessages);
+  const cancelScheduledMessage = useChatStore((s) => s.cancelScheduledMessage);
+  const reminders = useChatStore((s) => s.reminders);
+  const getReminders = useChatStore((s) => s.getReminders);
+  const cancelReminder = useChatStore((s) => s.cancelReminder);
+  const jumpToMessage = useChatStore((s) => s.jumpToMessage);
   const [loading, setLoading] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
   const [tab, setTab] = useState("scheduled");
@@ -112,7 +110,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-[background-color,border-color,color,opacity,transform] ${
                 tab === t.id
                   ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30"
                   : "text-theme-muted hover:text-theme-main border border-transparent"
@@ -136,7 +134,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
               reminders.map((r) => (
                 <div
                   key={r._id}
-                  className={`p-3.5 rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)] flex items-start justify-between gap-3 group hover:border-accent-primary/40 transition-all ${r.isSent ? "opacity-60" : ""}`}
+                  className={`p-3.5 rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)] flex items-start justify-between gap-3 group hover:border-accent-primary/40 transition-[background-color,border-color,color,opacity,transform] ${r.isSent ? "opacity-60" : ""}`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-[11px] text-accent-primary font-medium mb-1">
@@ -151,7 +149,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
                     {!r.isSent && r.messageId && (
                       <button
                         onClick={() => handleJump(r)}
-                        className="p-2 rounded-xl text-theme-muted/70 hover:text-accent-primary hover:bg-accent-primary/15 transition-all"
+                        className="p-2 rounded-xl text-theme-muted/70 hover:text-accent-primary hover:bg-accent-primary/15 transition-[background-color,border-color,color,opacity,transform]"
                         title="Jump to message"
                       >
                         <ExternalLink size={14} />
@@ -160,7 +158,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
                     <button
                       onClick={() => handleCancelReminder(r._id)}
                       disabled={cancellingId === r._id}
-                      className="p-2 rounded-xl text-theme-muted/70 hover:text-red-400 hover:bg-red-500/15 transition-all"
+                      className="p-2 rounded-xl text-theme-muted/70 hover:text-red-400 hover:bg-red-500/15 transition-[background-color,border-color,color,opacity,transform]"
                       title="Delete reminder"
                     >
                       {cancellingId === r._id ? (
@@ -190,7 +188,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
             scheduledMessages.map((msg) => (
               <div
                 key={msg._id}
-                className="p-3.5 rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)] flex items-start justify-between gap-3 group hover:border-accent-primary/40 transition-all"
+                className="p-3.5 rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)] flex items-start justify-between gap-3 group hover:border-accent-primary/40 transition-[background-color,border-color,color,opacity,transform]"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-[11px] text-accent-primary font-medium mb-1">
@@ -204,7 +202,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
                 <button
                   onClick={() => handleCancel(msg._id)}
                   disabled={cancellingId === msg._id}
-                  className="p-2 rounded-xl text-theme-muted/70 hover:text-red-400 hover:bg-red-500/15 transition-all flex-shrink-0"
+                  className="p-2 rounded-xl text-theme-muted/70 hover:text-red-400 hover:bg-red-500/15 transition-[background-color,border-color,color,opacity,transform] flex-shrink-0"
                   title="Cancel scheduled send"
                 >
                   {cancellingId === msg._id ? (
@@ -222,7 +220,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
         <div className="px-5 py-3 border-t border-[var(--glass-border)] flex justify-end">
           <button
             onClick={dismiss}
-            className="px-4 py-1.5 rounded-xl bg-[var(--mobile-action)] text-white text-[12px] font-medium hover:bg-[var(--mobile-action)] hover:opacity-90 transition-all shadow"
+            className="px-4 py-1.5 rounded-xl bg-[var(--mobile-action)] text-white text-[12px] font-medium hover:bg-[var(--mobile-action)] hover:opacity-90 transition-[background-color,border-color,color,opacity,transform] shadow"
           >
             Close
           </button>

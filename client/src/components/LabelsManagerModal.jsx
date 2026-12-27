@@ -6,7 +6,10 @@ import { useChatStore } from "../store/useChatStore";
 import { useBackHandler } from "../lib/backNavigation";
 
 const LabelsManagerModal = ({ onClose }) => {
-  const { labels, getLabels, createLabel, deleteLabel } = useChatStore();
+  const labels = useChatStore((s) => s.labels);
+  const getLabels = useChatStore((s) => s.getLabels);
+  const createLabel = useChatStore((s) => s.createLabel);
+  const deleteLabel = useChatStore((s) => s.deleteLabel);
   const [name, setName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");

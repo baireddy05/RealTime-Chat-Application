@@ -21,8 +21,12 @@ import { useBackHandler } from "../lib/backNavigation";
 import { normalizeLegacyBio } from "../lib/bio";
 
 const ContactModal = ({ isOpen, onClose, onSendContact }) => {
-  const { authUser, onlineUsers } = useAuthStore();
-  const { friends, searchResults, searchUsers, getFriends } = useFriendStore();
+  const authUser = useAuthStore((s) => s.authUser);
+  const onlineUsers = useAuthStore((s) => s.onlineUsers);
+  const friends = useFriendStore((s) => s.friends);
+  const searchResults = useFriendStore((s) => s.searchResults);
+  const searchUsers = useFriendStore((s) => s.searchUsers);
+  const getFriends = useFriendStore((s) => s.getFriends);
 
   const [activeTab, setActiveTab] = useState("friends"); // "friends" | "myCard" | "custom"
   const [searchQuery, setSearchQuery] = useState("");
@@ -170,7 +174,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
               setActiveTab("friends");
               setSelectedContact(null);
             }}
-            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-[background-color,border-color,color,opacity,transform] cursor-pointer ${
               activeTab === "friends"
                 ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm"
                 : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
@@ -186,7 +190,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
               setActiveTab("myCard");
               handleSelectMyCard();
             }}
-            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-[background-color,border-color,color,opacity,transform] cursor-pointer ${
               activeTab === "myCard"
                 ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm"
                 : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
@@ -202,7 +206,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
               setActiveTab("custom");
               setSelectedContact(null);
             }}
-            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-[background-color,border-color,color,opacity,transform] cursor-pointer ${
               activeTab === "custom"
                 ? "bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] shadow-sm"
                 : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
@@ -258,7 +262,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                       <div
                         key={friend._id}
                         onClick={() => handleSelectFriend(friend)}
-                        className={`flex items-center justify-between p-2.5 rounded-2xl cursor-pointer transition-all border ${
+                        className={`flex items-center justify-between p-2.5 rounded-2xl cursor-pointer transition-[background-color,border-color,color,opacity,transform] border ${
                           isSelected
                             ? "bg-accent-primary/15 border-accent-primary/50 shadow-sm"
                             : "bg-[var(--glass-surface)] border-transparent hover:border-[var(--glass-border)] hover:bg-[var(--glass-hover)]"
@@ -317,7 +321,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
                       <div
                         key={user._id}
                         onClick={() => handleSelectFriend(user)}
-                        className={`flex items-center justify-between p-2.5 rounded-2xl cursor-pointer transition-all border ${
+                        className={`flex items-center justify-between p-2.5 rounded-2xl cursor-pointer transition-[background-color,border-color,color,opacity,transform] border ${
                           isSelected
                             ? "bg-accent-primary/15 border-accent-primary/50 shadow-sm"
                             : "bg-[var(--glass-surface)] border-transparent hover:border-[var(--glass-border)] hover:bg-[var(--glass-hover)]"
@@ -471,7 +475,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
               type="button"
               disabled={!customName.trim()}
               onClick={handleCustomSubmit}
-              className="px-5 py-2 text-xs font-semibold rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white shadow-md shadow-accent-primary/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-5 py-2 text-xs font-semibold rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white shadow-md shadow-accent-primary/25 disabled:opacity-40 disabled:cursor-not-allowed transition-[background-color,border-color,color,opacity,transform] flex items-center gap-1.5 cursor-pointer"
             >
               <Send size={13} />
               <span>Send Contact</span>
@@ -481,7 +485,7 @@ const ContactModal = ({ isOpen, onClose, onSendContact }) => {
               type="button"
               disabled={!selectedContact}
               onClick={handleSendSelected}
-              className="px-5 py-2 text-xs font-semibold rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white shadow-md shadow-accent-primary/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-5 py-2 text-xs font-semibold rounded-2xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white shadow-md shadow-accent-primary/25 disabled:opacity-40 disabled:cursor-not-allowed transition-[background-color,border-color,color,opacity,transform] flex items-center gap-1.5 cursor-pointer"
             >
               <Send size={13} />
               <span>

@@ -26,13 +26,23 @@ const formatEventTime = (d) => {
 const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
   const { panelRef, dismiss } = usePanelMotion(onClose);
   useBackHandler(true, dismiss, "group-info-modal");
-  const { authUser, onlineUsers } = useAuthStore();
-  const {
-    updateGroupInfo, kickGroupMember, toggleGroupAdmin, addGroupMembers,
-    createInviteCode, revokeInviteCode, leaveGroup, deleteGroup,
-    events, getEvents, createEvent, cancelEvent, rsvpEvent,
-  } = useChatStore();
-  const { friends, getFriends } = useFriendStore();
+  const authUser = useAuthStore((s) => s.authUser);
+  const onlineUsers = useAuthStore((s) => s.onlineUsers);
+  const updateGroupInfo = useChatStore((s) => s.updateGroupInfo);
+  const kickGroupMember = useChatStore((s) => s.kickGroupMember);
+  const toggleGroupAdmin = useChatStore((s) => s.toggleGroupAdmin);
+  const addGroupMembers = useChatStore((s) => s.addGroupMembers);
+  const createInviteCode = useChatStore((s) => s.createInviteCode);
+  const revokeInviteCode = useChatStore((s) => s.revokeInviteCode);
+  const leaveGroup = useChatStore((s) => s.leaveGroup);
+  const deleteGroup = useChatStore((s) => s.deleteGroup);
+  const events = useChatStore((s) => s.events);
+  const getEvents = useChatStore((s) => s.getEvents);
+  const createEvent = useChatStore((s) => s.createEvent);
+  const cancelEvent = useChatStore((s) => s.cancelEvent);
+  const rsvpEvent = useChatStore((s) => s.rsvpEvent);
+  const friends = useFriendStore((s) => s.friends);
+  const getFriends = useFriendStore((s) => s.getFriends);
 
   const groupId = group._id || group.id;
   const members = group.members || [];
@@ -324,14 +334,14 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
           <button
             type="button"
             aria-pressed={activeTab === "members"} onClick={() => setActiveTab("members")}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${activeTab === "members" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-[background-color,border-color,color,opacity,transform] ${activeTab === "members" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
           >
             Members ({members.length})
           </button>
           <button
             type="button"
             aria-pressed={activeTab === "events"} onClick={() => setActiveTab("events")}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${activeTab === "events" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-[background-color,border-color,color,opacity,transform] ${activeTab === "events" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
           >
             Events ({(events || []).filter((e) => (e.roomId?._id || e.roomId)?.toString() === groupId?.toString()).length})
           </button>
@@ -343,7 +353,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
               <button
                 type="button"
                 onClick={() => setShowEventForm(true)}
-                className="w-full py-2.5 rounded-2xl border-2 border-dashed border-[var(--glass-border)] text-theme-muted hover:text-accent-primary hover:border-accent-primary/40 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
+                className="w-full py-2.5 rounded-2xl border-2 border-dashed border-[var(--glass-border)] text-theme-muted hover:text-accent-primary hover:border-accent-primary/40 text-xs font-semibold flex items-center justify-center gap-1.5 transition-[background-color,border-color,color,opacity,transform]"
               >
                 <Plus size={14} /> Plan an event
               </button>
@@ -383,7 +393,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                 {evError && <p className="text-[11px] text-red-400">{evError}</p>}
                 <div className="flex gap-2">
                   <button type="button" onClick={() => { setShowEventForm(false); setEvError(""); }} className="flex-1 py-2 rounded-xl text-xs font-medium text-theme-muted hover:bg-[var(--glass-hover)] transition-colors">Cancel</button>
-                  <button type="button" onClick={handleCreateEvent} disabled={evSaving} className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5">
+                  <button type="button" onClick={handleCreateEvent} disabled={evSaving} className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-50 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-1.5">
                     {evSaving ? <Loader size={13} className="animate-spin" /> : <CalendarPlus size={13} />} Create
                   </button>
                 </div>
@@ -426,7 +436,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                           key={opt.id}
                           type="button"
                           onClick={() => rsvpEvent(ev._id, opt.id)}
-                          className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold border transition-all ${myRsvp === opt.id ? "border-accent-primary bg-accent-primary/15 text-accent-primary" : "border-[var(--glass-border)] text-theme-muted hover:text-theme-main"}`}
+                          className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold border transition-[background-color,border-color,color,opacity,transform] ${myRsvp === opt.id ? "border-accent-primary bg-accent-primary/15 text-accent-primary" : "border-[var(--glass-border)] text-theme-muted hover:text-theme-main"}`}
                         >
                           {opt.label} · {counts[opt.id] || 0}
                         </button>
@@ -447,7 +457,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
               <button
                 type="button"
                 onClick={openAddMembers}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-accent-primary bg-accent-primary/10 border border-accent-primary/25 hover:bg-accent-primary/20 transition-all"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-accent-primary bg-accent-primary/10 border border-accent-primary/25 hover:bg-accent-primary/20 transition-[background-color,border-color,color,opacity,transform]"
               >
                 <UserPlus size={12} /> Add
               </button>
@@ -507,7 +517,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                           </div>
                         </div>
                         <div
-                          className={`w-5 h-5 rounded-lg flex items-center justify-center border transition-all shrink-0 ${
+                          className={`w-5 h-5 rounded-lg flex items-center justify-center border transition-[background-color,border-color,color,opacity,transform] shrink-0 ${
                             isChecked
                               ? "bg-[var(--mobile-action)] border-[var(--mobile-action)] text-white"
                               : "border-[var(--glass-border)]"
@@ -533,7 +543,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                   type="button"
                   onClick={handleAddMembers}
                   disabled={selectedNewMembers.length === 0 || isAddingMembers}
-                  className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-50 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-1.5"
                 >
                   {isAddingMembers ? <Loader size={13} className="animate-spin" /> : <UserPlus size={13} />}
                   Add ({selectedNewMembers.length})

@@ -1271,7 +1271,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               <button
                 type="button"
                 onClick={() => setIsHD(!isHD)}
-                className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all shadow-sm cursor-pointer ${
+                className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-[background-color,border-color,color,opacity,transform] shadow-sm cursor-pointer ${
                   isHD
                     ? "bg-[var(--mobile-action)] text-white ring-1 ring-accent-primary"
                     : "bg-black/10 text-zinc-500 dark:bg-white/10 dark:text-zinc-400 hover:bg-black/20 dark:hover:bg-white/20"
@@ -1283,7 +1283,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               <button
                 type="button"
                 onClick={() => setIsViewOnce((v) => !v)}
-                className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-all shadow-sm flex items-center gap-0.5 cursor-pointer ${
+                className={`w-fit px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide transition-[background-color,border-color,color,opacity,transform] shadow-sm flex items-center gap-0.5 cursor-pointer ${
                   isViewOnce
                     ? "bg-[var(--mobile-action)] text-white ring-1 ring-accent-primary"
                     : "bg-black/10 text-zinc-500 dark:bg-white/10 dark:text-zinc-400 hover:bg-black/20 dark:hover:bg-white/20"
@@ -1476,7 +1476,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                 key={item.label}
                 type="button"
                 onClick={item.onClick}
-                className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-1.5 rounded-2xl hover:bg-[var(--glass-hover)] active:scale-95 transition-all cursor-pointer ${item.label === "Dictate" ? "min-[370px]:hidden" : ""}`}
+                className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-1.5 rounded-2xl hover:bg-[var(--glass-hover)] active:scale-95 transition-[background-color,border-color,color,opacity,transform] cursor-pointer ${item.label === "Dictate" ? "min-[370px]:hidden" : ""}`}
               >
                 <div className="flex items-center justify-center text-accent-primary">
                   {item.icon}
@@ -1576,7 +1576,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                 setDisappearingTimer(option.value);
                 setShowTimerMenu(false);
               }}
-              className={`w-full text-left px-2.5 py-1.5 rounded-xl transition-all flex items-center justify-between ${
+              className={`w-full text-left px-2.5 py-1.5 rounded-xl transition-[background-color,border-color,color,opacity,transform] flex items-center justify-between ${
                 disappearingTimer === option.value
                   ? "bg-orange-500/20 text-orange-400 font-semibold"
                   : "hover:bg-[var(--glass-hover)] text-theme-main"
@@ -1605,7 +1605,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                     if (selectedChat?.id) await setChatDisappearing(selectedChat.id, disappearingTimer);
                     setShowTimerMenu(false);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-xl transition-all flex items-center justify-between hover:bg-[var(--glass-hover)] text-theme-main disabled:opacity-40"
+                  className="w-full text-left px-2.5 py-1.5 rounded-xl transition-[background-color,border-color,color,opacity,transform] flex items-center justify-between hover:bg-[var(--glass-hover)] text-theme-main disabled:opacity-40"
                 >
                   <span>
                     {chatDefault === disappearingTimer && disappearingTimer

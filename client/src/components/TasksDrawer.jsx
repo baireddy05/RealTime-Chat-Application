@@ -141,7 +141,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
           <button
             type="button"
             onClick={() => toggleTask(task._id)}
-            className={`w-5 h-5 mt-0.5 rounded-md border-2 flex items-center justify-center shrink-0 transition-all ${
+            className={`w-5 h-5 mt-0.5 rounded-md border-2 flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity,transform] ${
               task.isDone
                 ? "bg-emerald-500 border-emerald-500 text-white"
                 : "border-[var(--glass-border)] hover:border-emerald-500"
@@ -223,14 +223,14 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
           <button
             type="button"
             onClick={() => setTasksScope("chat")}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${tasksScope === "chat" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-[background-color,border-color,color,opacity,transform] ${tasksScope === "chat" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
           >
             This chat
           </button>
           <button
             type="button"
             onClick={() => setTasksScope("mine")}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${tasksScope === "mine" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-[background-color,border-color,color,opacity,transform] ${tasksScope === "mine" ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/30" : "text-theme-muted border border-transparent"}`}
           >
             My tasks
           </button>
@@ -275,7 +275,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
                       type="button"
                       onClick={() => setPriority(p.id)}
                       title={p.label}
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center border transition-all ${priority === p.id ? "border-accent-primary bg-accent-primary/15" : "border-[var(--glass-border)]"}`}
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center border transition-[background-color,border-color,color,opacity,transform] ${priority === p.id ? "border-accent-primary bg-accent-primary/15" : "border-[var(--glass-border)]"}`}
                     >
                       <span className={`w-2.5 h-2.5 rounded-full ${p.dot}`} />
                     </button>
@@ -291,7 +291,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
                         key={m.id}
                         type="button"
                         onClick={() => toggleAssignee(m.id)}
-                        className={`flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full text-[11px] border transition-all ${assignees.includes(m.id) ? "border-accent-primary bg-accent-primary/15 text-accent-primary" : "border-[var(--glass-border)] text-theme-muted"}`}
+                        className={`flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full text-[11px] border transition-[background-color,border-color,color,opacity,transform] ${assignees.includes(m.id) ? "border-accent-primary bg-accent-primary/15 text-accent-primary" : "border-[var(--glass-border)] text-theme-muted"}`}
                       >
                         <span className="w-5 h-5"><ChatAvatar src={m.profilePic} name={m.username} /></span>
                         {m.username}
@@ -313,7 +313,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
                   type="button"
                   onClick={handleCreate}
                   disabled={isSaving}
-                  className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-1.5"
                 >
                   {isSaving ? <Loader size={13} className="animate-spin" /> : <Plus size={13} />}
                   Create
@@ -324,7 +324,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
             <button
               type="button"
               onClick={() => setShowForm(true)}
-              className="w-full py-2.5 rounded-2xl border-2 border-dashed border-[var(--glass-border)] text-theme-muted hover:text-accent-primary hover:border-accent-primary/40 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
+              className="w-full py-2.5 rounded-2xl border-2 border-dashed border-[var(--glass-border)] text-theme-muted hover:text-accent-primary hover:border-accent-primary/40 text-xs font-semibold flex items-center justify-center gap-1.5 transition-[background-color,border-color,color,opacity,transform]"
             >
               <Plus size={14} /> New task
             </button>

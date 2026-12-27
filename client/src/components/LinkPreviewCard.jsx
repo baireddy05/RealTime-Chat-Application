@@ -21,7 +21,7 @@ const LinkPreviewCard = ({ preview, isMine }) => {
         e.stopPropagation();
         if (!safeHref) e.preventDefault();
       }}
-      className={`mt-2 block rounded-2xl overflow-hidden border transition-all text-left group ${
+      className={`mt-2 block rounded-2xl overflow-hidden border transition-[background-color,border-color,color,opacity,transform] text-left group ${
         isMine
           ? "bg-white/10 border-white/20 hover:bg-white/15"
           : "bg-[var(--glass-surface)] border-[var(--glass-border)] hover:border-accent-primary/50 shadow-glass"

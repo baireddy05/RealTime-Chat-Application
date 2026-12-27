@@ -147,7 +147,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
             <button
               type="button"
               onClick={handleCreateNote}
-              className="p-2 rounded-xl text-amber-500 hover:text-amber-600 hover:bg-amber-500/10 transition-all flex items-center gap-1 text-xs font-semibold cursor-pointer"
+              className="p-2 rounded-xl text-amber-500 hover:text-amber-600 hover:bg-amber-500/10 transition-[background-color,border-color,color,opacity,transform] flex items-center gap-1 text-xs font-semibold cursor-pointer"
               title="New Note"
             >
               <Plus size={16} />
@@ -156,7 +156,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
             <button
               type="button"
               onClick={dismiss}
-              className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all cursor-pointer"
+              className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Close Drawer"
             >
               <X size={18} />
@@ -174,7 +174,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
                 setActiveNoteId(note.id);
                 setIsRenaming(false);
               }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-[background-color,border-color,color,opacity,transform] flex items-center gap-1.5 cursor-pointer ${
                 note.id === activeNoteId
                   ? "bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30 font-semibold shadow-sm"
                   : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] border border-transparent"
@@ -223,7 +223,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
                 <button
                   type="button"
                   onClick={handleCopyNote}
-                  className="p-1.5 rounded-lg text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-all text-xs cursor-pointer"
+                  className="p-1.5 rounded-lg text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] text-xs cursor-pointer"
                   title="Copy Note"
                 >
                   {copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
@@ -231,7 +231,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
                 <button
                   type="button"
                   onClick={() => handleDeleteNote(activeNote.id)}
-                  className="p-1.5 rounded-lg text-theme-muted hover:text-red-500 hover:bg-red-500/10 transition-all text-xs cursor-pointer"
+                  className="p-1.5 rounded-lg text-theme-muted hover:text-red-500 hover:bg-red-500/10 transition-[background-color,border-color,color,opacity,transform] text-xs cursor-pointer"
                   title="Delete Note"
                 >
                   <Trash2 size={14} />
@@ -260,7 +260,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
               type="button"
               onClick={handleSend}
               disabled={!activeNote?.content?.trim() || !onSendToChat}
-              className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-md active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-all"
+              className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-md active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-[background-color,border-color,color,opacity,transform]"
               title="Insert note into active chat"
             >
               <Send size={13} />

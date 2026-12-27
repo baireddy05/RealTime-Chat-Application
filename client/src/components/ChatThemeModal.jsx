@@ -132,13 +132,12 @@ const ChatPreviewMini = ({ styles }) => (
   </div>
 );
 
-const ChatThemeModal = ({ isOpen, onClose }) => {  const {
-    selectedChat,
-    chatThemes,
-    globalChatTheme,
-    setChatTheme,
-    setGlobalChatTheme,
-  } = useChatStore();
+const ChatThemeModal = ({ isOpen, onClose }) => {
+  const selectedChat = useChatStore((s) => s.selectedChat);
+  const chatThemes = useChatStore((s) => s.chatThemes);
+  const globalChatTheme = useChatStore((s) => s.globalChatTheme);
+  const setChatTheme = useChatStore((s) => s.setChatTheme);
+  const setGlobalChatTheme = useChatStore((s) => s.setGlobalChatTheme);
 
   const chatId = selectedChat?.id || "global";
   const initialTheme = chatThemes[chatId] || globalChatTheme || "default";
@@ -169,7 +168,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
   const { panelRef, dismiss } = usePanelMotion(onClose);
   useBackHandler(isOpen, dismiss, "chat-theme-modal");
 
-  const { theme } = useThemeStore();
+  const theme = useThemeStore((s) => s.theme);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -330,7 +329,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
           <div className="flex items-center gap-1 sm:gap-2 px-4 sm:px-6 pt-3 border-b border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] overflow-x-auto no-scrollbar shrink-0">
             <button
               onClick={() => setActiveTab("presets")}
-              className={`flex items-center gap-1.5 pb-2.5 px-1.5 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 pb-2.5 px-1.5 text-xs font-semibold border-b-2 transition-[background-color,border-color,color,opacity,transform] cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === "presets"
                   ? "border-zinc-900 text-zinc-900 dark:border-white dark:text-white"
                   : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
@@ -342,7 +341,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
 
             <button
               onClick={() => setActiveTab("wallpaper")}
-              className={`flex items-center gap-1.5 pb-2.5 px-1.5 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 pb-2.5 px-1.5 text-xs font-semibold border-b-2 transition-[background-color,border-color,color,opacity,transform] cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === "wallpaper"
                   ? "border-zinc-900 text-zinc-900 dark:border-white dark:text-white"
                   : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
@@ -354,7 +353,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
 
             <button
               onClick={() => setActiveTab("bubbles")}
-              className={`flex items-center gap-1.5 pb-2.5 px-1.5 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 pb-2.5 px-1.5 text-xs font-semibold border-b-2 transition-[background-color,border-color,color,opacity,transform] cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === "bubbles"
                   ? "border-zinc-900 text-zinc-900 dark:border-white dark:text-white"
                   : "border-transparent text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
@@ -401,7 +400,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                       aria-pressed={isSelected}
                       key={preset.id}
                       onClick={() => handleSelectPreset(preset.id)}
-                      className={`p-3 rounded-2xl text-left border cursor-pointer transition-all flex flex-col justify-between h-20 min-[420px]:h-24 relative overflow-hidden group active:scale-[0.98] ${
+                      className={`p-3 rounded-2xl text-left border cursor-pointer transition-[background-color,border-color,color,opacity,transform] flex flex-col justify-between h-20 min-[420px]:h-24 relative overflow-hidden group active:scale-[0.98] ${
                         isSelected
                           ? "border-zinc-900 dark:border-white ring-2 ring-zinc-900/20 dark:ring-white/30 bg-black/5 dark:bg-white/10 shadow-md"
                           : "border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/30 bg-black/[0.02] dark:bg-white/[0.03]"
@@ -448,7 +447,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-black/15 dark:border-white/15 hover:border-zinc-900 dark:hover:border-white hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-all flex items-center justify-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                    className="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-black/15 dark:border-white/15 hover:border-zinc-900 dark:hover:border-white hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
                   >
                     <Upload size={15} />
                     <span>Select Image from Computer / Phone</span>
@@ -476,7 +475,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                       type="button"
                       onClick={handleApplyUrl}
                       disabled={!urlInput.trim()}
-                      className="px-4 py-2 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold disabled:opacity-40 transition-all hover:opacity-90 active:scale-95"
+                      className="px-4 py-2 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold disabled:opacity-40 transition-[background-color,border-color,color,opacity,transform] hover:opacity-90 active:scale-95"
                     >
                       Load
                     </button>
@@ -495,7 +494,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                         <div
                           key={item.id}
                           onClick={() => setCustomWallpaper(item.url)}
-                          className={`relative h-[72px] rounded-2xl overflow-hidden border cursor-pointer group transition-all ${
+                          className={`relative h-[72px] rounded-2xl overflow-hidden border cursor-pointer group transition-[background-color,border-color,color,opacity,transform] ${
                             isSelected
                               ? "ring-2 ring-zinc-900 dark:ring-white border-transparent scale-95 shadow-md"
                               : "border-black/10 dark:border-white/10 hover:border-black/30 dark:hover:border-white/30 opacity-85 hover:opacity-100"
@@ -586,7 +585,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
                       <div
                         key={b.id}
                         onClick={() => setCustomBubbleColor(b.gradient)}
-                        className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between group ${
+                        className={`p-3 rounded-2xl border cursor-pointer transition-[background-color,border-color,color,opacity,transform] flex items-center justify-between group ${
                           isSelected
                             ? "border-zinc-900 dark:border-white ring-2 ring-zinc-900/20 dark:ring-white/30 bg-black/5 dark:bg-white/10 shadow-md"
                             : "border-black/10 dark:border-white/10 hover:border-black/20 dark:hover:border-white/30 bg-black/[0.02] dark:bg-white/[0.03]"
@@ -644,14 +643,14 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
               <button
                 type="button"
                 onClick={dismiss}
-                className="flex-1 py-2.5 rounded-2xl border border-black/10 dark:border-white/10 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/5 transition-all"
+                className="flex-1 py-2.5 rounded-2xl border border-black/10 dark:border-white/10 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/5 transition-[background-color,border-color,color,opacity,transform]"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleSaveTheme}
-                className="flex-1 py-2.5 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-bold hover:opacity-90 active:scale-95 transition-all shadow-md"
+                className="flex-1 py-2.5 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-bold hover:opacity-90 active:scale-95 transition-[background-color,border-color,color,opacity,transform] shadow-md"
               >
                 Apply Theme
               </button>
@@ -694,7 +693,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
             {/* 1. Theme Wallpaper Gradient or Custom Image */}
             {styles.customWallpaperUrl ? (
               <div
-                className="absolute inset-0 z-0 bg-cover bg-center transition-all duration-300"
+                className="absolute inset-0 z-0 bg-cover bg-center transition-[background-color,border-color,color,opacity,transform] duration-300"
                 style={{
                   backgroundImage: `url(${styles.customWallpaperUrl})`,
                   opacity: styles.wallpaperOpacity,
@@ -702,7 +701,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
               />
             ) : (
               <div
-                className="absolute inset-0 z-0 transition-all duration-300"
+                className="absolute inset-0 z-0 transition-[background-color,border-color,color,opacity,transform] duration-300"
                 style={{
                   background: styles.wallpaperGradient,
                   opacity: 0.9,
@@ -733,7 +732,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
               {/* Incoming Bubble */}
               <div className="flex flex-col items-start max-w-[85%]">
                 <div
-                  className="p-3 rounded-2xl rounded-tl-sm shadow-sm transition-all duration-200"
+                  className="p-3 rounded-2xl rounded-tl-sm shadow-sm transition-[background-color,border-color,color,opacity,transform] duration-200"
                   style={{
                     background: styles.bubbleIncomingSurface,
                     color: styles.bubbleIncomingText,
@@ -754,7 +753,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
               {/* Outgoing Bubble */}
               <div className="flex flex-col items-end max-w-[88%] ml-auto">
                 <div
-                  className="p-3 rounded-2xl rounded-tr-sm shadow-md transition-all duration-200"
+                  className="p-3 rounded-2xl rounded-tr-sm shadow-md transition-[background-color,border-color,color,opacity,transform] duration-200"
                   style={{
                     background: styles.bubbleOutgoingGradient,
                     color: styles.bubbleOutgoingText,
@@ -771,7 +770,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {  const {
               {/* Mock Mini Voice Message Outgoing */}
               <div className="flex flex-col items-end max-w-[88%] ml-auto">
                 <div
-                  className="p-2.5 rounded-2xl rounded-tr-sm shadow-md flex items-center gap-2.5 transition-all duration-200"
+                  className="p-2.5 rounded-2xl rounded-tr-sm shadow-md flex items-center gap-2.5 transition-[background-color,border-color,color,opacity,transform] duration-200"
                   style={{
                     background: styles.bubbleOutgoingGradient,
                     color: styles.bubbleOutgoingText,

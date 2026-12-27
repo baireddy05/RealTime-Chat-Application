@@ -34,7 +34,7 @@ const PRESETS = [
 ];
 
 const RemindModal = ({ message, onClose }) => {
-  const { createReminder } = useChatStore();
+  const createReminder = useChatStore((s) => s.createReminder);
   const [customDate, setCustomDate] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");

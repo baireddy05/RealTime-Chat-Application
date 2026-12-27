@@ -5,7 +5,8 @@ import { useChatStore } from "../store/useChatStore";
 import { useBackHandler } from "../lib/backNavigation";
 
 const JoinGroupModal = ({ onClose, onJoined }) => {
-  const { joinGroupByCode, setSelectedChat } = useChatStore();
+  const joinGroupByCode = useChatStore((s) => s.joinGroupByCode);
+  const setSelectedChat = useChatStore((s) => s.setSelectedChat);
   const [code, setCode] = useState("");
   const [isJoining, setIsJoining] = useState(false);
   const [error, setError] = useState("");
@@ -94,7 +95,7 @@ const JoinGroupModal = ({ onClose, onJoined }) => {
             type="button"
             onClick={handleJoin}
             disabled={!code.trim() || isJoining}
-            className="w-full py-2.5 rounded-2xl bg-[var(--mobile-action)] text-white text-xs font-bold hover:opacity-90 disabled:opacity-40 transition-all flex items-center justify-center gap-1.5"
+            className="w-full py-2.5 rounded-2xl bg-[var(--mobile-action)] text-white text-xs font-bold hover:opacity-90 disabled:opacity-40 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-1.5"
           >
             {isJoining ? <Loader size={14} className="animate-spin" /> : <Check size={14} strokeWidth={3} />}
             Join Group

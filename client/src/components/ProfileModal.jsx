@@ -360,7 +360,7 @@ const ProfileModal = ({ onClose }) => {
                   key={idx}
                   type="button"
                   onClick={() => selectPresetAvatar(url)}
-                  className={`w-6 h-6 rounded-full overflow-hidden border transition-all ${
+                  className={`w-6 h-6 rounded-full overflow-hidden border transition-[background-color,border-color,color,opacity,transform] ${
                     avatarPreview === url
                       ? "ring-2 ring-accent-primary border-transparent scale-110"
                       : "border-[var(--glass-border)] opacity-70 hover:opacity-100 hover:scale-105"
@@ -394,7 +394,7 @@ const ProfileModal = ({ onClose }) => {
             <label htmlFor="profile-username" className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider block">
               Display name
             </label>
-            <div className="relative flex items-center bg-[var(--glass-input)] border border-[var(--glass-border)] hover:border-accent-primary/40 focus-within:border-accent-primary rounded-2xl transition-all shadow-inner">
+            <div className="relative flex items-center bg-[var(--glass-input)] border border-[var(--glass-border)] hover:border-accent-primary/40 focus-within:border-accent-primary rounded-2xl transition-[background-color,border-color,color,opacity,transform] shadow-inner">
               <span className="pl-3.5 text-theme-muted">
                 <User size={15} />
               </span>
@@ -418,7 +418,7 @@ const ProfileModal = ({ onClose }) => {
             <label htmlFor="profile-bio" className="text-[11px] font-semibold text-theme-muted uppercase tracking-wider block">
               About
             </label>
-            <div className="relative flex items-center bg-[var(--glass-input)] border border-[var(--glass-border)] hover:border-accent-primary/40 focus-within:border-accent-primary rounded-2xl transition-all shadow-inner">
+            <div className="relative flex items-center bg-[var(--glass-input)] border border-[var(--glass-border)] hover:border-accent-primary/40 focus-within:border-accent-primary rounded-2xl transition-[background-color,border-color,color,opacity,transform] shadow-inner">
               <span className="pl-3.5 text-theme-muted">
                 <Info size={15} />
               </span>
@@ -471,7 +471,7 @@ const ProfileModal = ({ onClose }) => {
                         setStatusDetail(preset.desc);
                       }}
                       aria-pressed={isActive} title={preset.desc}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs transition-all active:scale-95 ${
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs transition-[background-color,border-color,color,opacity,transform] active:scale-95 ${
                         isActive
                           ? "bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] border border-[var(--pill-active-border)] font-semibold shadow-sm scale-[1.02]"
                           : "bg-[var(--glass-hover)] hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main border border-[var(--glass-border)]"
@@ -540,14 +540,14 @@ const ProfileModal = ({ onClose }) => {
               <button
                 type="button"
                 onClick={dismiss}
-                className="px-5 py-2.5 rounded-full text-xs font-semibold text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] transition-all active:scale-95"
+                className="px-5 py-2.5 rounded-full text-xs font-semibold text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] transition-[background-color,border-color,color,opacity,transform] active:scale-95"
               >
                 Close
               </button>
               <button
                 type="button"
                 onClick={() => setMode("edit")}
-                className="px-6 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] hover:opacity-90 active:scale-95 shadow-md flex items-center gap-2 transition-all cursor-pointer"
+                className="px-6 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] hover:opacity-90 active:scale-95 shadow-md flex items-center gap-2 transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               >
                 <Pencil size={13} />
                 <span>Edit Profile</span>
@@ -558,7 +558,7 @@ const ProfileModal = ({ onClose }) => {
               <button
                 type="button"
                 onClick={dismiss}
-                className="px-5 py-2.5 rounded-full text-xs font-semibold text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] transition-all active:scale-95"
+                className="px-5 py-2.5 rounded-full text-xs font-semibold text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] transition-[background-color,border-color,color,opacity,transform] active:scale-95"
               >
                 Cancel
               </button>
@@ -566,7 +566,7 @@ const ProfileModal = ({ onClose }) => {
                 type="submit"
                 form="profile-form"
                 disabled={isSaving || savedSuccess}
-                className="px-6 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] hover:opacity-90 active:scale-95 shadow-md flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+                className="px-6 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-bg)] text-[var(--pill-active-text)] hover:opacity-90 active:scale-95 shadow-md flex items-center gap-2 transition-[background-color,border-color,color,opacity,transform] disabled:opacity-50 cursor-pointer"
               >
                 {isSaving ? (
                   <>

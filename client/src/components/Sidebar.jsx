@@ -1425,7 +1425,7 @@ const Sidebar = ({
                 setMediaPickerType("image");
                 mediaInputRef.current?.click();
               }}
-              className="flex-1 py-1.5 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1.5 border border-black/10 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 transition-all cursor-pointer"
+              className="flex-1 py-1.5 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1.5 border border-black/10 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
             >
               <ImageIcon size={13} /> Photo
             </button>
@@ -1435,7 +1435,7 @@ const Sidebar = ({
                 setMediaPickerType("video");
                 mediaInputRef.current?.click();
               }}
-              className="flex-1 py-1.5 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1.5 border border-black/10 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 transition-all cursor-pointer"
+              className="flex-1 py-1.5 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1.5 border border-black/10 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
             >
               <Video size={13} /> Video
             </button>
@@ -1480,7 +1480,7 @@ const Sidebar = ({
             <button
               type="submit"
               disabled={(!newStatusText.trim() && !mediaFile) || isUploadingMedia}
-              className="px-4 py-1.5 rounded-xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-40 cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-[background-color,border-color,color,opacity,transform] disabled:opacity-40 cursor-pointer"
             >
               {isUploadingMedia ? <Loader size={12} className="animate-spin" /> : <Send size={12} />}
               <span>{isUploadingMedia ? "Uploading…" : "Post"}</span>
@@ -1875,7 +1875,7 @@ const Sidebar = ({
                 <button
                   key={label._id}
                   onClick={() => setActiveLabelFilter(active ? null : label._id)}
-                  className={`flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold shrink-0 border transition-all ${
+                  className={`flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold shrink-0 border transition-[background-color,border-color,color,opacity,transform] ${
                     active
                       ? "border-accent-primary bg-accent-primary/15 text-accent-primary"
                       : "border-black/10 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:text-theme-main"
@@ -1940,7 +1940,7 @@ const Sidebar = ({
               return (
                 <div
                   key={req._id}
-                  className="p-2 rounded-xl bg-black/[0.02] border border-black/10 hover:bg-black/[0.05] dark:bg-white/[0.04] dark:border-white/10 dark:hover:bg-white/[0.08] transition-all flex items-center justify-between gap-2"
+                  className="p-2 rounded-xl bg-black/[0.02] border border-black/10 hover:bg-black/[0.05] dark:bg-white/[0.04] dark:border-white/10 dark:hover:bg-white/[0.08] transition-[background-color,border-color,color,opacity,transform] flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-8 h-8 shrink-0 text-sm"><ChatAvatar name={sender.username} src={sender.profilePic} /></span>
@@ -1959,7 +1959,7 @@ const Sidebar = ({
                       type="button"
                       onClick={() => handleAcceptRequest(req._id)}
                       disabled={isLoading}
-                      className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white dark:bg-white dark:text-black text-[11px] font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all active:scale-95 disabled:opacity-50 shadow-sm flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white dark:bg-white dark:text-black text-[11px] font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 disabled:opacity-50 shadow-sm flex items-center gap-1 cursor-pointer"
                       title="Accept Request"
                     >
                       <span className="material-symbols-outlined text-xs">check</span>
@@ -2038,7 +2038,7 @@ const Sidebar = ({
                           email: user.email,
                         });
                       }}
-                      className="px-2.5 py-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black text-[11px] font-bold shadow-sm hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all active:scale-95 flex items-center gap-1"
+                      className="px-2.5 py-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black text-[11px] font-bold shadow-sm hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 flex items-center gap-1"
                       title="Open conversation"
                     >
                       <span className="material-symbols-outlined text-xs">chat</span>
@@ -2057,7 +2057,7 @@ const Sidebar = ({
                         if (req) handleAcceptRequest(req._id);
                       }}
                       disabled={isLoading}
-                      className="px-2.5 py-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black text-[11px] font-bold shadow-sm hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all active:scale-95 flex items-center gap-1"
+                      className="px-2.5 py-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black text-[11px] font-bold shadow-sm hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 flex items-center gap-1"
                       title="Accept request"
                     >
                       <span className="material-symbols-outlined text-xs">check</span>
@@ -2070,7 +2070,7 @@ const Sidebar = ({
                         await handleSendRequest(user._id);
                       }}
                       disabled={isLoading}
-                      className="px-3 py-1.5 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-xs font-semibold shadow-md transition-all active:scale-95 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      className="px-3 py-1.5 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-xs font-semibold shadow-md transition-[background-color,border-color,color,opacity,transform] active:scale-95 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       title="Send Contact Request"
                     >
                       {isLoading ? (
@@ -2114,7 +2114,7 @@ const Sidebar = ({
               <button
                 type="button"
                 onClick={() => setSearchMediaOnly((v) => !v)}
-                className={`px-2 py-1 rounded-full text-[10px] font-semibold border transition-all ${
+                className={`px-2 py-1 rounded-full text-[10px] font-semibold border transition-[background-color,border-color,color,opacity,transform] ${
                   searchMediaOnly
                     ? "border-accent-primary bg-accent-primary/15 text-accent-primary"
                     : "border-black/10 dark:border-white/10 text-zinc-500 dark:text-zinc-400"
@@ -2227,7 +2227,7 @@ const Sidebar = ({
                 return (
                   <div
                     key={req._id}
-                    className="p-3 rounded-2xl bg-black/[0.02] border border-black/10 hover:bg-black/[0.05] dark:bg-white/[0.05] dark:border-white/10 dark:hover:bg-white/[0.08] transition-all flex items-center justify-between gap-3 shadow-sm"
+                    className="p-3 rounded-2xl bg-black/[0.02] border border-black/10 hover:bg-black/[0.05] dark:bg-white/[0.05] dark:border-white/10 dark:hover:bg-white/[0.08] transition-[background-color,border-color,color,opacity,transform] flex items-center justify-between gap-3 shadow-sm"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="w-10 h-10 shrink-0 text-sm"><ChatAvatar name={sender.username} src={sender.profilePic} /></span>
@@ -2246,7 +2246,7 @@ const Sidebar = ({
                         type="button"
                         onClick={() => handleAcceptRequest(req._id)}
                         disabled={isLoading}
-                        className="px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all active:scale-95 disabled:opacity-50 shadow-sm flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-black text-xs font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 disabled:opacity-50 shadow-sm flex items-center gap-1 cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-xs">check</span>
                         <span>Accept</span>
@@ -2436,7 +2436,7 @@ const Sidebar = ({
                       disabled={!!savingToneId}
                       onClick={() => handleMenuTone(t.id)}
                       title={`Preview & set ${t.name}`}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all disabled:opacity-60 ${
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-[background-color,border-color,color,opacity,transform] disabled:opacity-60 ${
                         active
                           ? "border-accent-primary bg-accent-primary/15 text-accent-primary"
                           : "border-[var(--glass-border)] text-theme-muted hover:text-theme-main"

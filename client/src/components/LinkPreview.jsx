@@ -112,7 +112,7 @@ const LinkPreview = ({ url }) => {
       }}
       target="_blank"
       rel="noopener noreferrer"
-      className="mt-2 flex flex-col sm:flex-row overflow-hidden rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)] hover:bg-[var(--glass-hover)] transition-all cursor-pointer shadow-glass group max-w-sm"
+      className="mt-2 flex flex-col sm:flex-row overflow-hidden rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)] hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] cursor-pointer shadow-glass group max-w-sm"
     >
       {preview.image && (
         <div className="sm:w-24 sm:h-auto h-32 flex-shrink-0 bg-theme-muted/10 overflow-hidden relative">
