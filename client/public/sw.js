@@ -181,6 +181,9 @@ self.addEventListener("push", (event) => {
 function pushTargetUrl(d) {
   try {
     if (!d) return "/";
+    if (d.type === "update" || d.chatId === "app_updates") {
+      return "/?settings=updates";
+    }
     if (d.type === "message" && d.chatId) {
       return `/?chat=${encodeURIComponent(`${d.chatType || "user"}:${d.chatId}`)}`;
     }

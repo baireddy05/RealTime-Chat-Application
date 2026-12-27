@@ -324,7 +324,9 @@ const SettingsModal = ({ onClose, layerRef }) => {
   const updateStatusText = useAppUpdateStore((s) => s.statusText);
   const updateError = useAppUpdateStore((s) => s.error);
 
-  const [activeTab, setActiveTab] = useState("appearance");
+  const settingsTab = useChatStore((s) => s.settingsTab);
+  const clearSettingsTab = useChatStore((s) => s.clearSettingsTab);
+  const [activeTab, setActiveTab] = useState(() => settingsTab || "appearance");
   const [previewVisible, setPreviewVisible] = useState(true);
   const [previewSide, setPreviewSide] = useState("right"); // "left" | "right"
   const [previewMobileOpen, setPreviewMobileOpen] = useState(false);
@@ -334,6 +336,20 @@ const SettingsModal = ({ onClose, layerRef }) => {
   const palette = useRef(null);
   const [customColorsReady, setCustomColorsReady] = useState(typeof IntersectionObserver === "undefined");
   const [hasSwitchedTab, setHasSwitchedTab] = useState(false);
+
+  useEffect(() => {
+    if (!settingsTab) return;
+    queueMicrotask(() => {
+      setActiveTab((prev) => {
+        if (settingsTab !== prev) setHasSwitchedTab(true);
+        return settingsTab;
+      });
+      if (settingsTab === "updates") {
+        checkForAppUpdates({ force: true, silent: false });
+      }
+      clearSettingsTab();
+    });
+  }, [settingsTab, clearSettingsTab]);
 
   const handleSelectTab = (tab) => {
     if (tab !== activeTab) {

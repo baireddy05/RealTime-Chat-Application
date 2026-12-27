@@ -274,8 +274,13 @@ const HomePage = () => {
         const params = new URLSearchParams(window.location.search);
         const chat = params.get("chat");
         const callFrom = params.get("callFrom");
+        const settingsParam = params.get("settings");
         let consumed = false;
-        if (chat && chat.includes(":")) {
+        if (settingsParam === "updates") {
+          closeOverlays();
+          useChatStore.getState().openSettingsTab("updates");
+          consumed = true;
+        } else if (chat && chat.includes(":")) {
           const idx = chat.indexOf(":");
           if (openDeepChat(chat.slice(0, idx), chat.slice(idx + 1))) consumed = true;
         } else if (callFrom) {
@@ -285,6 +290,7 @@ const HomePage = () => {
           const url = new URL(window.location.href);
           url.searchParams.delete("chat");
           url.searchParams.delete("callFrom");
+          url.searchParams.delete("settings");
           window.history.replaceState({}, "", url.pathname + url.search + url.hash);
         }
       } catch {}

@@ -114,6 +114,10 @@ function App() {
     const onSwMessage = (event) => {
       const msg = event?.data;
       if (msg?.type !== "pulse:push-open") return;
+      if (msg?.data?.type === "update" || msg?.data?.chatId === "app_updates") {
+        useChatStore.getState().openSettingsTab("updates");
+        return;
+      }
       if (msg?.data?.chatId) {
         useChatStore.getState().openChatById(
           msg.data.chatId,

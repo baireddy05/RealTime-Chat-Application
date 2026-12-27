@@ -354,7 +354,10 @@ export const useChatStore = create((set, get) => ({
     })),
   setIsScheduledOpen: (val) => set({ isScheduledOpen: val }),
   setIsChatThemeOpen: (val) => set({ isChatThemeOpen: val }),
-  setIsSettingsOpen: (val) => set({ isSettingsOpen: val }),
+  settingsTab: null,
+  setIsSettingsOpen: (val) => set(val ? { isSettingsOpen: true } : { isSettingsOpen: false, settingsTab: null }),
+  openSettingsTab: (tab = "appearance") => set({ isSettingsOpen: true, settingsTab: tab }),
+  clearSettingsTab: () => set({ settingsTab: null }),
   setBackgroundAnimationsEnabled: (val) => {
     try {
       localStorage.setItem("pulse_bg_animations_enabled", JSON.stringify(val));
@@ -2886,6 +2889,14 @@ export const useChatStore = create((set, get) => ({
   openChatById: (chatId, chatType = "user", extra = {}) => {
     if (!chatId) return;
     const targetId = String(chatId);
+    if (targetId === "app_updates" || chatType === "system" || extra?.type === "update") {
+      set((state) => ({
+        isSettingsOpen: true,
+        settingsTab: "updates",
+        ...(state.selectedChat?.id === "app_updates" ? { selectedChat: null } : {}),
+      }));
+      return;
+    }
     const type = chatType === "room" ? "room" : "user";
     const st = get();
 
