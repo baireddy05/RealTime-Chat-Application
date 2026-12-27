@@ -169,7 +169,7 @@ const LoginPage = () => {
               <button
                 type="submit"
                 disabled={isLoggingIn}
-                className="w-full py-4 px-6 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-[#0d0c11] font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+                className="w-full py-4 px-6 rounded-2xl bg-[var(--mobile-action)] text-white font-bold text-sm shadow-xl active:scale-[0.98] hover:opacity-90 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
               >
                 {isLoggingIn ? (
                   <>

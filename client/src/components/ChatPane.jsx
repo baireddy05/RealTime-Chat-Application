@@ -21,6 +21,7 @@ import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
 import { lazyPanel } from "./lazyPanel";
 // Modals and secondary drawers are code-split to keep ChatPane initial mount fast and lean
 const MediaViewer = lazyWithRetry(() => import("./MediaViewer"));
+const SharedMediaDrawer = lazyPanel(() => import("./SharedMediaDrawer"));
 const ForwardModal = lazyPanel(() => import("./ForwardModal"));
 const TasksDrawer = lazyPanel(() => import("./TasksDrawer"));
 const GroupInfoModal = lazyPanel(() => import("./GroupInfoModal"));
@@ -34,6 +35,7 @@ const RemindModal = lazyPanel(() => import("./RemindModal"));
 
 const CHAT_LAZY_MODALS = [
   MediaViewer,
+  SharedMediaDrawer,
   ForwardModal,
   TasksDrawer,
   GroupInfoModal,
@@ -57,7 +59,7 @@ import {
   Forward, Star, Info, Copy,
   UploadCloud, Sparkles, ChevronUp, ChevronDown, DownloadCloud, Bell, BellOff,
   Clock, Palette,
-  StickyNote, FileCode, FileText
+  StickyNote, FileCode, FileText, Image as ImageIcon
 } from "lucide-react";
 import { resolveThemeStyles, CHAT_DOODLE_SVG } from "../lib/chatThemes";
 import MessageBubble from "./MessageBubble";
@@ -212,6 +214,7 @@ const ChatPane = ({ onBack }) => {
   const groupCallState = useGroupCallStore((s) => s.groupCallState);
   const groupCallRoomId = useGroupCallStore((s) => s.roomId);
   const [activeMedia, setActiveMedia] = useState(null);
+  const [isSharedMediaOpen, setIsSharedMediaOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
@@ -1311,6 +1314,15 @@ const ChatPane = ({ onBack }) => {
                 </button>
                 <button
                   onClick={() => {
+                    setIsSharedMediaOpen(true);
+                    closeMenu();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--glass-hover)] flex items-center gap-2.5 text-theme-main hover:text-accent-primary transition-colors cursor-pointer"
+                >
+                  <ImageIcon size={14} className="text-accent-primary" /> Media, Docs &amp; Links
+                </button>
+                <button
+                  onClick={() => {
                     setIsSearchOpen(true);
                     closeMenu();
                   }}
@@ -1803,6 +1815,15 @@ const ChatPane = ({ onBack }) => {
             messages={displayedMessages}
             chat={selectedChat}
             onClose={() => setActiveMedia(null)}
+          />
+        )}
+        {isSharedMediaOpen && (
+          <SharedMediaDrawer
+            chat={selectedChat}
+            messages={displayedMessages}
+            onOpenMedia={(msg) => setActiveMedia(msg)}
+            onJumpToMessage={(id) => scrollToMessage(id)}
+            onClose={() => setIsSharedMediaOpen(false)}
           />
         )}
         {isQuickNotesOpen !== null && (

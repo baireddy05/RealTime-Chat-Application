@@ -85,7 +85,7 @@ test("all 10 UI themes render cleanly with crisp tokens and no horizontal overfl
   await page.goto("/");
   await expect(page.getByText(PEER.username, { exact: true }).first()).toBeVisible();
   await page.getByText(PEER.username, { exact: true }).first().click();
-  await expect(page.getByText("Outgoing bubble contrast check")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Outgoing bubble contrast check")).toBeVisible();
 
   for (const id of UI_THEME_IDS) {
     await page.evaluate((themeId) => {

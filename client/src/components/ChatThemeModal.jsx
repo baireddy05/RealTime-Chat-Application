@@ -792,7 +792,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
                         />
                       ))}
                     </div>
-                    <div className="flex justify-between items-center text-[9px] font-mono">
+                    <div className="flex justify-between items-center gap-3 text-[9px] font-mono tabular-nums">
                       <span style={{ color: styles.bubbleOutgoingSubtext }}>0:14</span>
                       <span className="flex items-center gap-0.5 font-sans">
                         <span style={{ color: styles.bubbleOutgoingSubtext }}>10:44 AM</span>

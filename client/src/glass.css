@@ -617,7 +617,7 @@ dialog.pulse-prompt::backdrop, .chat-menu-scrim {
 .account-panel .account-scroll input:focus { border-color: var(--mobile-accent); }
 .account-panel button[type=submit],[data-welcome] a { border-radius: 28px; }
 .account-panel button[type=submit],[data-welcome] a[href="/login"] {
-  background: var(--dark-polish),var(--mobile-accent); color: var(--mobile-page); font-weight: 680;
+  background: var(--enamel); color: #ffffff; font-weight: 680;
 }
 [data-welcome] {
   height: 100dvh;
