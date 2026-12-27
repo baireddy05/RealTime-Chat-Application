@@ -228,13 +228,15 @@ export function parseEmojiToComposerHtml(str, measureWidth) {
   return `${parsed}\u200b`;
 }
 
+// Excludes keycap bases (0-9, *, #) so sequences like 1️⃣, *️⃣, #️⃣ remain valid.
+const ASCII_NON_KEYCAP_RE = /[\x21-\x22\x24-\x29\x2B-\x2F\x3A-\x7E]/;
 /**
  * Checks if a string consists strictly of emojis and whitespace
  */
 export function isOnlyEmojis(str) {
   if (!str) return false;
   const trimmed = str.trim();
-  if (!trimmed) return false;
+  if (!trimmed || !NON_ASCII_RE.test(trimmed) || ASCII_NON_KEYCAP_RE.test(trimmed)) return false;
   try {
     const parsed = parseEmojiToHtml(trimmed, true);
     if (!parsed.includes("<img")) return false;

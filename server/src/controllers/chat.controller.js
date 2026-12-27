@@ -44,7 +44,7 @@ export const getUsersForSidebar = async (req, res) => {
     const filteredUsers = await User.find({
       _id: { $ne: loggedInUserId, ...(hiddenIds.length > 0 ? { $nin: hiddenIds } : {}) },
     })
-      .select("-password")
+      .select("username profilePic status bio")
       .lean();
     if (filteredUsers.length === 0) return res.status(200).json([]);
 
@@ -354,9 +354,11 @@ export const createRoom = async (req, res) => {
     });
 
     await newRoom.save();
-    await newRoom.populate("members", "username profilePic status");
-    await newRoom.populate("createdBy", "username profilePic");
-    await newRoom.populate("admins", "username profilePic");
+    await newRoom.populate([
+      { path: "members", select: "username profilePic status" },
+      { path: "createdBy", select: "username profilePic" },
+      { path: "admins", select: "username profilePic" },
+    ]);
 
     // Notify members only: each member's personal room receives the new group
     // so it appears in their sidebar. Non-members never hear about it.
@@ -419,13 +421,21 @@ export const getMessages = async (req, res) => {
       messages.reverse();
       const visible = scrubViewOnce(messages, myId);
 
-      // Mark un-delivered messages as delivered (exclude queued future scheduled drafts)
-      const delivRes = await Message.updateMany(
-        { roomId: id, senderId: { $ne: myId }, isScheduled: { $ne: true }, "deliveries.userId": { $ne: myId } },
-        { $push: { deliveries: { userId: myId, at: new Date() } } }
+      // Mark un-delivered messages as delivered (skip DB write when page is already marked)
+      const myIdStr = myId.toString();
+      const needsDelivery = messages.some(
+        (m) =>
+          (m.senderId?._id || m.senderId)?.toString() !== myIdStr &&
+          !(m.deliveries || []).some((d) => (d?.userId?._id || d?.userId)?.toString() === myIdStr)
       );
-      if (delivRes?.modifiedCount > 0) {
-        io.to(id).emit("messageDelivered", { chatId: id, delivererId: myId, type: "room" });
+      if (needsDelivery) {
+        const delivRes = await Message.updateMany(
+          { roomId: id, senderId: { $ne: myId }, isScheduled: { $ne: true }, "deliveries.userId": { $ne: myId } },
+          { $push: { deliveries: { userId: myId, at: new Date() } } }
+        );
+        if (delivRes?.modifiedCount > 0) {
+          io.to(id).emit("messageDelivered", { chatId: id, delivererId: myId, type: "room" });
+        }
       }
 
       return res.status(200).json(visible);
@@ -454,12 +464,20 @@ export const getMessages = async (req, res) => {
       messages.reverse();
       const visible = scrubViewOnce(messages, myId);
 
-      const delivRes = await Message.updateMany(
-        { senderId: id, receiverId: myId, isScheduled: { $ne: true }, "deliveries.userId": { $ne: myId } },
-        { $push: { deliveries: { userId: myId, at: new Date() } } }
+      const myIdStr = myId.toString();
+      const needsDelivery = messages.some(
+        (m) =>
+          (m.senderId?._id || m.senderId)?.toString() !== myIdStr &&
+          !(m.deliveries || []).some((d) => (d?.userId?._id || d?.userId)?.toString() === myIdStr)
       );
-      if (delivRes?.modifiedCount > 0) {
-        io.to(id.toString()).emit("messageDelivered", { chatId: myId, delivererId: myId, type: "user" });
+      if (needsDelivery) {
+        const delivRes = await Message.updateMany(
+          { senderId: id, receiverId: myId, isScheduled: { $ne: true }, "deliveries.userId": { $ne: myId } },
+          { $push: { deliveries: { userId: myId, at: new Date() } } }
+        );
+        if (delivRes?.modifiedCount > 0) {
+          io.to(id.toString()).emit("messageDelivered", { chatId: myId, delivererId: myId, type: "user" });
+        }
       }
 
       return res.status(200).json(visible);
@@ -566,20 +584,22 @@ export const sendMessage = async (req, res) => {
       return res.status(400).json({ error: "Invalid room id" });
     }
     if (!roomId && receiverId) {
-      const receiverExists = await User.findById(receiverId).select("_id").lean();
+      // Blocked contacts cannot message each other in either direction.
+      // Generic error on purpose so block status isn't probed.
+      const [receiverExists, blocked] = await Promise.all([
+        User.findById(receiverId).select("_id").lean(),
+        User.findOne({
+          $or: [
+            { _id: senderId, blockedUsers: receiverId },
+            { _id: receiverId, blockedUsers: senderId },
+          ],
+        })
+          .select("_id")
+          .lean(),
+      ]);
       if (!receiverExists) {
         return res.status(404).json({ error: "Receiver not found" });
       }
-      // Blocked contacts cannot message each other in either direction.
-      // Generic error on purpose so block status isn't probed.
-      const blocked = await User.findOne({
-        $or: [
-          { _id: senderId, blockedUsers: receiverId },
-          { _id: receiverId, blockedUsers: senderId },
-        ],
-      })
-        .select("_id")
-        .lean();
       if (blocked) {
         return res.status(403).json({ error: "Message could not be delivered" });
       }
@@ -1676,16 +1696,18 @@ export const updateRoom = async (req, res) => {
       room.description = description;
     }
     if (avatar !== undefined) {
-      if (typeof avatar !== "string" || avatar.length > 2048) {
+      if (typeof avatar !== "string" || avatar.length > 2048 || (avatar && !isSafeUrl(avatar))) {
         return res.status(400).json({ error: "Invalid avatar URL" });
       }
       room.avatar = avatar;
     }
 
     await room.save();
-    await room.populate("members", "username profilePic status");
-    await room.populate("createdBy", "username profilePic");
-    await room.populate("admins", "username profilePic");
+    await room.populate([
+      { path: "members", select: "username profilePic status" },
+      { path: "createdBy", select: "username profilePic" },
+      { path: "admins", select: "username profilePic" },
+    ]);
 
     emitRoomUpdated(room);
 
@@ -1724,9 +1746,11 @@ export const kickRoomMember = async (req, res) => {
     room.followers = (room.followers || []).filter((f) => f.toString() !== userId.toString());
 
     await room.save();
-    await room.populate("members", "username profilePic status");
-    await room.populate("createdBy", "username profilePic");
-    await room.populate("admins", "username profilePic");
+    await room.populate([
+      { path: "members", select: "username profilePic status" },
+      { path: "createdBy", select: "username profilePic" },
+      { path: "admins", select: "username profilePic" },
+    ]);
 
     // The removed member is passed explicitly so their other tabs/devices
     // drop the group too (they are no longer in room.members).
@@ -1787,10 +1811,11 @@ export const addRoomMembers = async (req, res) => {
       { $addToSet: { members: { $each: uniqueIds } } }
     );
 
-    const updated = await Room.findById(roomId);
-    await updated.populate("members", "username profilePic status");
-    await updated.populate("createdBy", "username profilePic");
-    await updated.populate("admins", "username profilePic");
+    const updated = await Room.findById(roomId).populate([
+      { path: "members", select: "username profilePic status" },
+      { path: "createdBy", select: "username profilePic" },
+      { path: "admins", select: "username profilePic" },
+    ]);
 
     // New members receive live updates immediately: join their sockets to the room
     uniqueIds.forEach((memberId) => {
@@ -1976,10 +2001,12 @@ export const leaveRoom = async (req, res) => {
 
     const remaining = (room.members || []).filter((m) => m.toString() !== myId.toString());
     if (remaining.length === 0) {
-      await Message.deleteMany({ roomId });
-      await Event.deleteMany({ roomId });
-      await Task.deleteMany({ roomId });
-      await Room.findByIdAndDelete(roomId);
+      await Promise.all([
+        Message.deleteMany({ roomId }),
+        Event.deleteMany({ roomId }),
+        Task.deleteMany({ roomId }),
+        Room.findByIdAndDelete(roomId),
+      ]);
       io.in(myId.toString()).socketsLeave(roomId.toString());
       io.to(roomId.toString()).emit("roomDeleted", { roomId });
       io.to(myId.toString()).emit("roomDeleted", { roomId });
@@ -2032,10 +2059,12 @@ export const deleteRoom = async (req, res) => {
     }
 
     const memberIds = (room.members || []).map((m) => m.toString());
-    await Message.deleteMany({ roomId });
-    await Event.deleteMany({ roomId });
-    await Task.deleteMany({ roomId });
-    await Room.findByIdAndDelete(roomId);
+    await Promise.all([
+      Message.deleteMany({ roomId }),
+      Event.deleteMany({ roomId }),
+      Task.deleteMany({ roomId }),
+      Room.findByIdAndDelete(roomId),
+    ]);
 
     io.to(roomId.toString()).emit("roomDeleted", { roomId });
     memberIds.forEach((id) => io.to(id).emit("roomDeleted", { roomId }));
@@ -2775,8 +2804,12 @@ export const searchMessages = async (req, res) => {
     }
     const lim = Math.min(Math.max(parseInt(limit, 10) || 30, 1), 50);
 
-    // Scope: only conversations the user participates in
-    const myRooms = await Room.find({ members: myId }).select("_id").lean();
+    // Scope + blocked-pair lookup in parallel
+    const [myRooms, meForBlock, blockerDocs] = await Promise.all([
+      Room.find({ members: myId }).select("_id").lean(),
+      User.findById(myId).select("blockedUsers").lean(),
+      User.find({ blockedUsers: myId }).select("_id").lean(),
+    ]);
     const myRoomIds = myRooms.map((r) => r._id);
     const scopeOr = [
       { roomId: { $in: myRoomIds } },
@@ -2792,10 +2825,9 @@ export const searchMessages = async (req, res) => {
       { $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] },
     ];
     // Hide 1-to-1 history with blocked contacts (group messages still show)
-    const meForBlock = await User.findById(myId).select("blockedUsers").lean();
     const blockedIds = [
       ...((meForBlock?.blockedUsers || []).map((id) => id.toString())),
-      ...((await User.find({ blockedUsers: myId }).select("_id").lean()).map((u) => u._id.toString())),
+      ...blockerDocs.map((u) => u._id.toString()),
     ].filter((id) => mongoose.Types.ObjectId.isValid(id));
     if (blockedIds.length > 0) {
       const blockedObjIds = blockedIds.map((id) => new mongoose.Types.ObjectId(id));

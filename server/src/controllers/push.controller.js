@@ -34,7 +34,7 @@ const isValidSubscription = (sub, { allowInsecureLocalhost = false } = {}) =>
 export const subscribePush = async (req, res) => {
   try {
     const { subscription, userAgent } = req.body || {};
-    if (!isValidSubscription(subscription, { allowInsecureLocalhost: true })) {
+    if (!isValidSubscription(subscription, { allowInsecureLocalhost: process.env.NODE_ENV !== "production" })) {
       return res.status(400).json({ error: "Invalid push subscription" });
     }
     const existing = await PushSubscription.findOne({ endpoint: subscription.endpoint });
@@ -139,14 +139,16 @@ export const streamNotifications = async (req, res) => {
     }
   }, 25000);
 
-  req.on("close", () => {
+  const cleanup = () => {
     clearInterval(pinger);
     const userSet = activeStreams.get(userId);
     if (userSet) {
       userSet.delete(res);
       if (userSet.size === 0) activeStreams.delete(userId);
     }
-  });
+  };
+  req.on("close", cleanup);
+  res.on("error", cleanup);
 };
 
 export const sendSsePush = (userId, payload) => {

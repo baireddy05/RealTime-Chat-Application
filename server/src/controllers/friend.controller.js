@@ -4,7 +4,7 @@ import Report from "../models/Report.model.js";
 import Message from "../models/Message.model.js";
 import mongoose from "mongoose";
 import { io } from "../lib/socket.js";
-import { LAST_MESSAGE_SELECT, scrubViewOnce } from "./chat.controller.js";
+import { scrubViewOnce } from "./chat.controller.js";
 
 // True when either user blocked the other (checked before delivery)
 export const isBlockedPair = async (a, b) => {
@@ -47,48 +47,90 @@ export const getFriends = async (req, res) => {
       return true;
     });
 
-    const now = new Date();
-    const notExpired = { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] };
-    const friendsWithMeta = await Promise.all(
-      uniqueFriends.map(async (f) => {
-        // Combine pair filter and expiry filter with $and so two $or keys don't overwrite each other.
-        const lastMsg = await Message.findOne({
-          $and: [
-            {
-              $or: [
-                { senderId: loggedInUserId, receiverId: f._id },
-                { senderId: f._id, receiverId: loggedInUserId },
+    const friendIds = uniqueFriends.map((f) => f._id);
+    let friendsWithMeta = [];
+    if (friendIds.length > 0) {
+      const now = new Date();
+      const notExpired = { $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] };
+      const [lastMsgs, unreadAgg] = await Promise.all([
+        Message.aggregate([
+          {
+            $match: {
+              $and: [
+                {
+                  $or: [
+                    { senderId: loggedInUserId, receiverId: { $in: friendIds } },
+                    { senderId: { $in: friendIds }, receiverId: loggedInUserId },
+                  ],
+                },
+                notExpired,
               ],
+              parentMessageId: null,
+              hiddenFor: { $ne: loggedInUserId },
+              isScheduled: { $ne: true },
             },
-            notExpired,
-          ],
-          isScheduled: { $ne: true },
-          parentMessageId: null,
-          hiddenFor: { $ne: loggedInUserId },
-        })
-          .sort({ createdAt: -1 })
-          .select(LAST_MESSAGE_SELECT)
-          .lean();
-
-        const unreadCount = await Message.countDocuments({
-          senderId: f._id,
-          receiverId: loggedInUserId,
-          readBy: { $ne: loggedInUserId },
-          isDeleted: false,
-          isScheduled: { $ne: true },
-          parentMessageId: null,
-          hiddenFor: { $ne: loggedInUserId },
-          ...notExpired,
-        });
-
-        const safeLast = lastMsg ? scrubViewOnce([lastMsg], loggedInUserId)[0] : null;
-        return {
-          ...f,
-          lastMessage: safeLast,
-          unreadCount,
-        };
-      })
-    );
+          },
+          { $sort: { createdAt: -1 } },
+          {
+            $group: {
+              _id: { $cond: [{ $eq: ["$senderId", loggedInUserId] }, "$receiverId", "$senderId"] },
+              text: { $first: "$text" },
+              image: { $first: "$image" },
+              file: { $first: "$file" },
+              audio: { $first: "$audio" },
+              videoNote: { $first: "$videoNote" },
+              location: { $first: "$location" },
+              poll: { $first: "$poll" },
+              contact: { $first: "$contact" },
+              createdAt: { $first: "$createdAt" },
+              senderId: { $first: "$senderId" },
+              receiverId: { $first: "$receiverId" },
+              msgId: { $first: "$_id" },
+              isDeleted: { $first: "$isDeleted" },
+              isEdited: { $first: "$isEdited" },
+              isEncrypted: { $first: "$isEncrypted" },
+              viewOnce: { $first: "$viewOnce" },
+              viewedOnceBy: { $first: "$viewedOnceBy" },
+              deliveries: { $first: "$deliveries" },
+              reads: { $first: "$reads" },
+              readBy: { $first: "$readBy" },
+            },
+          },
+          {
+            $project: {
+              _id: "$msgId",
+              otherId: "$_id",
+              text: 1, image: 1, file: 1, audio: 1, videoNote: 1, location: 1, poll: 1, contact: 1,
+              createdAt: 1, senderId: 1, receiverId: 1, isDeleted: 1, isEdited: 1, isEncrypted: 1,
+              viewOnce: 1, viewedOnceBy: 1, deliveries: 1, reads: 1, readBy: 1,
+            },
+          },
+        ]),
+        Message.aggregate([
+          {
+            $match: {
+              senderId: { $in: friendIds },
+              receiverId: loggedInUserId,
+              readBy: { $ne: loggedInUserId },
+              isDeleted: false,
+              isScheduled: { $ne: true },
+              parentMessageId: null,
+              hiddenFor: { $ne: loggedInUserId },
+              ...notExpired,
+            },
+          },
+          { $group: { _id: "$senderId", count: { $sum: 1 } } },
+        ]),
+      ]);
+      const scrubbedLast = scrubViewOnce(lastMsgs, loggedInUserId);
+      const lastByFriend = new Map(scrubbedLast.map((m) => [m.otherId.toString(), m]));
+      const unreadByFriend = new Map(unreadAgg.map((u) => [u._id.toString(), u.count]));
+      friendsWithMeta = uniqueFriends.map((f) => ({
+        ...f,
+        lastMessage: lastByFriend.get(f._id.toString()) || null,
+        unreadCount: unreadByFriend.get(f._id.toString()) || 0,
+      }));
+    }
 
     res.status(200).json(friendsWithMeta);
   } catch (error) {
@@ -149,24 +191,21 @@ export const searchUsers = async (req, res) => {
         .lean();
     }
 
-    const currentUser = await User.findById(currentUserId).select("friends").lean();
-    const existingRequests = await FriendRequest.find({
-      $or: [
-        { sender: currentUserId, receiver: { $in: foundUsers.map((u) => u._id) } },
-        { receiver: currentUserId, sender: { $in: foundUsers.map((u) => u._id) } },
-      ],
-      status: "pending",
-    }).lean();
+    const foundIds = foundUsers.map((u) => u._id);
+    const [currentUser, existingRequests, blockedBy] = await Promise.all([
+      User.findById(currentUserId).select("friends blockedUsers").lean(),
+      FriendRequest.find({
+        $or: [
+          { sender: currentUserId, receiver: { $in: foundIds } },
+          { receiver: currentUserId, sender: { $in: foundIds } },
+        ],
+        status: "pending",
+      }).lean(),
+      User.find({ _id: { $in: foundIds }, blockedUsers: currentUserId }).select("_id").lean(),
+    ]);
 
     // Never surface blocked contacts (either direction) in discovery
-    const currentFull = await User.findById(currentUserId).select("blockedUsers").lean();
-    const hiddenSet = new Set((currentFull?.blockedUsers || []).map((id) => id.toString()));
-    const blockedBy = await User.find({
-      _id: { $in: foundUsers.map((u) => u._id) },
-      blockedUsers: currentUserId,
-    })
-      .select("_id")
-      .lean();
+    const hiddenSet = new Set((currentUser?.blockedUsers || []).map((id) => id.toString()));
     blockedBy.forEach((u) => hiddenSet.add(u._id.toString()));
     foundUsers = foundUsers.filter((u) => !hiddenSet.has(u._id.toString()));
 
@@ -230,14 +269,14 @@ export const sendFriendRequest = async (req, res) => {
       return res.status(403).json({ message: "You cannot send a request to this user" });
     }
 
-    const targetUser = await User.findById(targetUserId);
+    const [targetUser, currentUser] = await Promise.all([
+      User.findById(targetUserId).select("_id").lean(),
+      User.findById(senderId).select("friends").lean(),
+    ]);
     if (!targetUser) {
       return res.status(404).json({ message: "User not found" });
     }
-
-    // Check if already friends
-    const currentUser = await User.findById(senderId);
-    if (currentUser.friends.some((f) => f.toString() === targetUserId.toString())) {
+    if ((currentUser?.friends || []).some((f) => f.toString() === targetUserId.toString())) {
       return res.status(400).json({ message: "You are already friends with this user" });
     }
 
@@ -304,12 +343,11 @@ export const acceptFriendRequest = async (req, res) => {
     friendRequest.status = "accepted";
     await friendRequest.save();
 
-    // Link both users as friends
-    await User.findByIdAndUpdate(currentUserId, { $addToSet: { friends: friendRequest.sender } });
-    await User.findByIdAndUpdate(friendRequest.sender, { $addToSet: { friends: currentUserId } });
-
-    const updatedSender = await User.findById(friendRequest.sender).select("username profilePic status bio");
-    const updatedReceiver = await User.findById(currentUserId).select("username profilePic status bio");
+    // Link both users as friends in parallel
+    const [updatedReceiver, updatedSender] = await Promise.all([
+      User.findByIdAndUpdate(currentUserId, { $addToSet: { friends: friendRequest.sender } }, { returnDocument: "after" }).select("username profilePic status bio").lean(),
+      User.findByIdAndUpdate(friendRequest.sender, { $addToSet: { friends: currentUserId } }, { returnDocument: "after" }).select("username profilePic status bio").lean(),
+    ]);
 
     // Real-time socket notification to sender
     io.to(friendRequest.sender.toString()).emit("friendRequestAccepted", {
@@ -365,16 +403,16 @@ export const removeFriend = async (req, res) => {
       return res.status(400).json({ message: "Invalid user id" });
     }
 
-    await User.findByIdAndUpdate(currentUserId, { $pull: { friends: userId } });
-    await User.findByIdAndUpdate(userId, { $pull: { friends: currentUserId } });
-
-    // Clean up any accepted request documents
-    await FriendRequest.deleteMany({
-      $or: [
-        { sender: currentUserId, receiver: userId },
-        { sender: userId, receiver: currentUserId },
-      ],
-    });
+    await Promise.all([
+      User.findByIdAndUpdate(currentUserId, { $pull: { friends: userId } }),
+      User.findByIdAndUpdate(userId, { $pull: { friends: currentUserId } }),
+      FriendRequest.deleteMany({
+        $or: [
+          { sender: currentUserId, receiver: userId },
+          { sender: userId, receiver: currentUserId },
+        ],
+      }),
+    ]);
 
     io.to(userId.toString()).emit("friendRemoved", { userId: currentUserId });
 
@@ -401,17 +439,19 @@ export const blockUser = async (req, res) => {
     const target = await User.findById(userId).select("_id").lean();
     if (!target) return res.status(404).json({ message: "User not found" });
 
-    await User.findByIdAndUpdate(currentUserId, {
-      $addToSet: { blockedUsers: userId },
-      $pull: { friends: userId },
-    });
-    await User.findByIdAndUpdate(userId, { $pull: { friends: currentUserId } });
-    await FriendRequest.deleteMany({
-      $or: [
-        { sender: currentUserId, receiver: userId },
-        { sender: userId, receiver: currentUserId },
-      ],
-    });
+    await Promise.all([
+      User.findByIdAndUpdate(currentUserId, {
+        $addToSet: { blockedUsers: userId },
+        $pull: { friends: userId },
+      }),
+      User.findByIdAndUpdate(userId, { $pull: { friends: currentUserId } }),
+      FriendRequest.deleteMany({
+        $or: [
+          { sender: currentUserId, receiver: userId },
+          { sender: userId, receiver: currentUserId },
+        ],
+      }),
+    ]);
 
     io.to(userId.toString()).emit("friendRemoved", { userId: currentUserId });
 
@@ -477,17 +517,19 @@ export const reportUser = async (req, res) => {
     });
 
     // Reporting implies blocking (same cleanup as blockUser)
-    await User.findByIdAndUpdate(currentUserId, {
-      $addToSet: { blockedUsers: userId },
-      $pull: { friends: userId },
-    });
-    await User.findByIdAndUpdate(userId, { $pull: { friends: currentUserId } });
-    await FriendRequest.deleteMany({
-      $or: [
-        { sender: currentUserId, receiver: userId },
-        { sender: userId, receiver: currentUserId },
-      ],
-    });
+    await Promise.all([
+      User.findByIdAndUpdate(currentUserId, {
+        $addToSet: { blockedUsers: userId },
+        $pull: { friends: userId },
+      }),
+      User.findByIdAndUpdate(userId, { $pull: { friends: currentUserId } }),
+      FriendRequest.deleteMany({
+        $or: [
+          { sender: currentUserId, receiver: userId },
+          { sender: userId, receiver: currentUserId },
+        ],
+      }),
+    ]);
     io.to(userId.toString()).emit("friendRemoved", { userId: currentUserId });
 
     res.status(201).json({ message: "Report submitted. The user has been blocked." });

@@ -1,4 +1,8 @@
+import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
+
+const LOGO_PATH = path.resolve(import.meta.dirname, "../public/logo.png");
+const PHOTO_PATH = path.resolve(import.meta.dirname, "../src/assets/smoked-glass.webp");
 
 test.setTimeout(90000);
 test.use({ serviceWorkers: "block" });
@@ -19,7 +23,7 @@ async function openChat(page: Page, items: object[]) {
   await page.route("**/sample.gif", route => route.fulfill({
     contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64"),
   }));
-  await page.route("**/api/upload/file/abc", route => route.fulfill({ path: "public/logo.png", contentType: "image/png" }));
+  await page.route("**/api/upload/file/abc", route => route.fulfill({ path: LOGO_PATH, contentType: "image/png" }));
   await page.goto("/");
   await page.getByText(friend.username, { exact: true }).first().click();
   return page.getByRole("dialog", { name: "Media viewer", exact: true });
@@ -64,7 +68,7 @@ test.describe("desktop media toolbar", () => {
 
 test("gallery keeps message identity and supports gestures, tools and nested forwarding", async ({ page }, info) => {
   const image = "/gallery-photo.webp";
-  await page.route("**/gallery-photo.webp", route => route.fulfill({ path: "src/assets/smoked-glass.webp" }));
+  await page.route("**/gallery-photo.webp", route => route.fulfill({ path: PHOTO_PATH }));
   const viewer = await openChat(page, [
     { image, text: "First caption" }, { image, text: "Evening light" },
     { image: "/sample.gif" }, { image: "/logo.png", isSticker: true },

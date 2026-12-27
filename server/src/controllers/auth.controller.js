@@ -7,7 +7,6 @@ import crypto from "crypto";
 import mongoose from "mongoose";
 import { io } from "../lib/socket.js";
 import { sendOtpEmail } from "../lib/email.js";
-import dotenv from "dotenv";
 
 export const signup = async (req, res) => {
   const { username, email, password } = req.body || {};
@@ -31,8 +30,10 @@ export const signup = async (req, res) => {
       return res.status(400).json({ message: "Password must be 6-128 characters" });
     }
 
-    const userEmail = await User.findOne({ email: cleanEmail }).collation({ locale: "en", strength: 2 }).select("_id").lean();
-    const userUsername = await User.findOne({ username: cleanUsername }).collation({ locale: "en", strength: 2 }).select("_id").lean();
+    const [userEmail, userUsername] = await Promise.all([
+      User.findOne({ email: cleanEmail }).collation({ locale: "en", strength: 2 }).select("_id").lean(),
+      User.findOne({ username: cleanUsername }).collation({ locale: "en", strength: 2 }).select("_id").lean(),
+    ]);
 
     if (userEmail) return res.status(400).json({ message: "Email already exists" });
     if (userUsername) return res.status(400).json({ message: "Username already exists" });
@@ -252,8 +253,7 @@ export const updateProfile = async (req, res) => {
       // Scoped fan-out only: friends + self receive a STRIPPED profile.
       // Broadcasting the full doc leaks email/friends/blockedUsers/preferences.
       try {
-        const me = await User.findById(userId).select("friends").lean();
-        const audience = new Set([(me?.friends || []).map((f) => f.toString()), userId.toString()].flat());
+        const audience = new Set([(updatedUser?.friends || []).map((f) => f.toString()), userId.toString()].flat());
         const stripped = {
           _id: updatedUser._id,
           username: updatedUser.username,
@@ -344,7 +344,6 @@ export const forgotPassword = async (req, res) => {
         : localPart[0] + "*".repeat(Math.max(1, localPart.length - 2)) + localPart[localPart.length - 1];
     const maskedEmail = `${maskedLocal}@${domain}`;
 
-    dotenv.config();
     const hasSmtp = Boolean(
       (process.env.SMTP_USER || process.env.EMAIL_USER) &&
         (process.env.SMTP_PASS || process.env.EMAIL_PASS)

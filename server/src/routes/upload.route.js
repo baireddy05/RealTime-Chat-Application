@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "crypto";
 import rateLimit from "express-rate-limit";
 import multer from "multer";
 import mongoose from "mongoose";
@@ -17,6 +18,15 @@ const signatureLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many upload requests. Try again later." },
+});
+
+// Throttle in-memory 50MB document uploads so concurrent requests cannot exhaust RAM.
+const documentUploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === "test" || process.env.PLAYWRIGHT === "1" ? 1000 : 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many document uploads. Try again later." },
 });
 
 // In-memory staging for document uploads (streamed straight into GridFS,
@@ -103,7 +113,7 @@ router.get("/signature", protectRoute, signatureLimiter, async (req, res) => {
 // Upload a document (PDF/ZIP/Office/txt). Documents live in our own GridFS
 // store instead of Cloudinary because document delivery is restricted there
 // (401s) — this endpoint works on any plan and keeps files private to chats.
-router.post("/document", protectRoute, (req, res) => {
+router.post("/document", protectRoute, documentUploadLimiter, (req, res) => {
   uploadDoc.single("file")(req, res, async (err) => {
     try {
       if (err) {
@@ -136,7 +146,7 @@ router.post("/document", protectRoute, (req, res) => {
         return res.status(415).json({ error: `File type not allowed (${ext || mime})` });
       }
 
-      const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}${ext || ""}`;
+      const filename = `${Date.now()}-${crypto.randomUUID().slice(0, 12)}${ext || ""}`;
       const resolvedType = EXT_TO_MIME[ext] || mime;
       const uploadStream = bucket().openUploadStream(filename, {
         // NOTE: contentType is ALSO mirrored into metadata because some

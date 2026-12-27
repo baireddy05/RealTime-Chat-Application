@@ -346,12 +346,13 @@ export function initAppUpdater() {
     return () => {};
   }
 
+  let disposed = false;
   const bootTimer = setTimeout(() => {
-    checkForAppUpdates({ force: false, silent: true });
+    if (!disposed) checkForAppUpdates({ force: false, silent: true });
   }, 600);
 
   CapApp.addListener("appStateChange", async ({ isActive }) => {
-    if (!isActive) return;
+    if (disposed || !isActive) return;
 
     // If user returned after enabling 'Install unknown apps', clear warning automatically
     if (useAppUpdateStore.getState().permissionRequired && PulseBackground) {
@@ -366,11 +367,16 @@ export function initAppUpdater() {
     checkForAppUpdates({ force: false, silent: true });
   })
     .then((handle) => {
-      appStateHandle = handle;
+      if (disposed) {
+        handle?.remove?.();
+      } else {
+        appStateHandle = handle;
+      }
     })
     .catch(() => {});
 
   return () => {
+    disposed = true;
     clearTimeout(bootTimer);
     try {
       appStateHandle?.remove();

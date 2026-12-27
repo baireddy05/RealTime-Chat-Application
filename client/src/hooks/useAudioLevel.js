@@ -25,9 +25,8 @@ export function useAudioLevel(stream, enabled, onLevel) {
     let ctx = null;
     let source = null;
     let analyser = null;
-    let frame;
+    let intervalId = null;
     let lastLevel = 0;
-    let lastSampleAt = 0;
     let smoothed = 0;
 
     try {
@@ -39,35 +38,32 @@ export function useAudioLevel(stream, enabled, onLevel) {
       source.connect(analyser);
 
       const data = new Uint8Array(analyser.frequencyBinCount);
-      const tick = (ts) => {
-        if (ts - lastSampleAt >= 66) {
-          lastSampleAt = ts;
-          try {
-            analyser.getByteFrequencyData(data);
-            let sum = 0;
-            for (let i = 0; i < data.length; i += 1) sum += data[i];
-            const avg = sum / (data.length * 255);
-            smoothed = smoothed * 0.55 + avg * 0.45;
-            const norm = Math.min(1, Math.max(0, smoothed * 2.6));
-            if (Math.abs(lastLevel - norm) > 0.03 || (lastLevel > 0.08) !== (norm > 0.08)) {
-              lastLevel = norm;
-              report(norm);
-            }
-          } catch {}
-        }
-        frame = window.requestAnimationFrame(tick);
+      const sample = () => {
+        if (typeof document !== "undefined" && document.hidden) return;
+        try {
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i += 1) sum += data[i];
+          const avg = sum / (data.length * 255);
+          smoothed = smoothed * 0.55 + avg * 0.45;
+          const norm = Math.min(1, Math.max(0, smoothed * 2.6));
+          if (Math.abs(lastLevel - norm) > 0.03 || (lastLevel > 0.08) !== (norm > 0.08)) {
+            lastLevel = norm;
+            report(norm);
+          }
+        } catch {}
       };
 
       if (ctx.state === "suspended") {
         ctx.resume().catch(() => {});
       }
-      frame = window.requestAnimationFrame(tick);
+      intervalId = window.setInterval(sample, 66);
     } catch {
       // Headless or restricted AudioContext environment
     }
 
     return () => {
-      window.cancelAnimationFrame(frame);
+      if (intervalId !== null) window.clearInterval(intervalId);
       try {
         source?.disconnect();
       } catch {}

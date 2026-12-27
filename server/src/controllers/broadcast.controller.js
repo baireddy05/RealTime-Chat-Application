@@ -3,7 +3,6 @@ import Message from "../models/Message.model.js";
 import User from "../models/User.model.js";
 import mongoose from "mongoose";
 import { io } from "../lib/socket.js";
-import { isBlockedPair } from "./friend.controller.js";
 import { isSafeUrl } from "./chat.controller.js";
 import { notifyNewMessage } from "../lib/notify.js";
 
@@ -156,45 +155,64 @@ export const sendBroadcast = async (req, res) => {
       return res.status(400).json({ error: "This list has no recipients" });
     }
 
-    let sent = 0;
-    let skipped = 0;
-    for (const recipientId of list.recipients) {
-      if (recipientId.toString() === senderId.toString()) {
-        skipped++;
-        continue;
-      }
-      if (await isBlockedPair(senderId, recipientId)) {
-        skipped++;
-        continue;
-      }
-      const msg = new Message({
-        senderId,
-        receiverId: recipientId,
-        text,
-        image,
-        audio,
-        file,
-        contact: contact || null,
-        isForwarded: false,
-        isBroadcast: true,
-        // Explicit null: the schema would otherwise materialize an empty
-        // poll subdocument that renders as a bogus "Select one" card.
-        poll: null,
-      });
-      await msg.save();
-      await msg.populate("senderId", "username profilePic");
-      io.to(recipientId.toString()).emit("newMessage", msg);
-      io.to(senderId.toString()).emit("newMessage", msg);
+    const myIdStr = senderId.toString();
+    const candidateIds = list.recipients.filter((r) => r.toString() !== myIdStr);
+    let skipped = list.recipients.length - candidateIds.length;
+    if (candidateIds.length === 0) {
+      return res.status(201).json({ success: true, sent: 0, skipped });
+    }
+
+    // Batch block lookup in 2 parallel queries instead of N sequential calls.
+    const [me, blockers, senderProfile] = await Promise.all([
+      User.findById(senderId).select("blockedUsers").lean(),
+      User.find({ _id: { $in: candidateIds }, blockedUsers: senderId }).select("_id").lean(),
+      User.findById(senderId).select("username profilePic").lean(),
+    ]);
+    const blockedSet = new Set([
+      ...(me?.blockedUsers || []).map((b) => b.toString()),
+      ...blockers.map((b) => b._id.toString()),
+    ]);
+    const allowedRecipients = candidateIds.filter((rid) => !blockedSet.has(rid.toString()));
+    skipped += candidateIds.length - allowedRecipients.length;
+    if (allowedRecipients.length === 0) {
+      return res.status(201).json({ success: true, sent: 0, skipped });
+    }
+
+    const docs = allowedRecipients.map((recipientId) => ({
+      senderId,
+      receiverId: recipientId,
+      text,
+      image,
+      audio,
+      file,
+      contact: contact || null,
+      isForwarded: false,
+      isBroadcast: true,
+      // Explicit null: the schema would otherwise materialize an empty
+      // poll subdocument that renders as a bogus "Select one" card.
+      poll: null,
+    }));
+    const inserted = await Message.insertMany(docs);
+    const senderInfo = {
+      _id: senderProfile?._id || senderId,
+      username: senderProfile?.username || "User",
+      profilePic: senderProfile?.profilePic || "",
+    };
+
+    for (const raw of inserted) {
+      const msg = { ...(raw.toObject ? raw.toObject() : raw), senderId: senderInfo };
+      const rid = msg.receiverId.toString();
+      io.to(rid).emit("newMessage", msg);
+      io.to(myIdStr).emit("newMessage", msg);
       // Offline recipients get push like normal DMs (fire-and-forget).
       notifyNewMessage({
         message: msg,
-        senderName: msg.senderId?.username,
-        receiverId: recipientId.toString(),
+        senderName: senderInfo.username,
+        receiverId: rid,
       }).catch(() => {});
-      sent++;
     }
 
-    res.status(201).json({ success: true, sent, skipped });
+    res.status(201).json({ success: true, sent: inserted.length, skipped });
   } catch (error) {
     console.error("Error in sendBroadcast:", error.message);
     res.status(500).json({ error: "Internal server error" });

@@ -9,6 +9,7 @@
     "postbuild": "node scripts/stamp-sw-dist.js",
     "lint": "oxlint",
     "test": "node --test test/*.test.js",
+    "test:e2e": "playwright test tests/emojis-and-reactions.spec.ts tests/themes.spec.ts tests/shared-and-offline.spec.ts tests/media-viewer.spec.ts --project=chromium --project=\"Mobile Chrome\"",
     "test:e2e:emoji": "playwright test tests/emojis-and-reactions.spec.ts --project=chromium --project=\"Mobile Chrome\"",
     "preview": "vite preview",
     "cap:sync": "cap sync android",
@@ -39,7 +40,6 @@
     "react-virtuoso": "^4.18.13",
     "remark-gfm": "^4.0.1",
     "socket.io-client": "^4.8.3",
-    "wavesurfer.js": "^7.12.12",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

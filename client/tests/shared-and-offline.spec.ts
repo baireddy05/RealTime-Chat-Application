@@ -95,6 +95,7 @@ test("SharedMediaDrawer excludes view-once media and lists docs and safe links",
 test("OfflineBanner displays offline warning and reconnected confirmation", async ({ page }) => {
   await setupMockedApp(page);
   await page.goto("/");
+  await expect(page.getByText(PEER.username, { exact: true }).first()).toBeVisible();
   await expect(page.locator("[data-offline-banner]")).toHaveCount(0);
 
   await page.evaluate(() => window.dispatchEvent(new Event("offline")));

@@ -42,6 +42,7 @@ const isEmojiAsset = (url) =>
 
 const isStaticAsset = (url) =>
   url.origin === self.location.origin &&
+  url.pathname !== "/sw.js" &&
   /\.(js|css|png|jpg|jpeg|gif|webp|svg|ico|woff2?|ttf|json)$/i.test(url.pathname);
 
 self.addEventListener("fetch", (event) => {

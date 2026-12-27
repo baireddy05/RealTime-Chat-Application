@@ -6,6 +6,23 @@ import { getConversationKey, decryptMessage, isEncryptedMessage } from "../lib/c
 import { normalizeLegacyBio } from "../lib/bio";
 import { idStr, mergeLastMessage } from "../lib/messageSync";
 
+const evictUserFromChatStore = (userId) => {
+  try {
+    const chatState = useChatStore.getState();
+    const key = userId?.toString();
+    useChatStore.setState({
+      users: (chatState.users || []).filter((u) => (u._id || u.id)?.toString() !== key),
+      lastMessages: Object.fromEntries(
+        Object.entries(chatState.lastMessages || {}).filter(([k]) => k !== key)
+      ),
+      unreadCounts: Object.fromEntries(
+        Object.entries(chatState.unreadCounts || {}).filter(([k]) => k !== key)
+      ),
+      selectedChat: chatState.selectedChat?.id?.toString() === key ? null : chatState.selectedChat,
+    });
+  } catch {}
+};
+
 export const useFriendStore = create((set, get) => ({
   friends: [],
   incomingRequests: [],
@@ -220,21 +237,7 @@ export const useFriendStore = create((set, get) => ({
           ? [...blockedUsers, target]
           : blockedUsers,
       });
-      // Drop any open chat + cached previews with the blocked user
-      try {
-        const chatState = useChatStore.getState();
-        const idStr = userId?.toString();
-        useChatStore.setState({
-          users: (chatState.users || []).filter((u) => (u._id || u.id)?.toString() !== idStr),
-          lastMessages: Object.fromEntries(
-            Object.entries(chatState.lastMessages || {}).filter(([k]) => k !== idStr)
-          ),
-          unreadCounts: Object.fromEntries(
-            Object.entries(chatState.unreadCounts || {}).filter(([k]) => k !== idStr)
-          ),
-          selectedChat: chatState.selectedChat?.id?.toString() === idStr ? null : chatState.selectedChat,
-        });
-      } catch {}
+      evictUserFromChatStore(userId);
       return { success: true };
     } catch (error) {
       console.error("Error blocking user:", error);
@@ -269,20 +272,7 @@ export const useFriendStore = create((set, get) => ({
           ? [...blockedUsers, target]
           : blockedUsers,
       });
-      // Same eviction as blockUser: no stale previews, badges, or open chat.
-      try {
-        const chatState = useChatStore.getState();
-        useChatStore.setState({
-          users: (chatState.users || []).filter((u) => (u._id || u.id)?.toString() !== idStr),
-          lastMessages: Object.fromEntries(
-            Object.entries(chatState.lastMessages || {}).filter(([k]) => k !== idStr)
-          ),
-          unreadCounts: Object.fromEntries(
-            Object.entries(chatState.unreadCounts || {}).filter(([k]) => k !== idStr)
-          ),
-          selectedChat: chatState.selectedChat?.id?.toString() === idStr ? null : chatState.selectedChat,
-        });
-      } catch {}
+      evictUserFromChatStore(userId);
       return { success: true };
     } catch (error) {
       console.error("Error reporting user:", error);

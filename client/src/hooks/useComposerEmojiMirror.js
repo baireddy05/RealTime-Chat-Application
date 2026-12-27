@@ -10,6 +10,7 @@ export function useComposerEmojiMirror(inputRef) {
   const mirrorRef = useRef(null);
   const emojiCtxRef = useRef(null);
   const emojiWidthCacheRef = useRef(new Map());
+  const fontKeyCacheRef = useRef({ el: null, fontKey: "" });
 
   const syncEmojiMirror = useCallback(
     (value) => {
@@ -24,8 +25,14 @@ export function useComposerEmojiMirror(inputRef) {
         return;
       }
 
-      const cs = getComputedStyle(input);
-      const fontKey = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      if (fontKeyCacheRef.current.el !== input || !fontKeyCacheRef.current.fontKey) {
+        const cs = getComputedStyle(input);
+        fontKeyCacheRef.current = {
+          el: input,
+          fontKey: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
+        };
+      }
+      const { fontKey } = fontKeyCacheRef.current;
       if (!emojiCtxRef.current && typeof document !== "undefined") {
         emojiCtxRef.current = document.createElement("canvas").getContext("2d");
       }

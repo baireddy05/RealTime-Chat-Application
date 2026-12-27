@@ -48,10 +48,10 @@ const getSenderColor = (name = "") => {
   return SENDER_COLORS[Math.abs(hash) % SENDER_COLORS.length];
 };
 
+const URL_MATCH_RE = /(https?:\/\/[^\s]+)/;
 const extractFirstUrl = (text) => {
-  if (!text) return null;
-  const urlRegex = /(https?:\/\/[^\s]+)/g;
-  const match = text.match(urlRegex);
+  if (!text || !text.includes("http")) return null;
+  const match = text.match(URL_MATCH_RE);
   return match ? match[0] : null;
 };
 
@@ -709,7 +709,7 @@ const MessageBubble = memo(({
                     <div onClick={() => message.replyTo.messageId && scrollToMessage(message.replyTo.messageId)}
                       className="mb-1.5 px-2.5 py-1.5 rounded-xl cursor-pointer transition-colors text-[11px] select-none bg-black/[0.08] dark:bg-white/[0.08] border-l-[3px] border-current/60 flex items-center gap-2 hover:bg-black/[0.12] dark:hover:bg-white/[0.12]">
                       {message.replyTo.image && (
-                        <img src={message.replyTo.image} alt="Reply preview" className="w-8 h-8 rounded object-cover flex-shrink-0 bg-black/10 dark:bg-white/10" />
+                        <img src={message.replyTo.image} alt="Reply preview" loading="lazy" decoding="async" className="w-8 h-8 rounded object-cover flex-shrink-0 bg-black/10 dark:bg-white/10" />
                       )}
                       <div className="min-w-0 flex-1">
                         <span className="font-semibold block text-[10px] opacity-90">{message.replyTo.senderName || "User"}</span>
@@ -1135,9 +1135,7 @@ const MessageBubble = memo(({
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      if (navigator.clipboard?.writeText) {
-                                        navigator.clipboard.writeText(translatedData.text);
-                                      }
+                                      navigator.clipboard?.writeText(translatedData.text)?.catch(() => {});
                                     }}
                                     className="p-1 rounded-md hover:bg-current/10 transition-colors cursor-pointer"
                                     title="Copy translation"

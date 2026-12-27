@@ -45,6 +45,24 @@ import {
 // lost `stopTyping` can never leave a permanent ghost "typing..." badge).
 const typingTimers = {};
 const reactionRequestSeq = new Map();
+let cachedMentionUser = "";
+let cachedMentionRegex = null;
+const isMentioned = (username, body) => {
+  if (!username || typeof body !== "string" || !body.includes("@")) return false;
+  if (username !== cachedMentionUser) {
+    cachedMentionUser = username;
+    cachedMentionRegex = new RegExp(`@${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+  }
+  return cachedMentionRegex.test(body);
+};
+const clearUnreadRow = (rows, chatKey) => {
+  if (!Array.isArray(rows)) return rows;
+  const idx = rows.findIndex((row) => row?.unreadCount && idStr(row._id || row.id) === chatKey);
+  if (idx < 0) return rows;
+  const next = rows.slice();
+  next[idx] = { ...rows[idx], unreadCount: 0 };
+  return next;
+};
 
 export const isSendingToSelectedChat = state =>
   Boolean(state.selectedChat && state[sendKeyFor(state.selectedChat)]);
@@ -1731,12 +1749,7 @@ export const useChatStore = create((set, get) => ({
             : senderName;
           const body = processedMessage.decryptedText || processedMessage.text || (processedMessage.image ? imageSnippet(processedMessage) : processedMessage.file ? `📎️ ${processedMessage.file.name}` : processedMessage.audio ? "🎤 Voice Note" : "New message");
           const myUsername = useAuthStore.getState().authUser?.username || "";
-          const mentioned =
-            activeSelectedChat.type === "room" &&
-            !!myUsername &&
-            new RegExp(`@${myUsername.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(
-              typeof body === "string" ? body : ""
-            );
+          const mentioned = activeSelectedChat.type === "room" && isMentioned(myUsername, body);
           const chatTitle = activeSelectedChat.type === "room" ? activeSelectedChat.name : senderName;
           // When actively inside this chat, suppress notification banner/tray alert if window is visible
           if (!isWindowVisible) {
@@ -1788,12 +1801,7 @@ export const useChatStore = create((set, get) => ({
           const title = roomIdStr ? `${roomName} • ${senderName}` : senderName;
           const body = processedMessage.decryptedText || processedMessage.text || (processedMessage.image ? imageSnippet(processedMessage) : processedMessage.file ? `📎 ${processedMessage.file.name}` : processedMessage.audio ? "🎤 Voice Note" : "New message");
           const myUsername = useAuthStore.getState().authUser?.username || "";
-          const mentioned =
-            !!roomIdStr &&
-            !!myUsername &&
-            new RegExp(`@${myUsername.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(
-              typeof body === "string" ? body : ""
-            );
+          const mentioned = Boolean(roomIdStr) && isMentioned(myUsername, body);
           notificationManager.sendNotification({
             title: mentioned ? `${senderName} mentioned you in ${roomName}` : title,
             chatTitle,
@@ -2209,12 +2217,9 @@ export const useChatStore = create((set, get) => ({
       if (isMyRead) {
         try {
           const fs = useFriendStore.getState();
-          if (fs?.friends) {
-            useFriendStore.setState({
-              friends: fs.friends.map((f) =>
-                idStr(f._id || f.id) === chatKey ? { ...f, unreadCount: 0 } : f
-              ),
-            });
+          const nextFriends = clearUnreadRow(fs?.friends, chatKey);
+          if (nextFriends !== fs?.friends) {
+            useFriendStore.setState({ friends: nextFriends });
           }
         } catch {}
       }
@@ -2237,23 +2242,18 @@ export const useChatStore = create((set, get) => ({
           }
         }
 
-        const updates = {
-          lastMessages: updatedLastMessages,
-          ...(isMyRead
-            ? {
-                unreadCounts: { ...(state.unreadCounts || {}), [chatKey]: 0 },
-                rooms: (state.rooms || []).map((r) =>
-                  idStr(r._id || r.id) === chatKey ? { ...r, unreadCount: 0 } : r
-                ),
-                channels: (state.channels || []).map((c) =>
-                  idStr(c._id || c.id) === chatKey ? { ...c, unreadCount: 0 } : c
-                ),
-                users: (state.users || []).map((u) =>
-                  idStr(u._id || u.id) === chatKey ? { ...u, unreadCount: 0 } : u
-                ),
-              }
-            : {}),
-        };
+        const updates = { lastMessages: updatedLastMessages };
+        if (isMyRead) {
+          if (state.unreadCounts?.[chatKey]) {
+            updates.unreadCounts = { ...(state.unreadCounts || {}), [chatKey]: 0 };
+          }
+          const nextRooms = clearUnreadRow(state.rooms, chatKey);
+          const nextChannels = clearUnreadRow(state.channels, chatKey);
+          const nextUsers = clearUnreadRow(state.users, chatKey);
+          if (nextRooms !== state.rooms) updates.rooms = nextRooms;
+          if (nextChannels !== state.channels) updates.channels = nextChannels;
+          if (nextUsers !== state.users) updates.users = nextUsers;
+        }
 
         if (state.selectedChat && idStr(state.selectedChat.id) === chatKey) {
           updates.messages = state.messages.map((m) => {
@@ -2521,6 +2521,12 @@ export const useChatStore = create((set, get) => ({
     });
   },
 
+  clearTypingTimers: () => {
+    for (const key of Object.keys(typingTimers)) {
+      clearTimeout(typingTimers[key]);
+      delete typingTimers[key];
+    }
+  },
   unsubscribeFromMessages: () => {
     const socket = useAuthStore.getState().socket;
     if (!socket) return;

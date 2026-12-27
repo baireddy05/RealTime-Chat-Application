@@ -121,29 +121,37 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   useBackHandler(!!imagePreview, () => setImagePreview(null), "input-image-preview");
   useBackHandler(!!documentFile, () => setDocumentFile(null), "input-doc-preview");
 
+  const revokePreviewUrl = useCallback((previewObj) => {
+    const url = previewObj?.preview;
+    if (typeof url === "string" && url.startsWith("blob:")) {
+      try { URL.revokeObjectURL(url); } catch {}
+    }
+  }, []);
+
+  const imagePreviewRef = useRef(null);
+  useEffect(() => {
+    imagePreviewRef.current = imagePreview;
+  }, [imagePreview]);
+  useEffect(() => () => revokePreviewUrl(imagePreviewRef.current), [revokePreviewUrl]);
+
   useEffect(() => {
     if (!droppedFile) return;
     if (droppedFile.type && droppedFile.type.startsWith("image/")) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview({ file: droppedFile, preview: reader.result });
-      };
-      reader.readAsDataURL(droppedFile);
+      const preview = URL.createObjectURL(droppedFile);
+      setImagePreview((prev) => {
+        revokePreviewUrl(prev);
+        return { file: droppedFile, preview };
+      });
     } else {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setDocumentFile({
-          file: droppedFile,
-          name: droppedFile.name,
-          size: droppedFile.size,
-          type: droppedFile.type || "application/octet-stream",
-          dataUrl: reader.result,
-        });
-      };
-      reader.readAsDataURL(droppedFile);
+      setDocumentFile({
+        file: droppedFile,
+        name: droppedFile.name,
+        size: droppedFile.size,
+        type: droppedFile.type || "application/octet-stream",
+      });
     }
     onClearDroppedFile?.();
-  }, [droppedFile, onClearDroppedFile]);
+  }, [droppedFile, onClearDroppedFile, revokePreviewUrl]);
 
   const fileInputRef = useRef(null);
   const documentInputRef = useRef(null);
@@ -526,36 +534,32 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setImagePreview({ file, preview: reader.result });
-      setShowAttachMenu(false);
-    };
-    reader.onerror = () => showNotice("Failed to read selected image");
-    reader.readAsDataURL(file);
+    const preview = URL.createObjectURL(file);
+    setImagePreview((prev) => {
+      revokePreviewUrl(prev);
+      return { file, preview };
+    });
+    setShowAttachMenu(false);
   };
 
   const handleDocumentChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setDocumentFile({
-        file,
-        name: file.name,
-        size: file.size,
-        type: file.type || "application/octet-stream",
-        dataUrl: reader.result,
-      });
-      setShowAttachMenu(false);
-    };
-    reader.onerror = () => showNotice("Failed to read selected document");
-    reader.readAsDataURL(file);
+    setDocumentFile({
+      file,
+      name: file.name,
+      size: file.size,
+      type: file.type || "application/octet-stream",
+    });
+    setShowAttachMenu(false);
   };
 
-  const removeImage = () => {
-    setImagePreview(null);
+  const removeImage = (revoke = true) => {
+    setImagePreview((prev) => {
+      if (revoke) revokePreviewUrl(prev);
+      return null;
+    });
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -567,73 +571,74 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
   const compressImage = (file, hd) => {
     return new Promise((resolve) => {
       if (hd) return resolve(file);
-      const done = (fallback) => resolve(fallback || file);
-      try {
-        const reader = new FileReader();
-        reader.onerror = () => done();
-        reader.onload = (event) => {
-          try {
-            const img = new Image();
-            img.onerror = () => done();
-            img.onload = () => {
-              try {
-                const canvas = document.createElement("canvas");
-                const MAX_WIDTH = 1280;
-                const MAX_HEIGHT = 1280;
-                let width = img.width;
-                let height = img.height;
+      let tempUrl = null;
+      const cleanup = () => {
+        if (tempUrl) {
+          try { URL.revokeObjectURL(tempUrl); } catch {}
+          tempUrl = null;
+        }
+      };
+      const done = (fallback) => {
+        cleanup();
+        resolve(fallback || file);
+      };
+    try {
+      tempUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onerror = () => done();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          const MAX_WIDTH = 1280;
+          const MAX_HEIGHT = 1280;
+          let width = img.width;
+          let height = img.height;
 
-                if (width > height) {
-                  if (width > MAX_WIDTH) {
-                    height *= MAX_WIDTH / width;
-                    width = MAX_WIDTH;
-                  }
-                } else {
-                  if (height > MAX_HEIGHT) {
-                    width *= MAX_HEIGHT / height;
-                    height = MAX_HEIGHT;
-                  }
-                }
-
-                // if already small enough, just return original
-                if (width === img.width && height === img.height) {
-                  resolve(file);
-                  return;
-                }
-
-                canvas.width = width;
-                canvas.height = height;
-                const ctx = canvas.getContext("2d");
-                if (!ctx) {
-                  done();
-                  return;
-                }
-                ctx.drawImage(img, 0, 0, width, height);
-                canvas.toBlob((blob) => {
-                  // toBlob yields null on oversized/tainted canvases — keep original.
-                  if (!blob) {
-                    done();
-                    return;
-                  }
-                  try {
-                    resolve(new File([blob], file.name, { type: "image/jpeg" }));
-                  } catch {
-                    done();
-                  }
-                }, "image/jpeg", 0.7);
-              } catch {
-                done();
-              }
-            };
-            img.src = event.target.result;
-          } catch {
-            done();
+          if (width > height) {
+            if (width > MAX_WIDTH) {
+              height *= MAX_WIDTH / width;
+              width = MAX_WIDTH;
+            }
+          } else {
+            if (height > MAX_HEIGHT) {
+              width *= MAX_HEIGHT / height;
+              height = MAX_HEIGHT;
+            }
           }
-        };
-        reader.readAsDataURL(file);
-      } catch {
-        done();
-      }
+
+          // if already small enough, just return original
+          if (width === img.width && height === img.height) {
+            done(file);
+            return;
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            done();
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              done();
+              return;
+            }
+            try {
+              done(new File([blob], file.name, { type: "image/jpeg" }));
+            } catch {
+              done();
+            }
+          }, "image/jpeg", 0.7);
+        } catch {
+          done();
+        }
+      };
+      img.src = tempUrl;
+    } catch {
+      done();
+    }
     });
   };
 
@@ -676,11 +681,16 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     } catch (err) {
       console.warn("Backend document upload failed:", err?.response?.data || err.message);
     }
-    // Last resort for tiny files only: embed as data URL (must fit the ~1MB
-    // JSON body limit or the message send itself will fail).
-    const approxBytes = Math.floor((fileObj.dataUrl?.length || 0) * 0.75);
-    if (fileObj.dataUrl && approxBytes > 0 && approxBytes < 700 * 1024) {
-      return { url: fileObj.dataUrl, fileId: null };
+    // Last resort for tiny files only: read data URL on demand (avoids eager
+    // ~67MB base64 strings in memory when attaching large documents).
+    if (fileObj.file && fileObj.file.size > 0 && fileObj.file.size < 700 * 1024) {
+      const dataUrl = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(fileObj.file);
+      });
+      if (dataUrl) return { url: dataUrl, fileId: null };
     }
     throw new Error("couldn't upload the document (check your connection and retry)");
   };
@@ -1029,7 +1039,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
     clearTimeout(draftTimer.current);
     if (chatKey) setDraft(chatKey, "");
 
-    removeImage();
+    removeImage(false);
     removeDocument();
     setIsViewOnce(false);
     setShowMediaPicker(false);
@@ -1114,6 +1124,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       restoreFailedSend();
       return;
     }
+    revokePreviewUrl(currentImage);
 
     // Reset whisper mode
     if (isWhisperMode) setIsWhisperMode(false);
@@ -1148,7 +1159,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <span className="w-[3px] self-stretch rounded-full bg-accent-primary shrink-0" />
             {replyingTo.image ? (
-              <img src={replyingTo.image} alt="Reply preview" className="w-8 h-8 rounded-lg object-cover flex-shrink-0 bg-black/10 dark:bg-white/10" />
+              <img src={replyingTo.image} alt="Reply preview" decoding="async" className="w-8 h-8 rounded-lg object-cover flex-shrink-0 bg-black/10 dark:bg-white/10" />
             ) : (
               <div className="p-1.5 rounded-xl bg-accent-primary/15 text-accent-primary flex-shrink-0">
                 <Reply size={12} />
@@ -1259,7 +1270,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
             />
             <button
               type="button"
-              onClick={removeImage}
+              onClick={() => removeImage(true)}
               className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-white flex items-center justify-center hover:bg-red-600 transition-colors shadow cursor-pointer"
             >
               <X size={10} />

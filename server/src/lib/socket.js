@@ -106,6 +106,15 @@ const lastTypingForwardedAt = new Map(); // `${userId}:${targetId}` -> epoch ms
 const TYPING_THROTTLE_MS = 900;
 const hiddenUsers = new Set(); // { userId }
 const groupCalls = {}; // { roomId: Map<userId, { userId, username, profilePic, callType, isMuted, isVideoOff }> }
+let onlineBroadcastTimer = null;
+const scheduleOnlineUsersBroadcast = () => {
+  if (onlineBroadcastTimer) return;
+  onlineBroadcastTimer = setTimeout(() => {
+    onlineBroadcastTimer = null;
+    const visible = Object.keys(userSocketMap).filter((id) => !hiddenUsers.has(id));
+    io.emit("getOnlineUsers", visible);
+  }, 150);
+};
 
 export const getReceiverSocketId = (receiverId) => {
   if (!receiverId) return undefined;
@@ -150,9 +159,10 @@ io.use(async (socket, next) => {
     const uid = decoded.userId?.toString();
     if (!uid) return next(new Error("Authentication error: Invalid token"));
     // Deleted/disabled users must not hold live sockets.
-    const exists = await User.findById(uid).select("_id").lean();
+    const exists = await User.findById(uid).select("_id username").lean();
     if (!exists) return next(new Error("Authentication error: Invalid token"));
     socket.userId = uid;
+    socket.data.username = exists.username || "User";
     next();
   } catch {
     return next(new Error("Authentication error: Invalid token"));
@@ -171,9 +181,8 @@ io.on("connection", (socket) => {
     // Every socket joins the user's personal room so io.to(userId) reaches all their devices/tabs
     socket.join(userId);
 
-    // Broadcast online status to all users
-    const getVisibleUsers = () => Object.keys(userSocketMap).filter(id => !hiddenUsers.has(id));
-    io.emit("getOnlineUsers", getVisibleUsers());
+    // Broadcast online status (debounced to coalesce connect/reconnect bursts)
+    scheduleOnlineUsersBroadcast();
 
     // Auto-join user to all their rooms so they receive group messages in real-time
     Room.find({ members: userId })
@@ -251,11 +260,7 @@ io.on("connection", (socket) => {
       const key = `${userId}:${targetStr}`;
       const now = Date.now();
       if (now - (lastTypingForwardedAt.get(key) || 0) < TYPING_THROTTLE_MS) return;
-      let username = "User";
-      try {
-        const me = await User.findById(userId).select("username").lean();
-        if (me?.username) username = me.username;
-      } catch {}
+      const username = socket.data.username || "User";
       if (targetType === "room") {
         const room = await Room.findById(targetStr).select("members").lean();
         if (!room) return;
@@ -275,11 +280,8 @@ io.on("connection", (socket) => {
     if (!isValidId(targetId) || !userId) return;
     const targetStr = String(targetId);
     try {
-      let username = "User";
-      try {
-        const me = await User.findById(userId).select("username").lean();
-        if (me?.username) username = me.username;
-      } catch {}
+      lastTypingForwardedAt.delete(`${userId}:${targetStr}`);
+      const username = socket.data.username || "User";
       if (targetType === "room") {
         const room = await Room.findById(targetStr).select("members").lean();
         if (!room) return;
@@ -653,8 +655,7 @@ io.on("connection", (socket) => {
     } else {
       hiddenUsers.delete(userId);
     }
-    const getVisibleUsers = () => Object.keys(userSocketMap).filter(id => !hiddenUsers.has(id));
-    io.emit("getOnlineUsers", getVisibleUsers());
+    scheduleOnlineUsersBroadcast();
   });
 
   socket.on("disconnect", () => {
@@ -705,8 +706,7 @@ io.on("connection", (socket) => {
           }
         }
       }
-      const getVisibleUsers = () => Object.keys(userSocketMap).filter(id => !hiddenUsers.has(id));
-      io.emit("getOnlineUsers", getVisibleUsers());
+      scheduleOnlineUsersBroadcast();
     }
   });
 });

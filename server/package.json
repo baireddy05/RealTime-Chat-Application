@@ -29,7 +29,6 @@
     "express-rate-limit": "^8.7.0",
     "firebase-admin": "^14.4.0",
     "jsonwebtoken": "^9.0.3",
-    "link-preview-js": "^5.0.0",
     "mongoose": "^9.9.4",
     "multer": "^2.4.0",
     "nodemailer": "^10.0.13",

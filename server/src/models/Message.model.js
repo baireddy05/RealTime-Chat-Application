@@ -222,10 +222,16 @@ messageSchema.index({ receiverId: 1, senderId: 1, createdAt: 1 });
 messageSchema.index({ roomId: 1, createdAt: 1 });
 messageSchema.index({ roomId: 1, isScheduled: 1, parentMessageId: 1 });
 messageSchema.index({ parentMessageId: 1, createdAt: 1 });
-messageSchema.index({ isScheduled: 1, scheduledFor: 1 });
 messageSchema.index({ starredBy: 1 });
-messageSchema.index({ hiddenFor: 1 });
-messageSchema.index({ expiresAt: 1, isDeleted: 1 });
+messageSchema.index({ "file.fileId": 1 }, { sparse: true });
+messageSchema.index(
+  { scheduledFor: 1 },
+  { partialFilterExpression: { isScheduled: true, isDeleted: false, scheduleFailed: false } }
+);
+messageSchema.index(
+  { expiresAt: 1 },
+  { partialFilterExpression: { expiresAt: { $type: "date" }, isDeleted: false } }
+);
 // NOTE: No TTL hard-delete index here on purpose — expiring messages are
 // soft-deleted by messageScheduler.js (isDeleted=true) so read/delivery
 // receipts and history stay consistent. A TTL index would hard-delete docs

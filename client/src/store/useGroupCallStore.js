@@ -85,6 +85,7 @@ export const useGroupCallStore = create((set, get) => ({
         prev.off("groupCallEnded");
         prev.off("groupCallParticipantUpdated");
         prev.off("groupCallReaction");
+        prev.off("groupCallUnavailable");
       } catch {}
     }
     set({ activeSocket: socket });
@@ -97,6 +98,7 @@ export const useGroupCallStore = create((set, get) => ({
     socket.off("groupCallEnded");
     socket.off("groupCallParticipantUpdated");
     socket.off("groupCallReaction");
+    socket.off("groupCallUnavailable");
 
     socket.on("groupCallUnavailable", ({ roomId }) => {
       if (get().roomId !== roomId) return;

@@ -22,11 +22,12 @@ const stripToken = (data) => {
 };
 
 let visibilityHandler = null;
+let lastVisibilityHidden = null;
 let lastForegroundResyncAt = 0;
 
 const triggerForegroundResync = (force = false) => {
   const now = Date.now();
-  if (!force && now - lastForegroundResyncAt < 1000) return;
+  if (!force && now - lastForegroundResyncAt < 8000) return;
   lastForegroundResyncAt = now;
   const cs = useChatStore.getState();
   cs.resyncCurrentChat();
@@ -228,11 +229,14 @@ export const useAuthStore = create((set, get) => ({
       document.removeEventListener("visibilitychange", visibilityHandler);
       window.removeEventListener("focus", visibilityHandler);
     }
+    lastVisibilityHidden = document.hidden;
     visibilityHandler = () => {
-      if (newSocket.connected) {
-        newSocket.emit("userVisibilityChange", { isHidden: document.hidden });
+      const hidden = document.hidden;
+      if (newSocket.connected && hidden !== lastVisibilityHidden) {
+        lastVisibilityHidden = hidden;
+        newSocket.emit("userVisibilityChange", { isHidden: hidden });
       }
-      if (!document.hidden) {
+      if (!hidden) {
         triggerForegroundResync();
       }
     };
@@ -268,6 +272,7 @@ export const useAuthStore = create((set, get) => ({
         window.removeEventListener("focus", visibilityHandler);
       } catch {}
       visibilityHandler = null;
+      lastVisibilityHidden = null;
     }
   },
 }));
@@ -280,6 +285,7 @@ function clearConversationState() {
   useChatStore.getState().setSelectedChat(null);
   const chat = useChatStore.getState();
   chat.endWatch(chat.liveShare?.messageId);
+  chat.clearTypingTimers?.();
   useChatStore.setState(useChatStore.getInitialState(), true);
   useFriendStore.setState(useFriendStore.getInitialState(), true);
 }

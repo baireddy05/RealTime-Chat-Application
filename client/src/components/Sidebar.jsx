@@ -2018,7 +2018,7 @@ const Sidebar = ({
                   <span className="w-8 h-8 shrink-0 text-sm"><ChatAvatar name={user.username} src={user.profilePic} /></span>
                   <div className="min-w-0">
                     <span className="text-xs font-semibold text-zinc-900 dark:text-white block truncate">{user.username}</span>
-                    <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block truncate">{user.email}</span>
+                    {user.status && <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block truncate">{user.status}</span>}
                   </div>
                 </div>
 

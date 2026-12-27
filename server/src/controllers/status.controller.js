@@ -60,7 +60,7 @@ export const uploadStatus = async (req, res) => {
 
     // Emit to self + all friends
     io.to(userId.toString()).emit("newStatus", newStatus);
-    const currentUser = await User.findById(userId).select("friends");
+    const currentUser = await User.findById(userId).select("friends").lean();
     if (currentUser && currentUser.friends) {
       currentUser.friends.forEach((friendId) => {
         io.to(friendId.toString()).emit("newStatus", newStatus);
@@ -85,7 +85,8 @@ export const getStatuses = async (req, res) => {
       expiresAt: { $gt: new Date() },
     })
       .populate("userId", "username profilePic")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     // Never show stories from blocked contacts (either direction).
     const hidden = new Set(((me?.blockedUsers) || []).map((id) => id.toString()));
@@ -125,7 +126,7 @@ export const deleteStatus = async (req, res) => {
 
     // Notify self + friends about the deleted status so it disappears immediately
     io.to(userId.toString()).emit("deletedStatus", { statusId, userId });
-    const currentUser = await User.findById(userId).select("friends");
+    const currentUser = await User.findById(userId).select("friends").lean();
     if (currentUser && currentUser.friends) {
       currentUser.friends.forEach((friendId) => {
         io.to(friendId.toString()).emit("deletedStatus", { statusId, userId });
@@ -168,12 +169,17 @@ export const viewStatus = async (req, res) => {
       return res.status(403).json({ error: "Not allowed to view this story" });
     }
 
-    await Status.updateOne(
+    const updated = await Status.findOneAndUpdate(
       { _id: statusId, "viewers.userId": { $ne: userId } },
-      { $push: { viewers: { userId, at: new Date() } } }
-    );
-    const updated = await Status.findById(statusId).select("viewers").lean();
-    res.status(200).json({ success: true, viewersCount: (updated?.viewers || []).length });
+      { $push: { viewers: { userId, at: new Date() } } },
+      { returnDocument: "after" }
+    )
+      .select("viewers")
+      .lean();
+    res.status(200).json({
+      success: true,
+      viewersCount: updated ? (updated.viewers || []).length : (status.viewers || []).length,
+    });
   } catch (error) {
     console.error("Error in viewStatus controller:", error.message);
     res.status(500).json({ error: "Internal server error" });

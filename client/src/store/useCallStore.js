@@ -886,6 +886,7 @@ export const useCallStore = create((set, get) => ({
 
     if (get().incomingSignal !== incomingSignal) {
       stream?.getTracks().forEach(t => t.stop());
+      set({ isAnswering: false });
       return;
     }
     if (error || !stream) {
@@ -900,6 +901,7 @@ export const useCallStore = create((set, get) => ({
     if (hasVideo) get().checkMultipleCameras();
     if (get().callState !== "incoming" || !get().activeSocket) {
       stream.getTracks().forEach((t) => t.stop());
+      set({ isAnswering: false });
       return;
     }
 
@@ -947,6 +949,7 @@ export const useCallStore = create((set, get) => ({
         try {
           pc.close();
         } catch {}
+        set({ isAnswering: false });
         return;
       }
 

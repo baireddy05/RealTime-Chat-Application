@@ -296,11 +296,7 @@ const ChatPane = ({ onBack }) => {
   const handleStarSelected = async () => {
     const targets = [...selectedMessages];
     setSelectedMessageIds([]);
-    for (const m of targets) {
-      try {
-        await toggleStarMessage(m._id);
-      } catch {}
-    }
+    await Promise.allSettled(targets.map((m) => toggleStarMessage(m._id)));
   };
 
   // Mobile Back Navigation handlers for ChatPane overlays
@@ -880,7 +876,9 @@ const ChatPane = ({ onBack }) => {
           const time = isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
           const text = m.decryptedText || (isEncryptedMessage(m.text) ? "[Encrypted message]" : m.text) || "";
           let mediaHtml = "";
-          if (m.image) mediaHtml += `<div style="margin-top:6px;"><img src="${esc(m.image)}" style="max-width:280px;border-radius:12px;display:block;" /></div>`;
+          if (m.image && /^(https?:|data:image\/)/i.test(String(m.image))) {
+            mediaHtml += `<div style="margin-top:6px;"><img src="${esc(m.image)}" style="max-width:280px;border-radius:12px;display:block;" /></div>`;
+          }
           if (m.file) mediaHtml += `<div style="margin-top:6px;font-size:12px;opacity:0.8;">📎️ ${esc(m.file.name || "Attachment")}</div>`;
           if (m.audio) mediaHtml += `<div style="margin-top:6px;font-size:12px;opacity:0.8;">🎤 Audio Message</div>`;
           return `
@@ -1567,9 +1565,7 @@ const ChatPane = ({ onBack }) => {
                 // Delete all selected messages directly
                 const ids = [...selectedMessageIds];
                 setSelectedMessageIds([]);
-                for (const id of ids) {
-                  try { await deleteMessage(id); } catch {}
-                }
+                await Promise.allSettled(ids.map((id) => deleteMessage(id)));
               }}
               className="p-2 rounded-lg hover:bg-error/20 text-error transition-colors flex items-center gap-2"
               title="Delete Selected"
