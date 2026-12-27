@@ -11,6 +11,7 @@ import { SplashScreen } from "@capacitor/splash-screen";
 import { App as CapApp } from "@capacitor/app";
 import { initAppUpdater, notifyNativeAppReadyImmediate } from "./lib/appUpdater";
 import AppUpdateBanner from "./components/AppUpdateBanner";
+import OfflineBanner from "./components/OfflineBanner";
 import PulsePrompt from "./components/PulsePrompt";
 import ErrorBoundary from "./components/ErrorBoundary";
 
@@ -178,6 +179,7 @@ function App() {
   return (
     <div className="h-full apple-ambient-bg flex flex-col overflow-hidden no-focus-scroll">
       <AppUpdateBanner />
+      <OfflineBanner />
       <PulsePrompt key={authUser?._id} />
       <ErrorBoundary>
         <Suspense fallback={<div className="flex items-center justify-center h-full"><Loader className="size-8 animate-spin text-palette-mint" /></div>}>
