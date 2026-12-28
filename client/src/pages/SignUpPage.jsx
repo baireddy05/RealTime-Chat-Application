@@ -17,6 +17,9 @@ import {
   ArrowLeft,
 } from "lucide-react";
 
+const USERNAME_RE = /^[a-zA-Z0-9_.-]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const SignUpPage = () => {
   const [formData, setFormData] = useState({ username: "", email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
@@ -30,16 +33,27 @@ const SignUpPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage("");
-    if (!formData.username.trim() || !formData.email.trim() || !formData.password.trim()) {
+    const username = formData.username.trim();
+    const email = formData.email.trim().toLowerCase();
+    const password = formData.password;
+    if (!username || !email || !password.trim()) {
       setErrorMessage("All fields are required");
       return;
     }
-    if (formData.password.length < 6) {
-      setErrorMessage("Password must be at least 6 characters");
+    if (username.length < 3 || username.length > 30 || !USERNAME_RE.test(username)) {
+      setErrorMessage("Username must be 3–30 characters using letters, numbers, dots, underscores, or hyphens (no spaces).");
+      return;
+    }
+    if (email.length > 254 || !EMAIL_RE.test(email)) {
+      setErrorMessage("Please enter a valid email address (e.g., name@example.com).");
+      return;
+    }
+    if (password.length < 6 || password.length > 128) {
+      setErrorMessage("Password must be 6–128 characters.");
       return;
     }
     try {
-      await signup(formData);
+      await signup({ username, email, password });
     } catch (err) {
       if (err?.message === "Network Error" || err?.code === "ERR_NETWORK") {
         setErrorMessage("Network Error: Could not connect to the server. Please check your internet connection and try again.");
@@ -126,12 +140,20 @@ const SignUpPage = () => {
                     className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-[background-color,border-color,color,opacity,transform] border border-black/10 dark:border-white/10"
                     placeholder="johndoe"
                     aria-label="Username"
+                    aria-describedby="username-hint"
+                    maxLength={30}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={formData.username}
                     onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                     autoComplete="username"
                     required
                   />
                 </div>
+                <p id="username-hint" className="text-[11px] text-theme-muted/80 px-1">
+                  3–30 characters · letters, numbers, dots, underscores, or hyphens (no spaces)
+                </p>
               </div>
 
               <div className="space-y-2">
@@ -147,6 +169,11 @@ const SignUpPage = () => {
                     className="w-full pl-11 pr-4 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-[background-color,border-color,color,opacity,transform] border border-black/10 dark:border-white/10"
                     placeholder="name@example.com"
                     aria-label="Email"
+                    maxLength={254}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    inputMode="email"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     autoComplete="email"
@@ -168,6 +195,8 @@ const SignUpPage = () => {
                     className="w-full pl-11 pr-11 py-3.5 rounded-2xl glass-input text-theme-main placeholder:text-theme-muted/50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-[background-color,border-color,color,opacity,transform] border border-black/10 dark:border-white/10"
                     placeholder="••••••••"
                     aria-label="Password"
+                    aria-describedby="password-hint"
+                    maxLength={128}
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     autoComplete="new-password"
@@ -182,6 +211,9 @@ const SignUpPage = () => {
                     {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5 text-theme-muted" />}
                   </button>
                 </div>
+                <p id="password-hint" className="text-[11px] text-theme-muted/80 px-1">
+                  At least 6 characters
+                </p>
               </div>
 
               <button

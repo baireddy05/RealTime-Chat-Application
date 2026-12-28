@@ -16,24 +16,30 @@ import { protectRoute } from "../middleware/auth.middleware.js";
 
 const router = express.Router();
 
-// Strict rate limiter for sensitive authentication endpoints (prevent brute-force & CPU exhaustion)
+// Separate rate limiters per auth flow so shared campus/carrier NAT IPs don't
+// lock out new sign-ups due to unrelated login or password-reset traffic.
 const isTestEnv = process.env.NODE_ENV === "test" || process.env.PLAYWRIGHT === "1";
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: isTestEnv ? 1000 : 50,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { message: "Too many attempts from this IP. Please try again after 15 minutes." },
-});
+const makeAuthLimiter = (max, message) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: isTestEnv ? 1000 : max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message },
+  });
+
+const signupLimiter = makeAuthLimiter(25, "Too many sign-up attempts from this network. Please try again in 15 minutes.");
+const loginLimiter = makeAuthLimiter(60, "Too many sign-in attempts from this network. Please try again in 15 minutes.");
+const recoveryLimiter = makeAuthLimiter(20, "Too many password reset attempts from this network. Please try again in 15 minutes.");
 
 // Password recovery endpoints
-router.post("/forgot-password", authLimiter, forgotPassword);
-router.post("/verify-otp", authLimiter, verifyOtp);
-router.post("/reset-password", authLimiter, resetPasswordWithOtp);
+router.post("/forgot-password", recoveryLimiter, forgotPassword);
+router.post("/verify-otp", recoveryLimiter, verifyOtp);
+router.post("/reset-password", recoveryLimiter, resetPasswordWithOtp);
 router.get("/copy-code", copyOtpPage);
 
-router.post("/signup", authLimiter, signup);
-router.post("/login", authLimiter, login);
+router.post("/signup", signupLimiter, signup);
+router.post("/login", loginLimiter, login);
 router.post("/logout", logout);
 
 router.get("/check", protectRoute, checkAuth);

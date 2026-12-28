@@ -16,18 +16,20 @@ export const signup = async (req, res) => {
     }
     const cleanUsername = username.trim();
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanUsername || !cleanEmail || !password) {
+    if (!cleanUsername || !cleanEmail || !password.trim()) {
       return res.status(400).json({ message: "All fields are required" });
     }
     if (cleanUsername.length < 3 || cleanUsername.length > 30 || !/^[a-zA-Z0-9_.-]+$/.test(cleanUsername)) {
-      return res.status(400).json({ message: "Invalid username" });
+      return res.status(400).json({
+        message: "Username must be 3–30 characters using letters, numbers, dots, underscores, or hyphens (no spaces).",
+      });
     }
     if (cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return res.status(400).json({ message: "Invalid email" });
+      return res.status(400).json({ message: "Please enter a valid email address." });
     }
 
     if (password.length < 6 || password.length > 128) {
-      return res.status(400).json({ message: "Password must be 6-128 characters" });
+      return res.status(400).json({ message: "Password must be 6–128 characters." });
     }
 
     const [userEmail, userUsername] = await Promise.all([
@@ -63,6 +65,15 @@ export const signup = async (req, res) => {
       res.status(400).json({ message: "Invalid user data" });
     }
   } catch (error) {
+    if (error?.code === 11000) {
+      if (error.keyPattern?.email || error.keyValue?.email) {
+        return res.status(400).json({ message: "Email already exists" });
+      }
+      if (error.keyPattern?.username || error.keyValue?.username) {
+        return res.status(400).json({ message: "Username already exists" });
+      }
+      return res.status(400).json({ message: "Email or username already exists" });
+    }
     console.log("Error in signup controller", error.message);
     res.status(500).json({ message: "Internal Server Error" });
   }
