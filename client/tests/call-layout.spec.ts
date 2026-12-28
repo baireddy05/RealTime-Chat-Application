@@ -100,6 +100,10 @@ test('phone call layouts keep controls in reach and secondary actions dismissibl
   await page.getByText('Move preview').click();
   await expect(preview).toHaveAttribute('data-corner','bl');
   await inspect('video','.pc-dock button');
+  await expect(page.locator('.pc-main-video video')).toHaveAttribute('data-fit','true');
+  await page.getByTitle('More call options').click();
+  await page.getByText('Fill screen').click();
+  await expect(page.locator('.pc-main-video video')).toHaveAttribute('data-fit','false');
   await page.getByTitle('More call options').click();
   await page.getByText('Fit video to screen').click();
   await expect(page.locator('.pc-main-video video')).toHaveAttribute('data-fit','true');

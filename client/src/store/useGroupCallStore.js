@@ -11,12 +11,15 @@ import {
   createCallAnswer,
   findVideoSender,
   acquireCamera,
+  applyTrackOrientation,
   acquireCallMediaStream,
   bindRemoteTracks,
+  getDeviceLayout,
   getVideoConstraints,
 } from "../lib/webrtcConfig";
 
 let groupTimer = null;
+let lastGroupOrientationKey = null;
 
 export const useGroupCallStore = create((set, get) => ({
   joining: false,
@@ -42,6 +45,19 @@ export const useGroupCallStore = create((set, get) => ({
   _iceQueue: {},
 
   setMinimized: (minimized) => set({ isMinimized: !!minimized }),
+
+  syncVideoOrientation: async () => {
+    const { groupCallState, localStream, isScreenSharing, isVideoOff, currentFacingMode } = get();
+    if (groupCallState !== "connected" || isScreenSharing || isVideoOff) return;
+    const track = localStream?.getVideoTracks?.()?.[0];
+    if (!track || track.readyState !== "live") return;
+    const layout = getDeviceLayout();
+    if (!layout.isMobile) return;
+    const key = `${track.id}:${layout.isPortrait}`;
+    if (lastGroupOrientationKey === key) return;
+    lastGroupOrientationKey = key;
+    await applyTrackOrientation(track, currentFacingMode, layout);
+  },
 
   pushReaction: (emoji, senderName = "You", userId = "self") => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;

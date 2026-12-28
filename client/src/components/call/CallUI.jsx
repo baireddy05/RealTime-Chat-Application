@@ -7,6 +7,7 @@ import {
 import { useBackHandler } from "../../lib/backNavigation";
 import { useAudioLevel } from "../../hooks/useAudioLevel";
 import { PulseBackground } from "../../lib/backgroundSync";
+import { clampVideoAspectRatio } from "../../lib/videoLayout";
 import CallAvatar from "./CallAvatar";
 import EmojiSpan from "../EmojiSpan";
 import "./call.css";
@@ -107,13 +108,15 @@ export function Media({
   audio = false,
   muted = true,
   mirror = false,
-  fit = false,
+  fit = true,
   peerIsPortrait = null,
   onEffectiveFit,
+  onAspectChange,
 }) {
   const ref = useRef(null);
-  const [autoFit, setAutoFit] = useState(false);
-  const lastReportedRef = useRef(null);
+  const [autoFit, setAutoFit] = useState(true);
+  const lastReportedFitRef = useRef(null);
+  const lastReportedAspectRef = useRef(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -123,31 +126,35 @@ export function Media({
   }, [stream]);
 
   useEffect(() => {
-    if (audio || fit !== "auto") return;
+    if (audio) return;
     const el = ref.current;
     if (!el) return;
+    lastReportedAspectRef.current = null;
 
     const measure = () => {
       const vw = el.videoWidth;
       const vh = el.videoHeight;
       const cw = el.clientWidth;
       const ch = el.clientHeight;
-      if (!cw || !ch) return;
+
+      if (typeof onAspectChange === "function" && vw > 0 && vh > 0) {
+        const aspect = clampVideoAspectRatio(vw, vh, Boolean(peerIsPortrait));
+        if (lastReportedAspectRef.current !== aspect) {
+          lastReportedAspectRef.current = aspect;
+          onAspectChange(aspect);
+        }
+      }
+
+      if (fit !== "auto" || !cw || !ch) return;
 
       let shouldContain;
       if (vw > 0 && vh > 0) {
-        const videoRatio = vw / vh;
-        const boxRatio = cw / ch;
-        const ratioMismatch = Math.max(videoRatio / boxRatio, boxRatio / videoRatio);
-        const videoPortrait = vh > vw;
-        const boxPortrait = ch > cw;
-        shouldContain = (videoPortrait !== boxPortrait && ratioMismatch > 1.25) || ratioMismatch > 1.65;
+        shouldContain = Math.abs((vw / vh) - (cw / ch)) > 0.04;
       } else if (typeof peerIsPortrait === "boolean") {
         shouldContain = peerIsPortrait !== (ch > cw);
       } else {
         return;
       }
-
       setAutoFit((prev) => (prev === shouldContain ? prev : shouldContain));
     };
 
@@ -155,26 +162,26 @@ export function Media({
     el.addEventListener("loadedmetadata", measure);
     el.addEventListener("resize", measure);
     let ro = null;
-    if (typeof ResizeObserver === "function") {
+    if (fit === "auto" && typeof ResizeObserver === "function") {
       ro = new ResizeObserver(measure);
       ro.observe(el);
-    } else {
+    } else if (fit === "auto") {
       window.addEventListener("resize", measure);
     }
     return () => {
       el.removeEventListener("loadedmetadata", measure);
       el.removeEventListener("resize", measure);
       if (ro) ro.disconnect();
-      else window.removeEventListener("resize", measure);
+      else if (fit === "auto") window.removeEventListener("resize", measure);
     };
-  }, [audio, fit, stream, peerIsPortrait]);
+  }, [audio, fit, stream, peerIsPortrait, onAspectChange]);
 
   const effectiveFit = fit === "auto" ? autoFit : Boolean(fit);
 
   useEffect(() => {
     if (audio || typeof onEffectiveFit !== "function") return;
-    if (lastReportedRef.current === effectiveFit) return;
-    lastReportedRef.current = effectiveFit;
+    if (lastReportedFitRef.current === effectiveFit) return;
+    lastReportedFitRef.current = effectiveFit;
     onEffectiveFit(effectiveFit);
   }, [audio, effectiveFit, onEffectiveFit]);
 

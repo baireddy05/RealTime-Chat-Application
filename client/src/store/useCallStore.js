@@ -13,6 +13,7 @@ import {
   createCallAnswer,
   findVideoSender,
   acquireCamera,
+  applyTrackOrientation,
   getVideoConstraints,
   getDeviceLayout,
   acquireCallMediaStream,
@@ -27,6 +28,7 @@ let iceDisconnectTimeout = null;
 let endBannerTimeout = null;
 let noticeTimeout = null;
 let makingOffer = false;
+let lastAppliedOrientationKey = null;
 
 const MAX_ICE_RESTARTS = 3;
 
@@ -291,6 +293,19 @@ export const useCallStore = create((set, get) => ({
     } catch {}
   },
 
+  syncVideoOrientation: async () => {
+    const { callType, localStream, isScreenSharing, isVideoOff, currentFacingMode, callState } = get();
+    if (callType !== "video" || isScreenSharing || isVideoOff || (callState !== "calling" && callState !== "connected")) return;
+    const track = localStream?.getVideoTracks?.()?.[0];
+    if (!track || track.readyState !== "live") return;
+    const layout = getDeviceLayout();
+    if (!layout.isMobile) return;
+    const key = `${track.id}:${layout.isPortrait}`;
+    if (lastAppliedOrientationKey === key) return;
+    lastAppliedOrientationKey = key;
+    await applyTrackOrientation(track, currentFacingMode, layout);
+  },
+
   checkMultipleCameras: async () => {
     try {
       if (!navigator?.mediaDevices?.enumerateDevices) return;
@@ -315,14 +330,15 @@ export const useCallStore = create((set, get) => ({
     let releasedOldFirst = false;
     try {
       if (!navigator?.mediaDevices?.getUserMedia || get().isScreenSharing || !localStream) return;
+      const orientedConstraints = getVideoConstraints(nextFacing);
       try {
         newStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { exact: nextFacing } },
+          video: { ...orientedConstraints, facingMode: { exact: nextFacing } },
         });
       } catch {
         try {
           newStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: nextFacing },
+            video: orientedConstraints,
           });
         } catch {
           releasedOldFirst = true;
@@ -334,11 +350,11 @@ export const useCallStore = create((set, get) => ({
           }
           try {
             newStream = await navigator.mediaDevices.getUserMedia({
-              video: { facingMode: { exact: nextFacing } },
+              video: { ...orientedConstraints, facingMode: { exact: nextFacing } },
             });
           } catch {
             newStream = await navigator.mediaDevices.getUserMedia({
-              video: { facingMode: nextFacing },
+              video: orientedConstraints,
             });
           }
         }

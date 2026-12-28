@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
 import { AudioLines, LayoutGrid, MicOff, Pin, Users } from "lucide-react";
@@ -22,7 +22,7 @@ function Participant({ member, pinned, onPin }) {
   return (
     <button className="pc-tile" onClick={onPin} data-speaking={speaking} data-pinned={pinned}
       aria-pressed={pinned} aria-label={(pinned ? "Unpin " : "Pin ") + name + (isMuted ? ", muted" : "")}>
-      {visible ? <Media stream={stream} mirror={mirror} fit={pinned ? true : "auto"} /> :
+      {visible ? <Media stream={stream} mirror={mirror} fit={true} /> :
         <CallAvatar name={member.initials || name} src={profilePic} className="pc-member" textSize="" />}
       {pinned && <span className="pc-pin"><Pin size={17} /></span>}
       <span className="pc-caption">
@@ -38,7 +38,25 @@ function Group({ call }) {
   const users = useChatStore(s => s.users);
   const friends = useFriendStore(s => s.friends);
   const [pinnedId, pin] = useState(null);
-  const { participants, remoteStreams, roomName, isMuted, isVideoOff } = call;
+  const { participants, remoteStreams, roomName, isMuted, isVideoOff, syncVideoOrientation } = call;
+  useEffect(() => {
+    let timer;
+    const sync = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => syncVideoOrientation?.(), 220);
+    };
+    sync();
+    window.addEventListener("resize", sync);
+    window.addEventListener("orientationchange", sync);
+    const screenOrientation = typeof screen !== "undefined" ? screen?.orientation : null;
+    screenOrientation?.addEventListener?.("change", sync);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", sync);
+      window.removeEventListener("orientationchange", sync);
+      screenOrientation?.removeEventListener?.("change", sync);
+    };
+  }, [syncVideoOrientation]);
   const members = Object.entries(remoteStreams).map(([id, stream]) => {
     const meta = participants[id];
     const contact = meta?.username ? meta : [...(users || []), ...(friends || [])].find(u => String(u._id || u.id) === id);

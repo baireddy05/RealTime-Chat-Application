@@ -7,14 +7,14 @@ import {
 } from "lucide-react";
 import { useCallStore } from "../store/useCallStore";
 import { useBackHandler } from "../lib/backNavigation";
-import { formatCallTimer } from "../lib/webrtcConfig";
+import { formatCallTimer, getDeviceLayout, clampVideoAspectRatio } from "../lib/webrtcConfig";
 import CallAvatar from "./call/CallAvatar";
 import { CallDock, CallHeader, CallIdentity, CallSurface, FlipCamera, Media, MiniCall, PulseMark } from "./call/CallUI";
 
 const corners = ["br", "bl", "tl", "tr"];
 const hasVideo = stream => stream?.getVideoTracks().some(t => t.readyState === "live");
 
-function Preview({ children, corner, move, swap, label }) {
+function Preview({ children, corner, move, swap, label, aspectRatio, orientation }) {
   const preview = useRef(null);
   const start = useRef(null);
   const dragged = useRef(false);
@@ -53,6 +53,8 @@ function Preview({ children, corner, move, swap, label }) {
   };
   return (
     <button ref={preview} className="pc-preview no-bounce" title="Swap Video" aria-label={"Swap video with " + label} data-corner={corner}
+      data-orientation={orientation}
+      style={aspectRatio ? { aspectRatio: String(aspectRatio) } : undefined}
       onPointerDown={e => {
         if (!e.isPrimary || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -91,10 +93,16 @@ function Signal({ quality }) {
 
 function ActiveCall({ call, name }) {
   const { callState, localStream, remoteStream, isScreenSharing, screenStream, isMuted, isPeerMuted,
-    isMinimized, isReconnecting, callDuration, currentFacingMode, callNotice, sendLayoutUpdate,
+    isMinimized, isReconnecting, callDuration, currentFacingMode, callNotice, sendLayoutUpdate, syncVideoOrientation,
     toggleMute, toggleVideo, toggleSwapVideo, setMinimized, endCall } = call;
-  const [fitMode, setFitMode] = useState("auto");
-  const [effectiveFit, setEffectiveFit] = useState(false);
+  const [fitMode, setFitMode] = useState(true);
+  const [localAspect, setLocalAspect] = useState(() => {
+    const layout = getDeviceLayout();
+    return clampVideoAspectRatio(0, 0, layout.isMobile && layout.isPortrait);
+  });
+  const [remoteAspect, setRemoteAspect] = useState(() =>
+    clampVideoAspectRatio(0, 0, Boolean(call.peerIsPortrait))
+  );
   const [immersive, setImmersive] = useState(false);
   const [corner, setCorner] = useState("br");
   const connected = callState === "connected";
@@ -106,12 +114,15 @@ function ActiveCall({ call, name }) {
   const swapped = both && call.isSwapped;
   const showVideo = video && (remote || (!connected && local) || isScreenSharing);
   const main = swapped || !remote ? local : remote;
-  const isFitted = main === screenStream || fitMode === true || (fitMode === "auto" && effectiveFit);
+  const isFitted = main === screenStream || fitMode;
+  const pipAspect = swapped ? remoteAspect : localAspect;
+  const pipOrientation = pipAspect < 1 ? "portrait" : "landscape";
+  const localOrientation = localAspect < 1 ? "portrait" : "landscape";
   const time = formatCallTimer(callDuration);
   const status = !connected ? "Calling…" : isReconnecting ? "Reconnecting…" : time;
   const canFlip = local && !isScreenSharing && (call.hasMultipleCameras || Capacitor.isNativePlatform());
   const swapVideos = () => {
-    setFitMode("auto");
+    setFitMode(true);
     toggleSwapVideo();
   };
 
@@ -119,17 +130,23 @@ function ActiveCall({ call, name }) {
     let timer;
     const emit = () => {
       clearTimeout(timer);
-      timer = setTimeout(sendLayoutUpdate, 280);
+      timer = setTimeout(() => {
+        syncVideoOrientation?.();
+        sendLayoutUpdate();
+      }, 220);
     };
     emit();
     window.addEventListener("resize", emit);
     window.addEventListener("orientationchange", emit);
+    const screenOrientation = typeof screen !== "undefined" ? screen?.orientation : null;
+    screenOrientation?.addEventListener?.("change", emit);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("resize", emit);
       window.removeEventListener("orientationchange", emit);
+      screenOrientation?.removeEventListener?.("change", emit);
     };
-  }, [sendLayoutUpdate]);
+  }, [sendLayoutUpdate, syncVideoOrientation]);
 
   const hidden = Boolean(immersive && connected && showVideo && !isReconnecting && !isMinimized);
   useBackHandler(hidden, () => setImmersive(false), "call-video-controls");
@@ -153,7 +170,7 @@ function ActiveCall({ call, name }) {
       <Media audio stream={remoteStream} muted={!Capacitor.isNativePlatform() && !call.isSpeakerOn} />
       {isMinimized ? (
         <MiniCall call={call} name={name} status={status}>
-          {video && (remote || local) ? <Media stream={remote || local} mirror={!remote && mirror} /> :
+          {video && (remote || local) ? <Media stream={remote || local} mirror={!remote && mirror} fit={true} /> :
             <CallAvatar src={call.peerUser?.profilePic} name={name} className="pc-thumb-avatar" textSize="" />}
         </MiniCall>
       ) : (
@@ -166,7 +183,7 @@ function ActiveCall({ call, name }) {
                 mirror={main === local && mirror}
                 fit={main === screenStream ? true : fitMode}
                 peerIsPortrait={main === remote ? call.peerIsPortrait : null}
-                onEffectiveFit={setEffectiveFit}
+                onAspectChange={main === remote ? setRemoteAspect : setLocalAspect}
               />
             </div>}
             <CallHeader call={call} action={canFlip ? <FlipCamera call={call} /> :
@@ -192,12 +209,19 @@ function ActiveCall({ call, name }) {
                 </CallIdentity>
               )}
               {connected && local && !isScreenSharing && !remote &&
-                <div className="pc-preview" data-corner="br">
-                  <Media stream={local} mirror={mirror} /><span>You</span>
+                <div className="pc-preview" data-corner="br" data-orientation={localOrientation} style={{ aspectRatio: String(localAspect) }}>
+                  <Media stream={local} mirror={mirror} fit={true} onAspectChange={setLocalAspect} /><span>You</span>
                 </div>}
               {both && <Preview corner={corner} move={setCorner} swap={swapVideos}
+                aspectRatio={pipAspect} orientation={pipOrientation}
                 label={swapped ? name : isScreenSharing ? "Screen" : "You"}>
-                <Media stream={swapped ? remote : local} mirror={!swapped && mirror} />
+                <Media
+                  stream={swapped ? remote : local}
+                  mirror={!swapped && mirror}
+                  fit={true}
+                  peerIsPortrait={swapped ? call.peerIsPortrait : null}
+                  onAspectChange={swapped ? setRemoteAspect : setLocalAspect}
+                />
               </Preview>}
               {callNotice && <button className="pc-notice" onClick={call.clearNotice}>
                 <span role="status">{callNotice}</span><X size={18} />

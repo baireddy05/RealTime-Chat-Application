@@ -1,4 +1,12 @@
 import { axiosInstance } from "./axios";
+import {
+  resolveDeviceLayout,
+  resolveVideoConstraints,
+  applyTrackOrientation,
+  clampVideoAspectRatio,
+} from "./videoLayout";
+
+export { applyTrackOrientation, clampVideoAspectRatio };
 
 const directServers = [
   { urls: "stun:stun.l.google.com:19302" },
@@ -25,31 +33,10 @@ export const getAudioConstraints = () => ({
   autoGainControl: true,
 });
 
-export const getDeviceLayout = () => {
-  const isPortrait =
-    typeof window !== "undefined" ? window.innerHeight >= window.innerWidth : false;
-  const isMobile =
-    typeof navigator !== "undefined" &&
-    /Mobi|Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "");
-  return { isPortrait, isMobile };
-};
+export const getDeviceLayout = () => resolveDeviceLayout();
 
-export const getVideoConstraints = (facingMode = "user") => {
-  const isPortraitWindow =
-    typeof window !== "undefined" && window.innerHeight > window.innerWidth;
-  if (isPortraitWindow) {
-    return {
-      facingMode: facingMode ? { ideal: facingMode } : "user",
-      width: { ideal: 720, max: 1080 },
-      height: { ideal: 1280, max: 1920 },
-    };
-  }
-  return {
-    facingMode: facingMode ? { ideal: facingMode } : "user",
-    width: { ideal: 1280, max: 1920 },
-    height: { ideal: 720, max: 1080 },
-  };
-};
+export const getVideoConstraints = (facingMode = "user") =>
+  resolveVideoConstraints(facingMode, resolveDeviceLayout());
 
 // Reserve a video sender without opening the camera. Either side can upgrade a voice call.
 export function addCallTracks(pc, stream, initiator) {
