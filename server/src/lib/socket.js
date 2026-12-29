@@ -58,10 +58,40 @@ const postMissedCallMessage = async (callerId, receiverId, callType) => {
   }
 };
 
+export function setPendingDisconnectTimer(pending, userId, callback, delayMs = 8000) {
+  if (!pending || !userId) return;
+  if (!pending.disconnectTimers) pending.disconnectTimers = new Map();
+  const key = String(userId);
+  const existing = pending.disconnectTimers.get(key);
+  if (existing) clearTimeout(existing);
+  pending.disconnectTimers.set(key, setTimeout(() => {
+    pending.disconnectTimers?.delete(key);
+    callback();
+  }, delayMs));
+}
+
+export function clearPendingDisconnectTimer(pending, userId) {
+  if (!pending?.disconnectTimers || !userId) return;
+  const key = String(userId);
+  const timer = pending.disconnectTimers.get(key);
+  if (timer) {
+    clearTimeout(timer);
+    pending.disconnectTimers.delete(key);
+  }
+}
+
+export function clearAllPendingDisconnectTimers(pending) {
+  if (!pending?.disconnectTimers) return;
+  for (const timer of pending.disconnectTimers.values()) {
+    clearTimeout(timer);
+  }
+  pending.disconnectTimers.clear();
+}
+
 const settlePendingCall = async (key, patch) => {
   const pending = pendingCalls.get(key);
   if (pending?.timer) clearTimeout(pending.timer);
-  if (pending?.disconnectTimer) clearTimeout(pending.disconnectTimer);
+  clearAllPendingDisconnectTimers(pending);
   pendingCalls.delete(key);
   if (!pending?.logId) return;
   try {
@@ -210,10 +240,7 @@ io.on("connection", (socket) => {
     // Clear disconnect grace timers on reconnect and only re-ring UNANSWERED pending calls
     try {
       for (const pending of pendingCalls.values()) {
-        if (pending.disconnectTimer && pending.disconnectedUser === userId) {
-          clearTimeout(pending.disconnectTimer);
-          pending.disconnectTimer = null;
-        }
+        clearPendingDisconnectTimer(pending, userId);
         if (pending.logId && !pending.answered && pending.receiverId === userId) ringReceiver(socket, pending);
       }
     } catch (err) {
@@ -244,7 +271,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("leaveRoom", (roomId) => {
-    if (!roomId) return;
+    if (!isValidId(roomId) || !userId) return;
     const roomStr = String(roomId);
     socket.leave(roomStr);
     console.log(`User ${userId} left room ${roomStr}`);
@@ -352,10 +379,10 @@ io.on("connection", (socket) => {
       pending.logId = log._id;
       pending.timer = setTimeout(() => {
         if (pendingCalls.get(key) !== pending || pending.answered) return;
-        pendingCalls.delete(key);
         cancelIncomingCallNotification(pending);
         io.to(userId).emit("callEnded", { reason: "timeout", from: receiverId });
         io.to(receiverId).emit("callHandledElsewhere", { action: "timeout", from: userId });
+        settlePendingCall(key, { status: "missed", endedAt: new Date() });
         postMissedCallMessage(userId, receiverId, type);
       }, CALL_ANSWER_TIMEOUT_MS);
       ringReceiver(io.to(receiverId), pending);
@@ -371,7 +398,7 @@ io.on("connection", (socket) => {
 
   socket.on("answerCall", async (payload = {}) => {
     const { to, signal, deviceInfo, isVideoOff } = payload || {};
-    if (!to || !userId) return;
+    if (!isValidId(to) || !userId) return;
     const key = pendingCallKey(userId, to);
     const pending = pendingCalls.get(key);
     if (!pending?.logId || pending.answered || pending.receiverId !== userId ||
@@ -399,7 +426,7 @@ io.on("connection", (socket) => {
 
   socket.on("rejectCall", async (payload = {}) => {
     const { to, reason } = payload || {};
-    if (!to || !userId) return;
+    if (!isValidId(to) || !userId) return;
     const key = pendingCallKey(userId, to);
     const pending = pendingCalls.get(key);
     if (!pending?.logId || pending.answered || pending.receiverId !== userId ||
@@ -414,7 +441,7 @@ io.on("connection", (socket) => {
 
   socket.on("endCall", async (payload = {}) => {
     const { to } = payload || {};
-    if (!to || !userId) return;
+    if (!isValidId(to) || !userId) return;
     const key = pendingCallKey(userId, to);
     const pending = pendingCalls.get(key);
     if (!pending || (payload.callId && payload.callId !== String(pending.logId))) return;
@@ -423,7 +450,7 @@ io.on("connection", (socket) => {
 
   socket.on("iceCandidate", (payload = {}) => {
     const { to, candidate } = payload || {};
-    if (!to || !candidate || !userId) return;
+    if (!isValidId(to) || !candidate || !userId) return;
     const pending = pendingCalls.get(pendingCallKey(userId, to));
     if (!pending) return;
     if (!pending.answered && pending.callerId === userId && pending.candidates.length < 64) {
@@ -435,21 +462,21 @@ io.on("connection", (socket) => {
   // WebRTC in-call renegotiation (ICE restarts, camera upgrades, screen share tracks)
   socket.on("renegotiateOffer", (payload = {}) => {
     const { to, signal } = payload || {};
-    if (!to || !signal || !userId) return;
+    if (!isValidId(to) || !signal || !userId) return;
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("renegotiateOffer", { from: userId, signal });
   });
 
   socket.on("renegotiateAnswer", (payload = {}) => {
     const { to, signal } = payload || {};
-    if (!to || !signal || !userId) return;
+    if (!isValidId(to) || !signal || !userId) return;
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("renegotiateAnswer", { from: userId, signal });
   });
 
   socket.on("peerToggleVideo", (payload = {}) => {
     const { to, isVideoOff } = payload || {};
-    if (!to || !userId) return;
+    if (!isValidId(to) || !userId) return;
     if (!pendingCalls.has(pendingCallKey(userId, to))) return;
     io.to(to.toString()).emit("peerToggleVideo", { isVideoOff: !!isVideoOff });
   });
@@ -681,9 +708,7 @@ io.on("connection", (socket) => {
             finishCall(key, userId, "disconnected");
           };
           if (pending.answered) {
-            if (pending.disconnectTimer) clearTimeout(pending.disconnectTimer);
-            pending.disconnectedUser = userId;
-            pending.disconnectTimer = setTimeout(finalizeDisconnect, 8000);
+            setPendingDisconnectTimer(pending, userId, finalizeDisconnect, 8000);
           } else {
             finalizeDisconnect();
           }

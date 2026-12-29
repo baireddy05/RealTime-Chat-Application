@@ -1,7 +1,10 @@
+import mongoose from "mongoose";
 import User from "../models/User.model.js";
 import { io } from "../lib/socket.js";
 
 const LABEL_COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4", "#ec4899", "#84cc16"];
+const isSafeChatKey = (chatId) =>
+  typeof chatId === "string" && chatId.length > 0 && chatId.length <= 64 && !chatId.includes(".") && !chatId.includes("$");
 
 export const getLabels = async (req, res) => {
   try {
@@ -53,6 +56,9 @@ export const createLabel = async (req, res) => {
 export const deleteLabel = async (req, res) => {
   try {
     const { labelId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(labelId)) {
+      return res.status(400).json({ error: "Invalid label id" });
+    }
     const user = await User.findById(req.user._id);
     if (!user) return res.status(404).json({ error: "User not found" });
     const exists = (user.labels || []).some((l) => l._id.toString() === labelId);
@@ -82,7 +88,7 @@ export const setChatLabels = async (req, res) => {
   try {
     const { chatId } = req.params;
     const { labelIds } = req.body || {};
-    if (!chatId) return res.status(400).json({ error: "chatId is required" });
+    if (!isSafeChatKey(chatId)) return res.status(400).json({ error: "Invalid chat id" });
     if (!Array.isArray(labelIds) || labelIds.length > 5) {
       return res.status(400).json({ error: "Provide up to 5 label ids" });
     }
@@ -90,7 +96,7 @@ export const setChatLabels = async (req, res) => {
     if (!user) return res.status(404).json({ error: "User not found" });
     const validIds = new Set((user.labels || []).map((l) => l._id.toString()));
     for (const id of labelIds) {
-      if (!validIds.has(String(id))) {
+      if (typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id) || !validIds.has(id)) {
         return res.status(400).json({ error: "Unknown label id" });
       }
     }
