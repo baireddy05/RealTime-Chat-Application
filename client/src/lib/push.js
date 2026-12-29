@@ -2,6 +2,16 @@ import { axiosInstance } from "./axios";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { APP_VERSION } from "./appVersion";
+import { ensureMyE2eeIdentity } from "./e2eeClient";
+
+async function resolveDeviceId() {
+  try {
+    const id = await ensureMyE2eeIdentity();
+    return id?.deviceId || null;
+  } catch {
+    return null;
+  }
+}
 
 // Web Push manager for browsers and installed PWAs. All failures are
 // local-only and silent so auth and messaging flows never break because
@@ -44,9 +54,11 @@ export async function ensureWebPushSubscription() {
       });
     }
     // Upsert is idempotent server-side; keeps keys fresh after rotation.
+    const deviceId = await resolveDeviceId();
     await axiosInstance.post("/push/subscribe", {
       subscription: sub.toJSON(),
       userAgent: navigator.userAgent,
+      deviceId,
     });
     return { ok: true };
   } catch (err) {
@@ -109,12 +121,14 @@ export async function registerNativePush() {
     }
 
     // Always sync cached FCM token with server so the active logged-in user is bound to this device
+    const deviceId = await resolveDeviceId();
     const cachedToken = localStorage.getItem("pulse_fcm_token");
     if (cachedToken) {
       axiosInstance.post("/push/device-token", {
         platform: "android",
         token: cachedToken,
         appVersion: APP_VERSION,
+        deviceId,
       }).catch(() => {});
     }
 
@@ -124,10 +138,12 @@ export async function registerNativePush() {
       PushNotifications.addListener("registration", async (token) => {
         try {
           if (token?.value) {
+            const devId = await resolveDeviceId();
             await axiosInstance.post("/push/device-token", {
               platform: "android",
               token: token.value,
               appVersion: APP_VERSION,
+              deviceId: devId,
             });
             localStorage.setItem("pulse_fcm_token", token.value);
           }

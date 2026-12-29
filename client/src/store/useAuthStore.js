@@ -11,6 +11,7 @@ import { getSocketBaseUrl } from "../lib/apiConfig";
 import { syncNativeBackgroundService, stopNativeBackgroundService } from "../lib/backgroundSync";
 import { normalizeLegacyBio } from "../lib/bio";
 import { handleServerUpdateAnnouncement } from "../lib/appUpdater";
+import { registerMyE2eeDevice, clearE2eeClientState } from "../lib/e2eeClient";
 
 const stripToken = (data) => {
   if (!data || typeof data !== "object") return data;
@@ -57,6 +58,7 @@ export const useAuthStore = create((set, get) => ({
       useChatStore.getState().loadDrafts(res.data._id, true);
       get().connectSocket();
       syncNativeBackgroundService(res.data._id || res.data.id);
+      registerMyE2eeDevice(res.data._id || res.data.id).catch(() => {});
       // Best-effort: (re)register push transports if permission was granted
       ensurePushTransports().catch((err) => {
         if (import.meta.env.DEV) console.warn("[Push] Background registration failed:", err);
@@ -87,6 +89,7 @@ export const useAuthStore = create((set, get) => ({
       useChatStore.getState().loadDrafts(res.data._id);
       get().connectSocket();
       syncNativeBackgroundService(res.data._id || res.data.id);
+      registerMyE2eeDevice(res.data._id || res.data.id).catch(() => {});
       ensurePushTransports().catch((err) => {
         if (import.meta.env.DEV) console.warn("[Push] Signup registration failed:", err);
       });
@@ -110,6 +113,7 @@ export const useAuthStore = create((set, get) => ({
       useChatStore.getState().loadDrafts(res.data._id);
       get().connectSocket();
       syncNativeBackgroundService(res.data._id || res.data.id);
+      registerMyE2eeDevice(res.data._id || res.data.id).catch(() => {});
       ensurePushTransports().catch((err) => {
         if (import.meta.env.DEV) console.warn("[Push] Login registration failed:", err);
       });
@@ -294,6 +298,7 @@ function clearConversationState() {
   chat.clearTypingTimers?.();
   useChatStore.setState(useChatStore.getInitialState(), true);
   useFriendStore.setState(useFriendStore.getInitialState(), true);
+  clearE2eeClientState();
 }
 
 // Global 401 handler (dispatched from lib/axios.js to avoid a static+dynamic import cycle)

@@ -1,0 +1,21 @@
+{
+  "plaintext": "Cross-platform E2EE v2 works! 🔐✨",
+  "messageClientId": "golden-msg-0001",
+  "senderId": "64a000000000000000000001",
+  "senderDeviceId": "web-golden-sender",
+  "senderSignPublicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9erZr9FoVVMX2z4dk4W06uadIvA2fzWVtY57-8thpYAjkIR4tYGOhWGfnpjqXfKa7U_SUgC6EAggmByO-efN8Q",
+  "receiverId": "64a000000000000000000002",
+  "targetDeviceId": "android-golden-receiver",
+  "preKeyId": "pk_golden_01",
+  "recipientPreKeyPublicSpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDTfqhE_bpIiXT0sPayhDZ0JKT9bV2cvCPTqeUwn_EFZZhNZcKqdLvI95OilSNMwDiNfK0HXNHyHGeZOeZAdjhA",
+  "recipientPreKeyPrivatePkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgI6vR5mSq5TJU6DegOrt27wl00YpGQ1U5YOBBIZVvl2yhRANCAAQNN-qET9ukiJdPSw9rKENnQkpP1tXZy8I9Op5TCf8QVlmE1lwqp0u8j3k6KVI0zAOI18rQdc0fIcZ5k55kB2OE",
+  "envelope": {
+    "deviceId": "android-golden-receiver",
+    "preKeyId": "pk_golden_01",
+    "epk": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6KXd3o0U0evncKx1EoDWZqDm1BMAhlYC-8oCG2jL_FBp1zjqBsz2hkwuX6HNhiW9dIvDdav5UBf7MFSmyial5Q",
+    "salt": "0Gxm_1ih_hEXcKNWi7t58VqIgapeKIayFWUYEqXsFZ8",
+    "iv": "N9dytoiWYcGB0Gs8",
+    "ct": "QXeHneanI5bn32QNsZFWXCLaVWBJhGSEQrYG9lxLca9qT-tO6AB1YDDQlD9twRYymy506xc",
+    "sig": "wIvWTfXWdJKI1KIyHHUttiCAaHYtHXKWB0kXd9QMGkNSuinEmE30JU9O8E3lB3cLZZjee5QJZLw4veOXkzoxWw"
+  }
+}

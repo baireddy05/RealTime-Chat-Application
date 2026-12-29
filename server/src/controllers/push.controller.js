@@ -34,7 +34,7 @@ const isValidSubscription = (sub, { allowInsecureLocalhost = false } = {}) =>
 
 export const subscribePush = async (req, res) => {
   try {
-    const { subscription, userAgent } = req.body || {};
+    const { subscription, userAgent, deviceId } = req.body || {};
     if (!isValidSubscription(subscription, { allowInsecureLocalhost: process.env.NODE_ENV !== "production" })) {
       return res.status(400).json({ error: "Invalid push subscription" });
     }
@@ -50,6 +50,7 @@ export const subscribePush = async (req, res) => {
         userId: req.user._id,
         keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
         userAgent: typeof userAgent === "string" ? userAgent.slice(0, 300) : "",
+        ...(typeof deviceId === "string" && deviceId.length <= 128 ? { deviceId } : {}),
       },
       { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     );
@@ -77,7 +78,7 @@ export const unsubscribePush = async (req, res) => {
 
 export const registerDeviceToken = async (req, res) => {
   try {
-    const { platform, token, appVersion } = req.body || {};
+    const { platform, token, appVersion, deviceId } = req.body || {};
     if (typeof token !== "string" || token.length < 10 || token.length > 4096) {
       return res.status(400).json({ error: "Invalid device token" });
     }
@@ -88,6 +89,7 @@ export const registerDeviceToken = async (req, res) => {
         userId: req.user._id,
         platform: safePlatform,
         appVersion: typeof appVersion === "string" ? appVersion.slice(0, 50) : "",
+        ...(typeof deviceId === "string" && deviceId.length <= 128 ? { deviceId } : {}),
       },
       { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     );

@@ -11,7 +11,7 @@ import { io } from "../lib/socket.js";
 import { notifyNewMessage } from "../lib/notify.js";
 
 export const LAST_MESSAGE_SELECT =
-  "text image isSticker file audio videoNote location poll contact createdAt senderId receiverId isDeleted isEdited isEncrypted viewOnce viewedOnceBy deliveries reads readBy";
+  "text image isSticker file audio videoNote location poll contact createdAt senderId receiverId isDeleted isEdited isEncrypted e2eeVersion clientMsgId senderDeviceId envelopes viewOnce viewedOnceBy deliveries reads readBy";
 
 import { getRoomRole, serializePublicRoom } from "../lib/roomRole.js";
 
@@ -91,6 +91,10 @@ export const getUsersForSidebar = async (req, res) => {
           isDeleted: { $first: "$isDeleted" },
           isEdited: { $first: "$isEdited" },
           isEncrypted: { $first: "$isEncrypted" },
+          e2eeVersion: { $first: "$e2eeVersion" },
+          clientMsgId: { $first: "$clientMsgId" },
+          senderDeviceId: { $first: "$senderDeviceId" },
+          envelopes: { $first: "$envelopes" },
           viewOnce: { $first: "$viewOnce" },
           viewedOnceBy: { $first: "$viewedOnceBy" },
           deliveries: { $first: "$deliveries" },
@@ -116,6 +120,10 @@ export const getUsersForSidebar = async (req, res) => {
           isDeleted: 1,
           isEdited: 1,
           isEncrypted: 1,
+          e2eeVersion: 1,
+          clientMsgId: 1,
+          senderDeviceId: 1,
+          envelopes: 1,
           viewOnce: 1,
           viewedOnceBy: 1,
           deliveries: 1,
@@ -201,6 +209,10 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           isDeleted: { $first: "$isDeleted" },
           isEdited: { $first: "$isEdited" },
           isEncrypted: { $first: "$isEncrypted" },
+          e2eeVersion: { $first: "$e2eeVersion" },
+          clientMsgId: { $first: "$clientMsgId" },
+          senderDeviceId: { $first: "$senderDeviceId" },
+          envelopes: { $first: "$envelopes" },
           viewOnce: { $first: "$viewOnce" },
           viewedOnceBy: { $first: "$viewedOnceBy" },
           deliveries: { $first: "$deliveries" },
@@ -233,6 +245,10 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           isDeleted: 1,
           isEdited: 1,
           isEncrypted: 1,
+          e2eeVersion: 1,
+          clientMsgId: 1,
+          senderDeviceId: 1,
+          envelopes: 1,
           viewOnce: 1,
           viewedOnceBy: 1,
           deliveries: 1,
@@ -504,6 +520,10 @@ export const sendMessage = async (req, res) => {
       linkPreview,
       parentMessageId,
       isEncrypted,
+      e2eeVersion,
+      clientMsgId,
+      senderDeviceId,
+      envelopes,
       isSticker,
       poll,
       isWhisper,
@@ -735,11 +755,54 @@ export const sendMessage = async (req, res) => {
       if (isAnnouncement) {
         return res.status(400).json({ error: "Announcements are only available in groups" });
       }
-      // Direct message
+      // Direct message (supports true server-blind E2EE v2 envelopes)
+      const isV2 = Number(e2eeVersion) === 2 && !roomId;
+      let cleanEnvelopes = undefined;
+      let dmText = text;
+      let dmEncrypted = Boolean(isEncrypted);
+      if (isV2) {
+        if (!Array.isArray(envelopes) || envelopes.length === 0 || envelopes.length > 24) {
+          return res.status(400).json({ error: "Invalid E2EE v2 envelopes" });
+        }
+        if (typeof clientMsgId !== "string" || !clientMsgId || clientMsgId.length > 128) {
+          return res.status(400).json({ error: "Invalid clientMsgId for E2EE v2" });
+        }
+        if (typeof senderDeviceId !== "string" || !senderDeviceId || senderDeviceId.length > 128) {
+          return res.status(400).json({ error: "Invalid senderDeviceId for E2EE v2" });
+        }
+        cleanEnvelopes = [];
+        for (const env of envelopes) {
+          if (
+            !env ||
+            typeof env.deviceId !== "string" ||
+            typeof env.preKeyId !== "string" ||
+            typeof env.epk !== "string" ||
+            typeof env.salt !== "string" ||
+            typeof env.iv !== "string" ||
+            typeof env.ct !== "string" ||
+            typeof env.sig !== "string" ||
+            env.ct.length > 16384
+          ) {
+            return res.status(400).json({ error: "Malformed E2EE v2 envelope" });
+          }
+          cleanEnvelopes.push({
+            deviceId: env.deviceId.slice(0, 128),
+            preKeyId: env.preKeyId.slice(0, 128),
+            epk: env.epk.slice(0, 512),
+            salt: env.salt.slice(0, 128),
+            iv: env.iv.slice(0, 64),
+            ct: env.ct,
+            sig: env.sig.slice(0, 256),
+          });
+        }
+        dmText = "[e2ee2]:";
+        dmEncrypted = true;
+      }
+
       newMessage = new Message({
         senderId,
         receiverId,
-        text,
+        text: dmText,
         image,
         audio,
         file,
@@ -751,7 +814,11 @@ export const sendMessage = async (req, res) => {
         isScheduled,
         linkPreview: resolvedPreview,
         parentMessageId: parentMessageId || null,
-        isEncrypted: Boolean(isEncrypted),
+        isEncrypted: dmEncrypted,
+        e2eeVersion: isV2 ? 2 : 1,
+        clientMsgId: isV2 ? clientMsgId : null,
+        senderDeviceId: isV2 ? senderDeviceId : null,
+        envelopes: cleanEnvelopes,
         isSticker: Boolean(isSticker),
         poll: poll || null,
         isWhisper: Boolean(isWhisper),

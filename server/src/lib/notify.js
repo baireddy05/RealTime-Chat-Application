@@ -3,6 +3,7 @@ import { sendFcm } from "./fcm.js";
 import { sendSsePush } from "../controllers/push.controller.js";
 import DeviceToken from "../models/DeviceToken.model.js";
 import PushSubscription from "../models/PushSubscription.model.js";
+import DeviceKey from "../models/DeviceKey.model.js";
 import crypto from "crypto";
 
 // Decrypt E2EE message text for push notification preview
@@ -61,6 +62,11 @@ const isStickerUrl = (url) => {
 export const previewForMessage = (msg, context = {}) => {
   if (!msg) return "New message";
 
+  // True E2EE v2 messages are strictly server-blind: never attempt decryption here.
+  if (msg.e2eeVersion === 2 || msg.text === "[e2ee2]:") {
+    return "New encrypted message";
+  }
+
   let plainText = msg.text;
   if (msg.isEncrypted || (typeof msg.text === "string" && msg.text.startsWith("[e2ee]:"))) {
     const senderId = msg.senderId?._id?.toString?.() || msg.senderId?.toString?.();
@@ -115,10 +121,101 @@ export const notifyUser = async (userId, { title, body, data = {} }) => {
   return { web, fcm };
 };
 
+export const buildV2PushDataForDevice = ({ message, senderName, senderSignKey, receiverId, envelope }) => {
+  const msgId = message?._id?.toString?.() || String(message?._id || "");
+  const senderId = message?.senderId?._id?.toString?.() || String(message?.senderId || "");
+  const baseData = {
+    type: "message",
+    e2eeV: "2",
+    chatType: "user",
+    chatId: senderId,
+    senderId,
+    senderDeviceId: String(message?.senderDeviceId || ""),
+    senderSignKey: String(senderSignKey || ""),
+    receiverId: String(receiverId || ""),
+    messageId: msgId,
+    clientMsgId: String(message?.clientMsgId || ""),
+    senderName: senderName || "New message",
+    targetDeviceId: String(envelope?.deviceId || ""),
+  };
+  const serializedEnv = envelope ? JSON.stringify(envelope) : "";
+  if (serializedEnv && Buffer.byteLength(serializedEnv, "utf8") <= 2800 && senderSignKey) {
+    return {
+      title: senderName || "New message",
+      body: "New encrypted message",
+      data: { ...baseData, env: serializedEnv },
+    };
+  }
+  return {
+    title: senderName || "New message",
+    body: "New encrypted message",
+    data: baseData,
+  };
+};
+
 // Push a newly arrived chat message to recipients with no live socket.
 // `room` is { _id, name, members } for group messages, null for DMs.
 export const notifyNewMessage = async ({ message, senderName, room = null, receiverId = null }) => {
   try {
+    // True E2EE v2 1:1 DM: fan out each device's OWN compact ciphertext envelope (server-blind!)
+    if (!room && receiverId && (message?.e2eeVersion === 2 || message?.text === "[e2ee2]:")) {
+      const rid = receiverId?._id?.toString?.() || String(receiverId);
+      const senderIdStr = message?.senderId?._id?.toString?.() || String(message?.senderId || "");
+      const senderKeyDoc = message?.senderDeviceId
+        ? await DeviceKey.findOne({ userId: senderIdStr, deviceId: message.senderDeviceId }).select("signPublicKeySpki").lean()
+        : null;
+      const senderSignKey = senderKeyDoc?.signPublicKeySpki || "";
+
+      const [fcmDevices, webDevices] = await Promise.all([
+        DeviceToken.find({ userId: rid }).select("deviceId").lean(),
+        PushSubscription.find({ userId: rid }).select("deviceId").lean(),
+      ]);
+      const knownDeviceIds = new Set(
+        [...fcmDevices, ...webDevices].map((d) => d.deviceId).filter(Boolean)
+      );
+      const envelopes = Array.isArray(message?.envelopes) ? message.envelopes : [];
+      const matchingEnvelopes = envelopes.filter((e) => e?.deviceId && knownDeviceIds.has(e.deviceId));
+
+      await Promise.all(
+        matchingEnvelopes.map((env) => {
+          const pack = buildV2PushDataForDevice({
+            message,
+            senderName,
+            senderSignKey,
+            receiverId: rid,
+            envelope: env,
+          });
+          return Promise.all([
+            sendWebPush(rid, { title: pack.title, body: pack.body, icon: "/favicon.png", badge: "/favicon.png", data: pack.data }, { targetDeviceId: env.deviceId }).catch(() => null),
+            sendFcm(rid, { title: pack.title, body: pack.body, data: pack.data, targetDeviceId: env.deviceId }).catch(() => null),
+          ]);
+        })
+      );
+
+      // Devices without a registered deviceId (older app build / unlinked SW) get a blind fallback alert
+      const hasUnlinkedFcm = fcmDevices.some((d) => !d.deviceId);
+      const hasUnlinkedWeb = webDevices.some((d) => !d.deviceId);
+      if (hasUnlinkedFcm || hasUnlinkedWeb) {
+        const fallback = {
+          title: senderName || "New message",
+          body: "New encrypted message",
+          icon: "/favicon.png",
+          badge: "/favicon.png",
+          data: {
+            type: "message",
+            e2eeV: "2",
+            chatType: "user",
+            chatId: senderIdStr,
+            messageId: message?._id?.toString?.() || "",
+            senderName: senderName || "New message",
+          },
+        };
+        if (hasUnlinkedWeb) await sendWebPush(rid, fallback, { targetDeviceId: "" }).catch(() => null);
+        if (hasUnlinkedFcm) await sendFcm(rid, { title: fallback.title, body: fallback.body, data: fallback.data, targetDeviceId: "" }).catch(() => null);
+      }
+      return;
+    }
+
     const body = previewForMessage(message, { room, receiverId });
     const msgId = message?._id?.toString?.() || message?._id;
     if (room) {

@@ -15,6 +15,7 @@ import statusRoutes from "./routes/status.route.js";
 import callRoutes from "./routes/call.route.js";
 import pushRoutes from "./routes/push.route.js";
 import updateRoutes from "./routes/update.route.js";
+import keyRoutes from "./routes/keys.route.js";
 
 const PORT = process.env.PORT || 5000;
 
@@ -65,6 +66,7 @@ app.use("/api/statuses", statusRoutes);
 app.use("/api/calls", callRoutes);
 app.use("/api/push", pushRoutes);
 app.use("/api/updates", updateRoutes);
+app.use("/api/keys", keyRoutes);
 
 const clientErrorLimiter = rateLimit({
   windowMs: 60 * 1000,

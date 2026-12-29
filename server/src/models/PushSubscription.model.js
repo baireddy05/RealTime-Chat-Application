@@ -23,6 +23,11 @@ const pushSubscriptionSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    deviceId: {
+      type: String,
+      default: "",
+      maxlength: 128,
+    },
   },
   { timestamps: true }
 );

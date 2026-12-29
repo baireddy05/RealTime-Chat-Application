@@ -317,12 +317,15 @@ public class PulseFirebaseMessagingService extends FirebaseMessagingService {
             ensureNotificationChannel(this);
 
             String title = data != null ? data.get("title") : null;
-            String body = data != null ? data.get("body") : null;
+            String body = E2eeCrypto.resolveNotificationBody(this, data);
 
             if (title == null && remoteMessage.getNotification() != null) {
                 title = remoteMessage.getNotification().getTitle();
             }
-            if (body == null && remoteMessage.getNotification() != null) {
+            if ((data == null || !"2".equals(data.get("e2eeV")))
+                    && (data == null || data.get("body") == null || data.get("body").isEmpty())
+                    && remoteMessage.getNotification() != null
+                    && remoteMessage.getNotification().getBody() != null) {
                 body = remoteMessage.getNotification().getBody();
             }
 

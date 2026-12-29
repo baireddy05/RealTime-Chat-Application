@@ -33,11 +33,12 @@ export const getVapidPublicKey = () => process.env.VAPID_PUBLIC_KEY || null;
 // Send one payload to every subscription of a user.
 // Dead endpoints (410/404 from the push service) are pruned automatically.
 // All other failures are logged and swallowed so messaging never breaks.
-export const sendWebPush = async (userId, payload) => {
+export const sendWebPush = async (userId, payload, { targetDeviceId = null } = {}) => {
   if (!ensureConfigured()) return { attempted: 0, delivered: 0, pruned: 0 };
   let subs = [];
   try {
-    subs = await PushSubscription.find({ userId }).lean();
+    const query = targetDeviceId ? { userId, deviceId: targetDeviceId } : { userId };
+    subs = await PushSubscription.find(query).lean();
   } catch (err) {
     console.error("[Push] Subscription lookup failed:", err.message);
     return { attempted: 0, delivered: 0, pruned: 0 };

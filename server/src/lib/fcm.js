@@ -84,12 +84,13 @@ export const isFcmConfigured = () => Boolean(process.env.FIREBASE_SERVICE_ACCOUN
 // Data + notification message to every registered device of a user.
 // Invalid tokens (messaging/invalid-registration-token,
 // messaging/registration-token-not-registered) are pruned.
-export const sendFcm = async (userId, { title, body, data = {} }) => {
+export const sendFcm = async (userId, { title, body, data = {}, targetDeviceId = null }) => {
   const sdk = await getAdmin();
   if (!sdk) return { attempted: 0, delivered: 0, pruned: 0 };
   let tokens = [];
   try {
-    tokens = await DeviceToken.find({ userId }).lean();
+    const query = targetDeviceId ? { userId, deviceId: targetDeviceId } : { userId };
+    tokens = await DeviceToken.find(query).lean();
   } catch (err) {
     console.error("[FCM] Token lookup failed:", err.message);
     return { attempted: 0, delivered: 0, pruned: 0 };

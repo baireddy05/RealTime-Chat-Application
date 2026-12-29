@@ -560,6 +560,79 @@ public class PulseNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void ensureE2eeDeviceKey(PluginCall call) {
+        try {
+            org.json.JSONObject out = E2eeCrypto.ensureDeviceIdentity(getContext());
+            call.resolve(JSObject.fromJSONObject(out));
+        } catch (Exception e) {
+            call.reject("E2EE device key init failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void rotateE2eePreKey(PluginCall call) {
+        try {
+            org.json.JSONObject out = E2eeCrypto.rotatePreKey(getContext());
+            call.resolve(JSObject.fromJSONObject(out));
+        } catch (Exception e) {
+            call.reject("E2EE pre-key rotation failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void encryptE2eeEnvelope(PluginCall call) {
+        try {
+            String plaintext = call.getString("plaintext", "");
+            String messageClientId = call.getString("messageClientId", "");
+            String senderId = call.getString("senderId", "");
+            String receiverId = call.getString("receiverId", "");
+            JSObject recipient = call.getObject("recipientDevice");
+            if (recipient == null) {
+                call.reject("Missing recipientDevice");
+                return;
+            }
+            org.json.JSONObject env = E2eeCrypto.encryptWithDeviceKey(
+                getContext(),
+                plaintext,
+                messageClientId,
+                senderId,
+                receiverId,
+                recipient.getString("deviceId"),
+                recipient.getString("preKeyId"),
+                recipient.getString("preKeySpki", recipient.getString("encPublicKeySpki"))
+            );
+            call.resolve(JSObject.fromJSONObject(env));
+        } catch (Exception e) {
+            call.reject("E2EE encrypt failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void decryptE2eeEnvelope(PluginCall call) {
+        try {
+            JSObject envelope = call.getObject("envelope");
+            if (envelope == null) {
+                call.reject("Missing envelope");
+                return;
+            }
+            String plaintext = E2eeCrypto.decryptWithDeviceKey(
+                getContext(),
+                envelope,
+                call.getString("messageClientId", ""),
+                call.getString("senderId", ""),
+                call.getString("senderDeviceId", ""),
+                call.getString("senderSignPublicKeySpki", ""),
+                call.getString("receiverId", "")
+            );
+            JSObject ret = new JSObject();
+            ret.put("plaintext", plaintext);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("E2EE decrypt failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
     public void startSpeechRecognition(PluginCall call) {
         try {
             Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);

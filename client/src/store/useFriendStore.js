@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { axiosInstance } from "../lib/axios";
 import { useAuthStore } from "./useAuthStore";
 import { useChatStore } from "./useChatStore";
-import { getConversationKey, decryptMessage, isEncryptedMessage } from "../lib/crypto";
+import { decryptMessageDoc } from "../lib/chatStoreHelpers";
 import { normalizeLegacyBio } from "../lib/bio";
 import { idStr, mergeLastMessage } from "../lib/messageSync";
 
@@ -47,12 +47,7 @@ export const useFriendStore = create((set, get) => ({
           fetchedUnread[fid] = f.unreadCount;
         }
         if (f.lastMessage) {
-          let lastMsg = f.lastMessage;
-          if (lastMsg.isEncrypted || isEncryptedMessage(lastMsg.text)) {
-            const key = getConversationKey({ id: fid, type: "user" }, authUser?._id);
-            const dec = await decryptMessage(lastMsg.text, key);
-            lastMsg = { ...lastMsg, decryptedText: dec };
-          }
+          const lastMsg = await decryptMessageDoc(f.lastMessage, authUser?._id);
           f.lastMessage = lastMsg;
           fetchedLast[fid] = lastMsg;
         } else {

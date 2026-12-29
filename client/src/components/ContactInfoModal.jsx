@@ -3,7 +3,7 @@ import { confirmAction, requestReport } from "../lib/prompts";
 import ChatAvatar from "./ChatAvatar";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader, Phone, Video, Mail, Info, Users, Ban, Flag, MessageCircle } from "lucide-react";
+import { X, Loader, Phone, Video, Mail, Info, Users, Ban, Flag, MessageCircle, ShieldCheck, Copy, Check } from "lucide-react";
 import { axiosInstance } from "../lib/axios";
 import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
@@ -12,6 +12,11 @@ import { useFriendStore } from "../store/useFriendStore";
 import { soundManager } from "../lib/sound";
 import { useBackHandler } from "../lib/backNavigation";
 import { normalizeLegacyBio } from "../lib/bio";
+import {
+  getPeerSafetyNumber,
+  getSavedSafetyVerification,
+  setSavedSafetyVerification,
+} from "../lib/e2eeClient";
 
 // WhatsApp-style contact details: identity, presence, shared groups and
 // quick actions. Opened by tapping a person's name/avatar in the chat header.
@@ -28,6 +33,9 @@ const ContactInfoModal = ({ userId, onClose }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [safetyInfo, setSafetyInfo] = useState(null);
+  const [safetyVerified, setSafetyVerified] = useState(null);
+  const [copiedSafety, setCopiedSafety] = useState(false);
 
   const { panelRef, dismiss } = usePanelMotion(onClose);
   useBackHandler(true, dismiss, "contact-info");
@@ -51,10 +59,21 @@ const ContactInfoModal = ({ userId, onClose }) => {
       }
     };
     fetchProfile();
+    if (authUser?._id && userId && String(authUser._id) !== String(userId)) {
+      getPeerSafetyNumber(authUser._id, userId)
+        .then((info) => {
+          if (!active) return;
+          setSafetyInfo(info);
+          setSafetyVerified(getSavedSafetyVerification(authUser._id, userId));
+        })
+        .catch(() => {
+          if (active) setSafetyInfo({ hasV2: false, safetyNumber: null });
+        });
+    }
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, authUser?._id]);
 
   if (!userId) return null;
 
@@ -247,6 +266,82 @@ const ContactInfoModal = ({ userId, onClose }) => {
                         </button>
                       ))}
                     </div>
+                  </div>
+                )}
+
+                {!profile.isSelf && safetyInfo && (
+                  <div
+                    data-testid="e2ee-safety-section"
+                    className="p-3 rounded-2xl bg-[var(--glass-surface)] border border-[var(--glass-border)] space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-theme-muted flex items-center gap-1.5">
+                        <ShieldCheck size={13} className={safetyInfo.hasV2 ? "text-emerald-500" : "text-theme-muted"} />
+                        Encryption & Safety Number
+                      </p>
+                      {safetyInfo.hasV2 && safetyVerified?.safetyNumber === safetyInfo.safetyNumber && (
+                        <span className="text-[10px] font-bold text-emerald-500 flex items-center gap-1">
+                          <Check size={11} /> Verified
+                        </span>
+                      )}
+                    </div>
+                    {safetyInfo.hasV2 && safetyInfo.safetyNumber ? (
+                      <>
+                        <p className="text-[11px] text-theme-muted leading-snug">
+                          1:1 text messages are end-to-end encrypted. Compare these 60 digits with {displayName} to verify your connection.
+                        </p>
+                        {safetyVerified?.safetyNumber && safetyVerified.safetyNumber !== safetyInfo.safetyNumber && (
+                          <p className="text-[11px] text-amber-400 font-medium">
+                            Safety number changed — {displayName} linked or reinstalled a device.
+                          </p>
+                        )}
+                        <div
+                          data-testid="e2ee-safety-number"
+                          className="font-mono text-[11px] tracking-wider leading-relaxed text-theme-main bg-black/15 dark:bg-white/5 rounded-xl px-3 py-2 text-center select-text"
+                        >
+                          {safetyInfo.safetyNumber}
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(safetyInfo.safetyNumber).catch(() => {});
+                              setCopiedSafety(true);
+                              setTimeout(() => setCopiedSafety(false), 1800);
+                            }}
+                            className="flex-1 py-1.5 rounded-xl text-[11px] font-semibold bg-[var(--glass-hover)] hover:opacity-90 text-theme-main flex items-center justify-center gap-1.5 transition-opacity"
+                          >
+                            {copiedSafety ? <Check size={12} /> : <Copy size={12} />}
+                            {copiedSafety ? "Copied" : "Copy"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const isSame = safetyVerified?.safetyNumber === safetyInfo.safetyNumber;
+                              if (isSame) {
+                                setSavedSafetyVerification(authUser?._id, userId, null);
+                                setSafetyVerified(null);
+                              } else {
+                                setSavedSafetyVerification(authUser?._id, userId, safetyInfo.safetyNumber);
+                                setSafetyVerified({ safetyNumber: safetyInfo.safetyNumber, verifiedAt: Date.now() });
+                              }
+                            }}
+                            className={`flex-1 py-1.5 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                              safetyVerified?.safetyNumber === safetyInfo.safetyNumber
+                                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                : "bg-accent-primary/15 text-accent-primary border border-accent-primary/30"
+                            }`}
+                          >
+                            <ShieldCheck size={12} />
+                            {safetyVerified?.safetyNumber === safetyInfo.safetyNumber ? "Unverify" : "Mark Verified"}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-[11px] text-theme-muted leading-snug">
+                        Waiting for {displayName} to open an updated PulseChat app to activate end-to-end encryption v2.
+                      </p>
+                    )}
                   </div>
                 )}
 

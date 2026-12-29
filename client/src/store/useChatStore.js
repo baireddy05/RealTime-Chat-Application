@@ -40,6 +40,7 @@ import {
   decryptMessageDoc,
   decryptReplyPreview,
 } from "../lib/chatStoreHelpers";
+import { encryptDmForSend, invalidateUserDevices } from "../lib/e2eeClient";
 
 // Typing-indicator TTL timers (module scope: survives re-subscribes so a
 // lost `stopTyping` can never leave a permanent ghost "typing..." badge).
@@ -592,12 +593,7 @@ export const useChatStore = create((set, get) => ({
         if (!uid) return;
         if (u.unreadCount !== undefined) fetchedUnread[uid] = u.unreadCount;
         if (u.lastMessage) {
-          let lastMsg = u.lastMessage;
-          if (lastMsg.isEncrypted || isEncryptedMessage(lastMsg.text)) {
-            const key = getConversationKey({ id: uid, type: "user" }, authUser?._id);
-            const dec = await decryptMessage(lastMsg.text, key);
-            lastMsg = { ...lastMsg, decryptedText: dec };
-          }
+          const lastMsg = await decryptMessageDoc(u.lastMessage, authUser?._id);
           u.lastMessage = lastMsg;
           fetchedLast[uid] = lastMsg;
         } else {
@@ -844,11 +840,7 @@ export const useChatStore = create((set, get) => ({
 
       const decryptedMessages = await Promise.all(
         res.data.map(async (m) => {
-          let msg = m;
-          if (m.isEncrypted || isEncryptedMessage(m.text)) {
-            const dec = await decryptMessage(m.text, key);
-            msg = { ...msg, decryptedText: dec };
-          }
+          const msg = await decryptMessageDoc(m, userId);
           // Also decrypt the reply-to text if it looks encrypted
           return decryptReplyPreview(msg, key);
         })
@@ -896,11 +888,7 @@ export const useChatStore = create((set, get) => ({
 
       const decryptedMessages = await Promise.all(
         (res.data || []).map(async (m) => {
-          let msg = m;
-          if (m.isEncrypted || isEncryptedMessage(m.text)) {
-            const dec = await decryptMessage(m.text, key);
-            msg = { ...msg, decryptedText: dec };
-          }
+          const msg = await decryptMessageDoc(m, myIdStr);
           return decryptReplyPreview(msg, key);
         })
       );
@@ -953,16 +941,9 @@ export const useChatStore = create((set, get) => ({
     try {
       const res = await axiosInstance.get(`/chat/thread/${messageId}`);
       const authUser = useAuthStore.getState().authUser;
-      const key = getConversationKey(get().selectedChat, authUser?._id);
 
       const decryptedReplies = await Promise.all(
-        res.data.map(async (reply) => {
-          if (reply.isEncrypted || isEncryptedMessage(reply.text)) {
-            const dec = await decryptMessage(reply.text, key);
-            return { ...reply, decryptedText: dec };
-          }
-          return reply;
-        })
+        res.data.map(async (reply) => decryptMessageDoc(reply, authUser?._id))
       );
 
       if (idStr(get().activeThreadMessage?._id) !== idStr(messageId)) return;
@@ -1391,16 +1372,36 @@ export const useChatStore = create((set, get) => ({
       if (useAuthStore.getState().authUser?._id !== authUser._id) {
         return { success: false, error: "Account changed" };
       }
+      const targetId = selectedChat.id || selectedChat._id;
+      const localReplyTo = payload.replyTo;
       if (originalText) {
-        const key = getConversationKey(selectedChat, authUser._id);
-        payload.text = await encryptMessage(originalText, key);
-        payload.isEncrypted = isEncryptedMessage(payload.text);
-        if (!payload.isEncrypted) throw new Error("Unable to encrypt message");
+        let usedV2 = false;
+        if (selectedChat.type === "user" && !messageData.scheduledFor) {
+          const v2Bundle = await encryptDmForSend({
+            plaintext: originalText,
+            messageClientId: tempId,
+            senderId: authUser._id,
+            receiverId: targetId,
+          });
+          if (v2Bundle) {
+            Object.assign(payload, v2Bundle);
+            // Do not leak quoted plaintext of a v2 reply onto the server.
+            if (payload.replyTo?.text) {
+              payload.replyTo = { ...payload.replyTo, text: "[e2ee2]:" };
+            }
+            usedV2 = true;
+          }
+        }
+        if (!usedV2) {
+          const key = getConversationKey(selectedChat, authUser._id);
+          payload.text = await encryptMessage(originalText, key);
+          payload.isEncrypted = isEncryptedMessage(payload.text);
+          if (!payload.isEncrypted) throw new Error("Unable to encrypt message");
+        }
       }
       if (useAuthStore.getState().authUser?._id !== authUser._id) {
         return { success: false, error: "Account changed" };
       }
-      const targetId = selectedChat.id || selectedChat._id;
       const endpoint = selectedChat.type === "user" ? `/chat/send/${targetId}` : "/chat/send";
       const res = await axiosInstance.post(endpoint, payload);
       if (useAuthStore.getState().authUser?._id !== authUser._id) return { success: true };
@@ -1408,6 +1409,7 @@ export const useChatStore = create((set, get) => ({
       const msgDataWithDecrypted = {
         ...res.data,
         decryptedText: originalText,
+        ...(payload.e2eeVersion === 2 && localReplyTo ? { replyTo: localReplyTo } : {}),
       };
 
       if (res.data.isScheduled) {
@@ -1663,6 +1665,7 @@ export const useChatStore = create((set, get) => ({
     socket.off("eventUpdated");
     socket.off("eventDeleted");
     socket.off("eventRsvp");
+    socket.off("keysUpdated");
     socket.off("taskCreated");
     socket.off("taskUpdated");
     socket.off("taskDeleted");
@@ -1673,6 +1676,10 @@ export const useChatStore = create((set, get) => ({
     socket.off("draftSync");
     socket.off("messageHidden");
     socket.off("chat:reconnect-resync");
+
+    socket.on("keysUpdated", ({ userId } = {}) => {
+      invalidateUserDevices(userId);
+    });
 
     const { selectedChat } = get();
     // Join room if it's a room chat
@@ -1724,15 +1731,7 @@ export const useChatStore = create((set, get) => ({
         }
       }
 
-      let processedMessage = newMessage;
-      if (processedMessage.isEncrypted || isEncryptedMessage(processedMessage.text)) {
-        const key = getConversationKey(
-          { id: roomIdStr || chatId, type: roomIdStr ? "room" : "user" },
-          myIdStr
-        );
-        const dec = await decryptMessage(processedMessage.text, key);
-        processedMessage = { ...processedMessage, decryptedText: dec };
-      }
+      const processedMessage = await decryptMessageDoc(newMessage, myIdStr);
 
       // Always update last message in store so sidebar re-sorts & shows preview.
       // When I send a message (e.g. from my other device), also clear that chat's unread badge.
@@ -1923,7 +1922,7 @@ export const useChatStore = create((set, get) => ({
     // Real-time thread updates
     socket.on("threadUpdated", async ({ parentMessageId, threadCount, threadLastReply, newReply }) => {
       const parentIdStr = idStr(parentMessageId);
-      const { activeThreadMessage, selectedChat } = get();
+      const { activeThreadMessage } = get();
       const myId = useAuthStore.getState().authUser?._id;
 
       // Update parent message in chat feed
@@ -1936,10 +1935,8 @@ export const useChatStore = create((set, get) => ({
       // If active thread drawer is open for this parent message
       if (activeThreadMessage && idStr(activeThreadMessage._id) === parentIdStr) {
         let processedReply = newReply;
-        if (processedReply && (processedReply.isEncrypted || isEncryptedMessage(processedReply.text))) {
-          const key = getConversationKey(selectedChat, myId);
-          const dec = await decryptMessage(processedReply.text, key);
-          processedReply = { ...processedReply, decryptedText: dec };
+        if (processedReply) {
+          processedReply = await decryptMessageDoc(processedReply, myId);
         }
         if (idStr(get().activeThreadMessage?._id) !== parentIdStr) return;
 
@@ -2649,6 +2646,7 @@ export const useChatStore = create((set, get) => ({
     socket.off("eventUpdated");
     socket.off("eventDeleted");
     socket.off("eventRsvp");
+    socket.off("keysUpdated");
     socket.off("taskCreated");
     socket.off("taskUpdated");
     socket.off("taskDeleted");

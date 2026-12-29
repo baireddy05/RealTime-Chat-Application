@@ -68,7 +68,8 @@ import { isChatLockedAnywhere } from "../lib/chatLock";
 import { useBackHandler } from "../lib/backNavigation";
 import { downloadFile, triggerBlobDownload } from "../lib/download";
 import { imageSnippet } from "../lib/attachments";
-import { isEncryptedMessage, getConversationKey, decryptMessage } from "../lib/crypto";
+import { isEncryptedMessage } from "../lib/crypto";
+import { decryptMessageDoc } from "../lib/chatStoreHelpers";
 
 const getPinnedPreview = (msg, fallbackDecryptedText) => {
   if (!msg) return "";
@@ -124,8 +125,8 @@ const highlightMessage = (msgId) => {
 const ChatHeader = memo(() => (
   <div className="pt-3.5 pb-1.5 px-4 flex flex-col items-center gap-2 select-none w-full">
     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full chat-date-pill text-[11px] font-medium max-w-md text-center">
-      <span className="material-symbols-outlined text-[13px] text-accent-primary">info</span>
-      <span>The server can read messages for notification previews</span>
+      <span className="material-symbols-outlined text-[13px] text-accent-primary">lock</span>
+      <span>1:1 text messages are end-to-end encrypted; groups, media, and legacy history are not yet upgraded.</span>
     </div>
   </div>
 ));
@@ -673,16 +674,9 @@ const ChatPane = ({ onBack }) => {
       return () => { active = false; };
     }
     if (currentPinned.text && isEncryptedMessage(currentPinned.text)) {
-      const key = selectedChat ? getConversationKey(selectedChat, authUser?._id) : null;
-      if (!key) {
-        queueMicrotask(() => {
-          if (active) setPinnedDecryptedText("🔒 Encrypted Message");
-        });
-        return () => { active = false; };
-      }
-      decryptMessage(currentPinned.text, key)
-        .then((dec) => {
-          if (active) setPinnedDecryptedText(dec);
+      decryptMessageDoc(currentPinned, authUser?._id)
+        .then((decMsg) => {
+          if (active) setPinnedDecryptedText(decMsg?.decryptedText || "🔒 Encrypted Message");
         })
         .catch(() => {
           if (active) setPinnedDecryptedText("🔒 Encrypted Message");

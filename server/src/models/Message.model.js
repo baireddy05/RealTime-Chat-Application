@@ -194,6 +194,35 @@ const messageSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    e2eeVersion: {
+      type: Number,
+      default: 1,
+    },
+    clientMsgId: {
+      type: String,
+      default: null,
+      maxlength: 128,
+    },
+    senderDeviceId: {
+      type: String,
+      default: null,
+      maxlength: 128,
+    },
+    envelopes: {
+      type: [
+        {
+          _id: false,
+          deviceId: { type: String, required: true, maxlength: 128 },
+          preKeyId: { type: String, required: true, maxlength: 128 },
+          epk: { type: String, required: true, maxlength: 512 },
+          salt: { type: String, required: true, maxlength: 128 },
+          iv: { type: String, required: true, maxlength: 64 },
+          ct: { type: String, required: true, maxlength: 16384 },
+          sig: { type: String, required: true, maxlength: 256 },
+        },
+      ],
+      default: undefined,
+    },
     isWhisper: {
       type: Boolean,
       default: false,

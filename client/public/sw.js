@@ -3,12 +3,16 @@
 // (see scripts/stamp-sw-dist.js) so every deploy gets a fresh cache and old
 // cached shells can never mix with new hashed chunks across releases.
 
+try {
+  importScripts("/e2ee-sw-crypto.js");
+} catch {}
+
 const CACHE_NAME = "pulse-cache-__BUILD_ID__";
 const EMOJI_CACHE_NAME = "pulse-emoji-cache-v1";
 const EMOJI_CDN_ORIGIN = "https://cdn.jsdelivr.net";
 const EMOJI_CDN_PREFIX = "/npm/emoji-datasource-apple@16.0.0/img/apple/64/";
 const EMOJI_CACHE_LIMIT = 400;
-const STATIC_ASSETS = ["/", "/index.html", "/offline.html", "/favicon.png", "/manifest.json", "/fonts/jakarta.woff2", "/fonts/symbols.woff2"];
+const STATIC_ASSETS = ["/", "/index.html", "/offline.html", "/favicon.png", "/manifest.json", "/e2ee-sw-crypto.js", "/fonts/jakarta.woff2", "/fonts/symbols.woff2"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -178,29 +182,40 @@ self.addEventListener("push", (event) => {
   }
 
   const isCall = data?.data?.type === "call" || data?.type === "call";
+  const isV2 = String(data?.data?.e2eeV) === "2";
   const tag = isCall
     ? `pulse-call-${data?.data?.callerId || data?.callerId || "unknown"}`
     : `pulse-chat-${data?.data?.chatType || "dm"}-${data?.data?.chatId || "unknown"}`;
 
-  const options = {
-    body: data.body || (isCall ? "Incoming call" : "New activity in Pulse Messenger"),
-    icon: data.icon || "/favicon.png",
-    badge: data.badge || "/favicon.png",
-    vibrate: isCall ? [300, 100, 300, 100, 300] : [150, 80, 150],
-    tag,
-    renotify: true,
-    requireInteraction: isCall,
-    data: {
-      url: data.url || pushTargetUrl(data?.data || data),
-      ...(data?.data || {}),
-    },
-    actions: [
-      { action: "open", title: isCall ? "Open App" : "Open" },
-      { action: "dismiss", title: "Dismiss" },
-    ],
-  };
+  event.waitUntil(
+    (async () => {
+      let body = data.body || (isCall ? "Incoming call" : "New activity in Pulse Messenger");
+      if (isV2 && self.PulseE2eeSw?.resolveV2PushBody) {
+        body = await self.PulseE2eeSw.resolveV2PushBody(data);
+      } else if (isV2) {
+        body = "New encrypted message";
+      }
 
-  event.waitUntil(self.registration.showNotification(data.title, options));
+      const options = {
+        body,
+        icon: data.icon || "/favicon.png",
+        badge: data.badge || "/favicon.png",
+        vibrate: isCall ? [300, 100, 300, 100, 300] : [150, 80, 150],
+        tag,
+        renotify: true,
+        requireInteraction: isCall,
+        data: {
+          url: data.url || pushTargetUrl(data?.data || data),
+          ...(data?.data || {}),
+        },
+        actions: [
+          { action: "open", title: isCall ? "Open App" : "Open" },
+          { action: "dismiss", title: "Dismiss" },
+        ],
+      };
+      return self.registration.showNotification(data.title, options);
+    })()
+  );
 });
 
 // Deep-link target derived from the push payload when the sender didn't

@@ -1,6 +1,7 @@
 // Client-side message encryption with server-derivable keys using Web Crypto API (AES-GCM 256-bit)
 
 const E2EE_PREFIX = "[e2ee]:";
+const E2EE_V2_PREFIX = "[e2ee2]:";
 
 // Pre-instantiated encoders for zero-garbage text conversions
 const textEncoder = new TextEncoder();
@@ -152,10 +153,13 @@ export async function decryptMessage(cipherString, keyString) {
 }
 
 /**
- * Check if a text string is an E2EE encrypted payload
+ * Check if a text string is an E2EE encrypted payload (legacy v1 or true E2EE v2)
  */
 export function isEncryptedMessage(text) {
-  return typeof text === "string" && text.startsWith(E2EE_PREFIX);
+  return (
+    typeof text === "string" &&
+    (text.startsWith(E2EE_PREFIX) || text.startsWith(E2EE_V2_PREFIX))
+  );
 }
 
 /**
