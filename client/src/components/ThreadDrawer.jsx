@@ -116,7 +116,7 @@ const ThreadDrawer = ({ onClose }) => {
             <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-accent-primary via-accent-secondary to-accent-primary" />
             
             <div className="flex items-start gap-3">
-              <img
+              <img loading="lazy" decoding="async"
                 src={parentAvatar}
                 alt={parentSender}
                 className="w-9 h-9 rounded-xl object-cover border border-[var(--glass-border)] flex-shrink-0"
@@ -145,7 +145,7 @@ const ThreadDrawer = ({ onClose }) => {
                 {activeThreadMessage.image && (
                   (activeThreadMessage.isSticker || (activeThreadMessage.image.includes("/stickers/") || activeThreadMessage.image.includes("sticker"))) ? (
                     <div className="my-1.5 flex items-center justify-center">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={activeThreadMessage.image}
                         alt="Sticker"
                         className="w-28 h-28 sm:w-36 sm:h-36 object-contain bg-transparent select-none drop-shadow-md"
@@ -153,7 +153,7 @@ const ThreadDrawer = ({ onClose }) => {
                     </div>
                   ) : (
                     <div className="mt-2.5 rounded-2xl overflow-hidden border border-[var(--glass-border)] max-w-full">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={activeThreadMessage.image}
                         alt="Attachment"
                         className="w-auto h-auto max-w-full max-h-72 object-contain rounded-2xl block bg-black/5 dark:bg-white/5"
@@ -236,7 +236,7 @@ const ThreadDrawer = ({ onClose }) => {
                   key={reply._id}
                   className={`flex items-start gap-2.5 ${isMe ? "flex-row-reverse" : "flex-row"}`}
                 >
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={avatar}
                     alt={replySender}
                     className="w-7 h-7 rounded-lg object-cover border border-[var(--glass-border)] flex-shrink-0 mt-1"
@@ -291,7 +291,7 @@ const ThreadDrawer = ({ onClose }) => {
                     {reply.image && (
                       isReplyStickerOnly ? (
                         <div className="my-1 flex flex-col items-end">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={reply.image}
                             alt="Sticker"
                             className="w-24 h-24 sm:w-32 sm:h-32 object-contain bg-transparent select-none drop-shadow-md"
@@ -302,7 +302,7 @@ const ThreadDrawer = ({ onClose }) => {
                         </div>
                       ) : (
                         <div className="mt-2 rounded-2xl overflow-hidden border border-[var(--glass-border)] max-w-full">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={reply.image}
                             alt="Attachment"
                             className="w-auto h-auto max-w-full max-h-64 object-contain rounded-2xl block bg-black/5 dark:bg-white/5"

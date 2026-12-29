@@ -8,7 +8,7 @@ const EMOJI_CACHE_NAME = "pulse-emoji-cache-v1";
 const EMOJI_CDN_ORIGIN = "https://cdn.jsdelivr.net";
 const EMOJI_CDN_PREFIX = "/npm/emoji-datasource-apple@16.0.0/img/apple/64/";
 const EMOJI_CACHE_LIMIT = 400;
-const STATIC_ASSETS = ["/", "/index.html", "/offline.html", "/favicon.png", "/manifest.json"];
+const STATIC_ASSETS = ["/", "/index.html", "/offline.html", "/favicon.png", "/manifest.json", "/fonts/jakarta.woff2", "/fonts/symbols.woff2"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -44,6 +44,10 @@ const isStaticAsset = (url) =>
   url.origin === self.location.origin &&
   url.pathname !== "/sw.js" &&
   /\.(js|css|png|jpg|jpeg|gif|webp|svg|ico|woff2?|ttf|json)$/i.test(url.pathname);
+
+const isImmutableHashedAsset = (url) =>
+  url.origin === self.location.origin &&
+  /^\/assets\/.+-[A-Za-z0-9_-]{8,}\.(js|css|png|jpg|jpeg|webp|svg|woff2?)$/i.test(url.pathname);
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -104,10 +108,33 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Versioned static assets: stale-while-revalidate with LRU cap.
+  // Versioned static assets: immutable cache-first for Vite content-hashed chunks
+  // (avoids redundant background refetches on every reload), stale-while-revalidate otherwise.
   // Media excluded (mp3/wav/webm/mp4) — never cache voice notes/calls.
   if (isStaticAsset(url)) {
     if (/\.(mp3|wav|webm|mp4)$/i.test(url.pathname)) return;
+    if (isImmutableHashedAsset(url)) {
+      event.respondWith(
+        caches.open(CACHE_NAME).then((cache) =>
+          cache.match(request).then((cached) => {
+            if (cached) return cached;
+            return fetch(request).then((res) => {
+              if (res && res.ok) {
+                const copy = res.clone();
+                cache.put(request, copy).then(async () => {
+                  try {
+                    const keys = await cache.keys();
+                    if (keys.length > 140) await cache.delete(keys[0]);
+                  } catch {}
+                }).catch(() => {});
+              }
+              return res;
+            });
+          })
+        )
+      );
+      return;
+    }
     event.respondWith(
       caches.match(request).then((cached) => {
         const network = fetch(request)

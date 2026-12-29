@@ -1264,7 +1264,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <span className="w-[3px] self-stretch rounded-full bg-accent-primary shrink-0" />
             {replyingTo.image ? (
-              <img src={replyingTo.image} alt="Reply preview" decoding="async" className="w-8 h-8 rounded-lg object-cover flex-shrink-0 bg-black/10 dark:bg-white/10" />
+              <img loading="lazy" src={replyingTo.image} alt="Reply preview" decoding="async" className="w-8 h-8 rounded-lg object-cover flex-shrink-0 bg-black/10 dark:bg-white/10" />
             ) : (
               <div className="p-1.5 rounded-xl bg-accent-primary/15 text-accent-primary flex-shrink-0">
                 <Reply size={12} />
@@ -1364,7 +1364,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       {imagePreview && (
         <div className="flex items-center gap-2.5 bg-[var(--glass-heavy)] backdrop-blur-xl p-1.5 rounded-2xl border border-[var(--glass-border)] w-fit shadow-glass animate-composer-tray">
           <div className="relative inline-block group/thumb">
-            <img
+            <img loading="lazy" decoding="async"
               src={imagePreview.preview}
               alt="Preview"
               role="button" tabIndex={0} aria-label="Expand preview"

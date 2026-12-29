@@ -113,7 +113,7 @@ const StarredDrawer = ({ onClose, onJumpToMessage }) => {
                   </div>
 
                   {msg.image && (
-                    <img
+                    <img decoding="async"
                       src={msg.image}
                       alt="Starred attachment"
                       loading="lazy"

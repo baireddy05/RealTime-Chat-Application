@@ -49,7 +49,7 @@ function MapTilePreview({ lat, lng, isLive, accuracy, interactive = false, onRef
         onPointerMove={interactive ? move : undefined} onLostPointerCapture={() => { drag.current = null; }}>
         <div className="geo-tiles" key={zoom + ":" + attempt}>
           {view?.tiles.map(({ url, left, top }) =>
-            <img key={url} src={url} alt="" draggable={false} loading={interactive ? "eager" : "lazy"}
+            <img decoding="async" key={url} src={url} alt="" draggable={false} loading={interactive ? "eager" : "lazy"}
               style={{ transform: `translate(${left}px, ${top}px)` }} onError={() => setFailed(url)} />
           )}
         </div>

@@ -508,7 +508,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
                               : "border-black/10 dark:border-white/10 hover:border-black/30 dark:hover:border-white/30 opacity-85 hover:opacity-100"
                           }`}
                         >
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={item.thumb}
                             alt={item.name}
                             className="w-full h-full object-cover transition-transform group-hover:scale-110"
@@ -672,7 +672,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
           <div className="px-4 py-3 bg-white/70 dark:bg-[#14131b]/80 backdrop-blur-md border-b border-black/5 dark:border-white/5 flex items-center justify-between relative z-10">
             <div className="flex items-center gap-2.5">
               <div className="relative w-8 h-8 rounded-full overflow-hidden shadow-sm ring-1 ring-black/10 dark:ring-white/20">
-                <img
+                <img loading="lazy" decoding="async"
                   src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
                   alt="Contact"
                   className="w-full h-full object-cover"

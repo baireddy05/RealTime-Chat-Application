@@ -8,6 +8,7 @@ const PulseLogo = ({ className = "", alt = "Pulse Logo" }) => {
     <img
       src={theme === "light" ? "/logo-dark.png" : "/logo.png"}
       alt={alt}
+      decoding="async"
       className={`${className} logo-squircle`}
     />
   );

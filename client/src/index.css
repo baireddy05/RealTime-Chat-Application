@@ -510,7 +510,6 @@ img.emoji {
 .smooth-gpu {
   transform: translateZ(0);
   backface-visibility: hidden;
-  will-change: transform, opacity;
 }
 
 /* Surfaces decelerate without overshooting. Reserve spring feedback for small controls. */

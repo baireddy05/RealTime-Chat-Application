@@ -116,7 +116,7 @@ const LinkPreview = ({ url }) => {
     >
       {preview.image && (
         <div className="sm:w-24 sm:h-auto h-32 flex-shrink-0 bg-theme-muted/10 overflow-hidden relative">
-          <img
+          <img decoding="async"
             src={preview.image}
             alt={preview.title}
             loading="lazy"

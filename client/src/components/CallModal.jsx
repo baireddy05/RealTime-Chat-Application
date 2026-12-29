@@ -247,7 +247,7 @@ function ActiveCall({ call, name }) {
   );
 }
 
-export default function CallModal() {
+function CallModalContent() {
   const call = useCallStore();
   const name = call.peerUser?.name || call.peerUser?.username || "Pulse User";
   const banner = call.callEndBanner;
@@ -260,6 +260,12 @@ export default function CallModal() {
         <button type="button" aria-label="Dismiss call summary" onClick={call.dismissEndBanner}><X /></button>
       </aside>, document.body);
   }
-  if (!["calling", "connected"].includes(call.callState)) return null;
   return createPortal(<ActiveCall call={call} name={name} />, document.body);
+}
+
+export default function CallModal() {
+  const active = useCallStore((s) =>
+    ["calling", "connected"].includes(s.callState) || (s.callState === "ended" && Boolean(s.callEndBanner))
+  );
+  return active ? <CallModalContent /> : null;
 }

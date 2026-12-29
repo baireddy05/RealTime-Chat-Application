@@ -12,7 +12,7 @@
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 1500,
+      "launchShowDuration": 500,
       "launchAutoHide": true,
       "backgroundColor": "#09090b"
     },

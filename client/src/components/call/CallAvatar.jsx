@@ -12,7 +12,7 @@ export default function CallAvatar({ src, name = "Pulse User", className = "w-24
 
   if (src && !imgError) {
     return (
-      <img
+      <img loading="lazy" decoding="async"
         src={src}
         alt={label}
         onError={() => setFailedSrc(src)}

@@ -1398,7 +1398,7 @@ const Sidebar = ({
               {mediaFile.type === "video" ? (
                 <video src={mediaFile.preview} className="w-full max-h-44 object-cover" muted playsInline />
               ) : (
-                <img src={mediaFile.preview} alt="Status preview" className="w-full max-h-44 object-cover" />
+                <img loading="lazy" decoding="async" src={mediaFile.preview} alt="Status preview" className="w-full max-h-44 object-cover" />
               )}
               <button
                 type="button"

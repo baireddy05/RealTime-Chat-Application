@@ -97,7 +97,12 @@ function Group({ call }) {
   );
 }
 
-export default function GroupCallModal() {
+function GroupCallModalContent() {
   const call = useGroupCallStore();
-  return call.groupCallState === "idle" ? null : createPortal(<Group call={call} />, document.body);
+  return createPortal(<Group call={call} />, document.body);
+}
+
+export default function GroupCallModal() {
+  const active = useGroupCallStore((s) => s.groupCallState !== "idle");
+  return active ? <GroupCallModalContent /> : null;
 }
