@@ -52,7 +52,7 @@ function Preview({ children, corner, move, swap, label, aspectRatio, orientation
     else move(next);
   };
   return (
-    <button ref={preview} className="pc-preview no-bounce" title="Swap Video" aria-label={"Swap video with " + label} data-corner={corner}
+    <button type="button" ref={preview} className="pc-preview no-bounce" title="Swap Video" aria-label={"Swap video with " + label} data-corner={corner}
       data-orientation={orientation}
       style={aspectRatio ? { aspectRatio: String(aspectRatio) } : undefined}
       onPointerDown={e => {
@@ -195,7 +195,7 @@ function ActiveCall({ call, name }) {
             </CallHeader>
             <div className="pc-stage" data-preview={Boolean(connected && local && !isScreenSharing && !remote)}>
               {showVideo && connected && !isReconnecting && (
-                <button className="pc-visibility" aria-label={hidden ? "Show call controls" : "Hide call controls"}
+                <button type="button" className="pc-visibility" aria-label={hidden ? "Show call controls" : "Hide call controls"}
                   onClick={() => setImmersive(!hidden)} />
               )}
               {!showVideo && (
@@ -223,7 +223,7 @@ function ActiveCall({ call, name }) {
                   onAspectChange={swapped ? setRemoteAspect : setLocalAspect}
                 />
               </Preview>}
-              {callNotice && <button className="pc-notice" onClick={call.clearNotice}>
+              {callNotice && <button type="button" className="pc-notice" onClick={call.clearNotice}>
                 <span role="status">{callNotice}</span><X size={18} />
               </button>}
               {!callNotice && (isMuted || isScreenSharing) && (
@@ -234,10 +234,10 @@ function ActiveCall({ call, name }) {
               )}
             </div>
             <CallDock call={call}>
-              {showVideo && main !== screenStream && <button onClick={() => setFitMode(isFitted ? false : true)}>
+              {showVideo && main !== screenStream && <button type="button" onClick={() => setFitMode(isFitted ? false : true)}>
                 {isFitted ? <Maximize /> : <Minimize />}{isFitted ? "Fill screen" : "Fit video to screen"}</button>}
-              {both && <button onClick={swapVideos}><Expand />Swap videos</button>}
-              {both && <button onClick={() => setCorner(corners[(corners.indexOf(corner) + 1) % 4])}>
+              {both && <button type="button" onClick={swapVideos}><Expand />Swap videos</button>}
+              {both && <button type="button" onClick={() => setCorner(corners[(corners.indexOf(corner) + 1) % 4])}>
                 <Move />Move preview</button>}
             </CallDock>
           </div>
@@ -257,7 +257,7 @@ export default function CallModal() {
         <PhoneOff aria-hidden="true" />
         <div role="status"><strong dir="auto">{name}</strong>
           <small>{banner.title}{banner.subtitle && " · " + banner.subtitle}</small></div>
-        <button aria-label="Dismiss call summary" onClick={call.dismissEndBanner}><X /></button>
+        <button type="button" aria-label="Dismiss call summary" onClick={call.dismissEndBanner}><X /></button>
       </aside>, document.body);
   }
   if (!["calling", "connected"].includes(call.callState)) return null;

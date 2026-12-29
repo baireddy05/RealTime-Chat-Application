@@ -24,7 +24,7 @@ export default function MessageSheet({ title, summary, onClose, children }) {
       <section>
         <header>
           {summary || <h2>{title}</h2>}
-          <button aria-label="Close" onClick={dismiss}><X size={21} /></button>
+          <button type="button" aria-label="Close" onClick={dismiss}><X size={21} /></button>
         </header>
         <div className="message-sheet-body">{children}</div>
       </section>

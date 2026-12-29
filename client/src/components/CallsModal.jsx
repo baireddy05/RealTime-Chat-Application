@@ -80,7 +80,7 @@ const CallsModal = ({ onClose }) => {
                   onClick={() => setConfirmClear(true)}
                   className="p-2 rounded-full text-theme-muted hover:text-rose-400 hover:bg-rose-500/10 bouncy-icon cursor-pointer"
                   title="Clear history"
-                >
+                 aria-label="Clear history">
                   <Trash2 size={15} />
                 </button>
               )}

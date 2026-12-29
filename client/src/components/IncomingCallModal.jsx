@@ -37,16 +37,16 @@ function Incoming() {
       <CallIdentity name={name} src={peerUser.profilePic} ringing={!isAnswering}
         status={<span role="status">{isAnswering ? <LoaderCircle className="pc-spin" /> : video ? <Video /> : <Phone />}{status}</span>} />
       <footer className="pc-answer">
-        <button className="pc-reply" disabled={isAnswering} aria-haspopup="dialog" onClick={() => setShowReplies(true)}>
+        <button type="button" className="pc-reply" disabled={isAnswering} aria-haspopup="dialog" onClick={() => setShowReplies(true)}>
           <MessageCircle size={19} />Reply with message
         </button>
         <div className="pc-answer-actions">
-          <button data-testid="incoming-decline-btn" title="Decline" onClick={decline}>
+          <button type="button" data-testid="incoming-decline-btn" title="Decline" onClick={decline} aria-label="Decline">
             <span className="pc-hang"><PhoneOff /></span>Decline
           </button>
-          {video && <button data-testid="incoming-audio-only-btn" title="Answer with voice only"
-            disabled={isAnswering} onClick={() => accept(true)}><span><Phone /></span>Voice only</button>}
-          <button data-testid="incoming-accept-btn" title="Accept" disabled={isAnswering} onClick={() => accept()}>
+          {video && <button type="button" data-testid="incoming-audio-only-btn" title="Answer with voice only"
+            disabled={isAnswering} onClick={() => accept(true)} aria-label="Answer with voice only"><span><Phone /></span>Voice only</button>}
+          <button type="button" data-testid="incoming-accept-btn" title="Accept" disabled={isAnswering} onClick={() => accept()} aria-label="Accept">
             <span className="pc-pickup">{isAnswering ? <LoaderCircle className="pc-spin" /> : video ? <Video /> : <Phone />}</span>
             {video ? "Accept video" : "Accept"}
           </button>
@@ -55,7 +55,7 @@ function Incoming() {
       {showReplies && (
         <CallSheet title="Decline with a message" close={() => setShowReplies(false)}>
           <div className="pc-options">
-            {replies.map(text => <button key={text} onClick={() => rejectCallWithMessage(text)}>{text}</button>)}
+            {replies.map(text => <button type="button" key={text} onClick={() => rejectCallWithMessage(text)}>{text}</button>)}
           </div>
         </CallSheet>
       )}

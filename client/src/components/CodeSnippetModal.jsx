@@ -152,7 +152,7 @@ const CodeSnippetModal = ({ isOpen, onClose, onSendSnippet }) => {
             onClick={dismiss}
             className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] cursor-pointer shrink-0"
             title="Close"
-          >
+           aria-label="Close">
             <X size={18} />
           </button>
         </div>

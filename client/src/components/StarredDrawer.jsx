@@ -56,11 +56,11 @@ const StarredDrawer = ({ onClose, onJumpToMessage }) => {
             </div>
           </div>
 
-          <button
+          <button type="button"
             onClick={dismiss}
             className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors shrink-0"
             title="Close"
-          >
+           aria-label="Close">
             <X size={16} />
           </button>
         </div>
@@ -102,11 +102,11 @@ const StarredDrawer = ({ onClose, onJumpToMessage }) => {
                           {stamp}
                         </span>
                       )}
-                      <button
+                      <button type="button"
                         onClick={() => toggleStarMessage(msg._id)}
                         className="p-1.5 text-theme-muted hover:text-red-400 hover:bg-[var(--glass-hover)] rounded-lg transition-colors"
                         title="Remove bookmark"
-                      >
+                       aria-label="Remove bookmark">
                         <Trash2 size={12} />
                       </button>
                     </div>
@@ -143,7 +143,7 @@ const StarredDrawer = ({ onClose, onJumpToMessage }) => {
                   )}
 
                   <div className="mt-3 pt-2 border-t border-[var(--glass-divider)] flex justify-end">
-                    <button
+                    <button type="button"
                       onClick={() => {
                         if (onJumpToMessage) onJumpToMessage(msg);
                         else jumpToMessage(msg);

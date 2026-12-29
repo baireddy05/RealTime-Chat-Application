@@ -261,7 +261,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
       >
         {/* Banner / Header */}
         <div className="relative p-6 bg-[var(--glass-hover)] border-b border-[var(--glass-border)] text-center flex flex-col items-center">
-          <button aria-label="Close"
+          <button type="button" aria-label="Close"
             onClick={dismiss}
             className="absolute top-4 right-4 p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
@@ -289,7 +289,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                 className="w-full glass-input rounded-xl px-3 py-1 text-center text-xs text-theme-muted border border-[var(--glass-border)] resize-none"
               />
               <div className="flex justify-center gap-2 pt-1">
-                <button
+                <button type="button"
                   onClick={handleSaveInfo}
                   disabled={isSaving || !editedName.trim()}
                   className="px-3 py-1 rounded-lg bg-[var(--mobile-action)] text-white text-xs font-medium flex items-center gap-1"
@@ -297,7 +297,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                   {isSaving ? <Loader size={12} className="animate-spin" /> : <Check size={12} />}
                   <span>Save</span>
                 </button>
-                <button
+                <button type="button"
                   onClick={() => setIsEditing(false)}
                   className="px-3 py-1 rounded-lg bg-[var(--glass-hover)] text-theme-muted hover:text-theme-main text-xs"
                 >
@@ -313,11 +313,11 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                   <span>{displayName}</span>
                 </h3>
                 {amIAdmin && (
-                  <button
+                  <button type="button"
                     onClick={() => setIsEditing(true)}
                     className="p-1 text-theme-muted hover:text-accent-primary rounded-md transition-colors"
                     title="Edit Group Details"
-                  >
+                   aria-label="Edit Group Details">
                     <Edit2 size={13} />
                   </button>
                 )}
@@ -431,7 +431,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                         {ev.description && <p className="text-[11px] text-theme-muted mt-1 line-clamp-2">{ev.description}</p>}
                       </div>
                       {canManage && (
-                        <button type="button" onClick={() => cancelEvent(ev._id)} className="p-1.5 rounded-lg text-theme-muted/60 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0" title="Cancel event">
+                        <button type="button" onClick={() => cancelEvent(ev._id)} className="p-1.5 rounded-lg text-theme-muted/60 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0" title="Cancel event" aria-label="Cancel event">
                           <X size={13} />
                         </button>
                       )}
@@ -481,7 +481,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                   onClick={() => setShowAddMembers(false)}
                   className="p-1 rounded-full text-theme-muted hover:text-theme-main transition-colors"
                   title="Close"
-                >
+                 aria-label="Close">
                   <X size={13} />
                 </button>
               </div>
@@ -596,7 +596,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                       onClick={handleCopyInvite}
                       className="p-2 rounded-xl bg-accent-primary/15 text-accent-primary hover:bg-accent-primary/25 transition-colors shrink-0"
                       title="Copy / share invite"
-                    >
+                     aria-label="Copy / share invite">
                       {inviteCopied ? <Check size={14} strokeWidth={3} /> : <Copy size={14} />}
                     </button>
                   </div>
@@ -658,7 +658,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                       {amIAdmin && !isThisMemberCreator && !isMe && (
                         <>
                           {isCreator && (
-                            <button
+                            <button type="button"
                               onClick={() => handleToggleAdmin(memberId)}
                               disabled={isLoading}
                               className={`p-1.5 rounded-lg transition-colors text-xs ${
@@ -667,23 +667,23 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
                                   : "text-theme-muted hover:text-amber-400 hover:bg-[var(--glass-hover)]"
                               }`}
                               title={isThisMemberAdmin ? "Revoke Admin Role" : "Make Group Admin"}
-                            >
+                             aria-label={isThisMemberAdmin ? "Revoke Admin Role" : "Make Group Admin"}>
                               <ShieldCheck size={14} />
                             </button>
                           )}
-                          <button
+                          <button type="button"
                             onClick={() => handleKickMember(memberId)}
                             disabled={isLoading}
                             className="p-1.5 rounded-lg text-theme-muted hover:text-red-400 hover:bg-red-500/15 transition-colors"
                             title="Remove from Group"
-                          >
+                           aria-label="Remove from Group">
                             <UserMinus size={14} />
                           </button>
                         </>
                       )}
 
                       {onSelectUser && !isMe && (
-                        <button
+                        <button type="button"
                           onClick={() => {
                             onSelectUser({ id: memberId, type: "user", name: username });
                             onClose();
@@ -727,7 +727,7 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
               Leave group
             </button>
           )}
-          <button
+          <button type="button"
             onClick={dismiss}
             className="px-4 py-1.5 rounded-xl text-xs font-medium text-theme-muted hover:text-theme-main bg-[var(--glass-surface)] hover:bg-[var(--glass-active)] border border-[var(--glass-border)] transition-colors"
           >

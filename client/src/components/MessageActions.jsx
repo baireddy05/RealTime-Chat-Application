@@ -68,24 +68,24 @@ export default function MessageActions({ message, mine, name, photo, starred, sp
       </div>
     }>
       <div className="message-emotes" role="group" aria-label="Quick reactions">
-        {QUICK_REACTIONS.map(emoji => <button key={emoji} aria-label={"React " + emoji}
+        {QUICK_REACTIONS.map(emoji => <button type="button" key={emoji} aria-label={"React " + emoji}
           aria-pressed={Boolean(groups[emoji]?.hasReacted)} onClick={() => run(() => react(emoji))}>
           <span aria-hidden="true"><EmojiSpan text={emoji} /></span>
         </button>)}
-        <button title="More reactions" aria-label="More reactions" onClick={() => run(moreReactions)}><Plus /></button>
+        <button type="button" title="More reactions" aria-label="More reactions" onClick={() => run(moreReactions)}><Plus /></button>
       </div>
       <div className="message-primary">
-        {primary.map(([label, Icon, action]) => <button key={label} onClick={action === copy ? copy : () => run(action)}>
+        {primary.map(([label, Icon, action]) => <button type="button" key={label} onClick={action === copy ? copy : () => run(action)}>
           <Icon aria-hidden="true" /><span>{label}</span>
         </button>)}
       </div>
       {error && <p role="alert">{error}</p>}
       <div className="message-tools">
-        {tools.map(([label, Icon, action]) => <button key={label} onClick={() => run(action)}>
+        {tools.map(([label, Icon, action]) => <button type="button" key={label} onClick={() => run(action)}>
           <Icon aria-hidden="true" /><span>{label}</span>
         </button>)}
       </div>
-      <button className="message-remove" onClick={() => run(remove)}><Trash2 size={20} />Delete message</button>
+      <button type="button" className="message-remove" onClick={() => run(remove)}><Trash2 size={20} />Delete message</button>
     </MessageSheet>
   );
 }

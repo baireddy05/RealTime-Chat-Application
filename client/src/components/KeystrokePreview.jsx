@@ -470,7 +470,7 @@ export default function KeystrokePreview({
               title={isChat ? "Send preview" : "Trigger send burst"}
               className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white active:scale-95 transition-transform cursor-pointer"
               style={{ backgroundColor: "rgb(var(--accent-primary-rgb))" }}
-            >
+             aria-label={isChat ? "Send preview" : "Trigger send burst"}>
               <Send size={12} />
             </button>
           </div>

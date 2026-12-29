@@ -20,7 +20,7 @@ function Participant({ member, pinned, onPin }) {
   });
   const visible = !isVideoOff && stream?.getVideoTracks().some(t => t.readyState === "live");
   return (
-    <button className="pc-tile" onClick={onPin} data-speaking={speaking} data-pinned={pinned}
+    <button type="button" className="pc-tile" onClick={onPin} data-speaking={speaking} data-pinned={pinned}
       aria-pressed={pinned} aria-label={(pinned ? "Unpin " : "Pin ") + name + (isMuted ? ", muted" : "")}>
       {visible ? <Media stream={stream} mirror={mirror} fit={true} /> :
         <CallAvatar name={member.initials || name} src={profilePic} className="pc-member" textSize="" />}
@@ -89,7 +89,7 @@ function Group({ call }) {
             ))}
           </div>
           <CallDock call={call}>
-            {pinned && <button onClick={() => pin(null)}><LayoutGrid />Show everyone</button>}
+            {pinned && <button type="button" onClick={() => pin(null)}><LayoutGrid />Show everyone</button>}
           </CallDock>
         </CallSurface>
       )}

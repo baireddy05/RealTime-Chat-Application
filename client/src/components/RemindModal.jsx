@@ -88,7 +88,7 @@ const RemindModal = ({ message, onClose }) => {
               </p>
             </div>
           </div>
-          <button aria-label="Close"
+          <button type="button" aria-label="Close"
             onClick={dismiss}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >

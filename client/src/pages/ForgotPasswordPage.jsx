@@ -236,7 +236,7 @@ const ForgotPasswordPage = () => {
             className="p-2.5 sm:p-3 rounded-full glass-input hover:bg-[var(--glass-active)] text-theme-muted hover:text-theme-main transition-[background-color,border-color,color,opacity,transform] active:scale-90 cursor-pointer shadow-sm border border-black/10 dark:border-white/10"
             title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
             type="button"
-          >
+           aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}>
             {theme === "dark" ? <Sun size={19} className="text-accent-primary" /> : <Moon size={19} className="text-accent-primary" />}
           </button>
         </div>

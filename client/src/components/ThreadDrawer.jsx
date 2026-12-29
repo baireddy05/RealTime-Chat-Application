@@ -101,7 +101,7 @@ const ThreadDrawer = ({ onClose }) => {
             </div>
           </div>
 
-          <button aria-label="Close"
+          <button type="button" aria-label="Close"
             onClick={dismiss}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
@@ -364,7 +364,7 @@ const ThreadDrawer = ({ onClose }) => {
               disabled={!replyText.trim() || isSending}
               className="p-2.5 rounded-xl bg-[var(--mobile-action)] text-white hover:bg-[var(--mobile-action)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed shadow-md hover:shadow-accent-primary/25 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center flex-shrink-0"
               title="Send reply"
-            >
+             aria-label="Send reply">
               {isSending ? (
                 <Loader size={15} className="animate-spin" />
               ) : (

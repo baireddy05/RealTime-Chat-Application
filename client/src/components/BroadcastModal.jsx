@@ -111,7 +111,7 @@ const BroadcastModal = ({ onClose }) => {
               <p className="text-[11px] text-theme-muted">One message, delivered as individual DMs</p>
             </div>
           </div>
-          <button aria-label="Close"
+          <button type="button" aria-label="Close"
             onClick={dismiss}
             className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
@@ -207,7 +207,7 @@ const BroadcastModal = ({ onClose }) => {
                       onClick={() => startEdit(list)}
                       className="p-1.5 rounded-lg text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
                       title="Edit list"
-                    >
+                     aria-label="Edit list">
                       <Pencil size={13} />
                     </button>
                     <button
@@ -215,7 +215,7 @@ const BroadcastModal = ({ onClose }) => {
                       onClick={() => handleDelete(list._id)}
                       className="p-1.5 rounded-lg text-theme-muted/60 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                       title="Delete list"
-                    >
+                     aria-label="Delete list">
                       <Trash2 size={13} />
                     </button>
                   </div>

@@ -76,7 +76,7 @@ const CreatePollModal = ({ isOpen, onClose, onSubmit }) => {
       <div data-panel="CreatePoll" role="dialog" aria-modal="true" aria-label="Create Poll" className="relative w-full max-w-md bg-white dark:bg-[#121118] border border-black/10 dark:border-white/10 rounded-2xl shadow-2xl z-10 overflow-hidden flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02]">
           <h2 className="text-sm font-bold text-zinc-900 dark:text-white">Create Poll</h2>
-          <button aria-label="Close"
+          <button type="button" aria-label="Close"
             onClick={dismiss}
             className="p-1.5 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
           >

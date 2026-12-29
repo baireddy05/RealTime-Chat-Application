@@ -131,7 +131,7 @@ function Slide({ item, index, gallery, step, close, initialTime, chat }) {
       {!ready && !failed && <Loader2 aria-label="Loading media" className="mv-loader animate-spin" />}
       {failed && <div className="mv-error" role="alert">
         <Photo /><span>This {label.toLowerCase()} couldn’t be loaded.</span>
-        <button onClick={() => { setFailed(false); setReady(false); setZoom(1); setBlob(""); setRetry(n => n + 1); }}>Try again</button>
+        <button type="button" onClick={() => { setFailed(false); setReady(false); setZoom(1); setBlob(""); setRetry(n => n + 1); }}>Try again</button>
       </div>}
     </div>
     {multiple && <>

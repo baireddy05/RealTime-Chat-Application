@@ -85,7 +85,7 @@ class ErrorBoundary extends React.Component {
               onClick={this.handlePurgeAndReload}
               className="rounded-xl px-4 py-2 font-semibold"
               title="Clears offline cache and reloads (fixes stale-update crashes)"
-            >
+             aria-label="Clears offline cache and reloads (fixes stale-update crashes)">
               Clear cache & reload
             </button>
           </div>

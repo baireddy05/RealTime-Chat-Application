@@ -306,7 +306,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               onClick={handleDownload}
               className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Download Sketch"
-            >
+             aria-label="Download Sketch">
               <Download size={16} />
             </button>
             <button
@@ -314,7 +314,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               onClick={dismiss}
               className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Close"
-            >
+             aria-label="Close">
               <X size={18} />
             </button>
           </div>
@@ -394,7 +394,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
                     color === c.value ? "scale-125 ring-2 ring-accent-primary shadow-glow" : "opacity-80 hover:opacity-100"
                   }`}
                   title={c.name}
-                >
+                 aria-label={c.name}>
                   {color === c.value && (
                     <Check size={11} className={c.value === "#ffffff" ? "text-black" : "text-white"} strokeWidth={3} />
                   )}
@@ -411,7 +411,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               disabled={history.length <= 1}
               className="p-1.5 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] disabled:opacity-30 disabled:pointer-events-none transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Undo"
-            >
+             aria-label="Undo">
               <RotateCcw size={15} />
             </button>
             <button
@@ -420,7 +420,7 @@ const DrawSketchModal = ({ isOpen, onClose, onSendSketch }) => {
               disabled={!isCanvasDirty}
               className="p-1.5 rounded-xl text-red-500 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-30 disabled:pointer-events-none transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Clear Canvas"
-            >
+             aria-label="Clear Canvas">
               <Trash2 size={15} />
             </button>
           </div>

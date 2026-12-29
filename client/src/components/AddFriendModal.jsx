@@ -104,7 +104,7 @@ const AddFriendModal = ({ onClose }) => {
             </div>
           </div>
 
-          <button aria-label="Close"
+          <button type="button" aria-label="Close"
             onClick={dismiss}
             className="p-2 rounded-full text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
           >
@@ -125,7 +125,7 @@ const AddFriendModal = ({ onClose }) => {
               className="w-full bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 rounded-2xl pl-10 pr-9 py-2.5 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-zinc-900 dark:focus:border-white transition-[background-color,border-color,color,opacity,transform] shadow-inner"
             />
             {searchQuery && (
-              <button aria-label="Clear search"
+              <button type="button" aria-label="Clear search"
                 onClick={() => setSearchQuery("")}
                 className="absolute right-3 text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
               >
@@ -169,7 +169,7 @@ const AddFriendModal = ({ onClose }) => {
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <button
+                        <button type="button"
                           onClick={() => handleAccept(req._id)}
                           disabled={isLoading}
                           className="px-3 py-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-bold text-xs hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 disabled:opacity-50 flex items-center gap-1 shadow-sm cursor-pointer"
@@ -177,12 +177,12 @@ const AddFriendModal = ({ onClose }) => {
                           {isLoading ? <Loader size={12} className="animate-spin text-white dark:text-black" /> : <Check size={12} />}
                           <span>Accept</span>
                         </button>
-                        <button
+                        <button type="button"
                           onClick={() => handleReject(req._id)}
                           disabled={isLoading}
                           className="p-1.5 rounded-full text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors disabled:opacity-50 cursor-pointer"
                           title="Decline"
-                        >
+                         aria-label="Decline">
                           <X size={14} />
                         </button>
                       </div>
@@ -274,7 +274,7 @@ const AddFriendModal = ({ onClose }) => {
                             Sent
                           </span>
                         ) : isPendingIn ? (
-                          <button
+                          <button type="button"
                             onClick={() => {
                               if (matchingReq) handleAccept(matchingReq._id);
                             }}
@@ -285,7 +285,7 @@ const AddFriendModal = ({ onClose }) => {
                             <span>Accept</span>
                           </button>
                         ) : (
-                          <button
+                          <button type="button"
                             onClick={() => handleSendRequest(user._id)}
                             disabled={actionLoadingId === user._id}
                             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-bold text-xs shadow-sm hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 disabled:opacity-50 cursor-pointer"
@@ -328,7 +328,7 @@ const AddFriendModal = ({ onClose }) => {
                         <p className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">Blocked — no messages either way</p>
                       </div>
                     </div>
-                    <button
+                    <button type="button"
                       onClick={() => handleUnblock(user._id)}
                       disabled={actionLoadingId === user._id}
                       className="px-3 py-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black font-bold text-xs hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"

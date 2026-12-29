@@ -726,7 +726,7 @@ const ChatPane = ({ onBack }) => {
           style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 10px)" }}
         >
           {onBack && (
-            <button
+            <button type="button"
               onClick={onBack}
               className="md:hidden p-1.5 text-zinc-500 hover:text-zinc-900 rounded-xl hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 flex-shrink-0 transition-colors"
               aria-label="Back to conversations" title="Back to conversations"
@@ -1116,7 +1116,7 @@ const ChatPane = ({ onBack }) => {
               onClick={closeSearch}
               className="w-9 h-9 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] active:scale-95 transition-[background-color,border-color,color,opacity,transform] shrink-0 cursor-pointer"
               title="Close search"
-            >
+             aria-label="Close search">
               <span className="material-symbols-outlined text-[20px]">arrow_back</span>
             </button>
             <div className="flex-1 flex items-center bg-black/[0.04] dark:bg-white/[0.06] border border-[var(--glass-border)] focus-within:border-accent-primary/50 rounded-full px-3.5 py-1.5 gap-2 min-w-0 transition-colors">
@@ -1148,7 +1148,7 @@ const ChatPane = ({ onBack }) => {
                         onClick={handlePrevMatch}
                         className="p-1 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                         title="Previous match (Shift+Enter)"
-                      >
+                       aria-label="Previous match (Shift+Enter)">
                         <ChevronUp size={14} />
                       </button>
                       <button
@@ -1156,7 +1156,7 @@ const ChatPane = ({ onBack }) => {
                         onClick={handleNextMatch}
                         className="p-1 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                         title="Next match (Enter)"
-                      >
+                       aria-label="Next match (Enter)">
                         <ChevronDown size={14} />
                       </button>
                     </div>
@@ -1275,7 +1275,7 @@ const ChatPane = ({ onBack }) => {
                 className="hidden lg:flex w-8 h-8 rounded-full items-center justify-center text-amber-500/85 hover:text-amber-500 hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
                 title="Scratchpad & Notes"
                 type="button"
-              >
+               aria-label="Scratchpad & Notes">
                 <StickyNote size={16} />
               </button>
               <button
@@ -1283,7 +1283,7 @@ const ChatPane = ({ onBack }) => {
                 className="hidden lg:flex w-8 h-8 rounded-full items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] bouncy-icon cursor-pointer"
                 title="Tasks for this chat"
                 type="button"
-              >
+               aria-label="Tasks for this chat">
                 <span className="material-symbols-outlined text-[18px]">task_alt</span>
               </button>
 
@@ -1291,7 +1291,7 @@ const ChatPane = ({ onBack }) => {
             {closeMenu => (
               <>
                 {selectedChat.type === "room" && (
-                  <button
+                  <button type="button"
                     onClick={() => {
                       setIsGroupInfoOpen(true);
                       closeMenu();
@@ -1301,7 +1301,7 @@ const ChatPane = ({ onBack }) => {
                     <Info size={14} className="text-accent-primary" /> Group Info
                   </button>
                 )}
-                <button
+                <button type="button"
                   onClick={() => {
                     setIsStarredOpen(true);
                     closeMenu();
@@ -1310,7 +1310,7 @@ const ChatPane = ({ onBack }) => {
                 >
                   <Star size={14} className="text-accent-primary" /> Starred Messages
                 </button>
-                <button
+                <button type="button"
                   onClick={() => {
                     setIsSharedMediaOpen(true);
                     closeMenu();
@@ -1319,7 +1319,7 @@ const ChatPane = ({ onBack }) => {
                 >
                   <ImageIcon size={14} className="text-accent-primary" /> Media, Docs &amp; Links
                 </button>
-                <button
+                <button type="button"
                   onClick={() => {
                     setIsSearchOpen(true);
                     closeMenu();
@@ -1328,7 +1328,7 @@ const ChatPane = ({ onBack }) => {
                 >
                   <Search size={14} className="text-theme-muted" /> Find in Chat
                 </button>
-                <button
+                <button type="button"
                   onClick={() => {
                     setIsQuickNotesOpen(true);
                     closeMenu();
@@ -1337,7 +1337,7 @@ const ChatPane = ({ onBack }) => {
                 >
                   <StickyNote size={14} className="text-amber-500" /> Scratchpad & Notes
                 </button>
-                <button
+                <button type="button"
                   onClick={() => {
                     setIsTasksOpen(true);
                     closeMenu();
@@ -1350,7 +1350,7 @@ const ChatPane = ({ onBack }) => {
                 <div className="h-px bg-[var(--glass-border)] my-1" />
 
                 {/* Sound FX Toggle */}
-                <button
+                <button type="button"
                   onClick={() => {
                     toggleSound();
                     closeMenu();
@@ -1371,7 +1371,7 @@ const ChatPane = ({ onBack }) => {
                 </button>
 
                 {/* Desktop Push Notifications */}
-                <button
+                <button type="button"
                   onClick={() => {
                     handleToggleNotifications();
                     closeMenu();
@@ -1392,7 +1392,7 @@ const ChatPane = ({ onBack }) => {
                 </button>
 
                 {/* Chat Theme Option */}
-                <button
+                <button type="button"
                   onClick={() => {
                     setIsChatThemeOpen(true);
                     closeMenu();
@@ -1402,7 +1402,7 @@ const ChatPane = ({ onBack }) => {
                   <Palette size={14} className="text-accent-primary" /> Chat Theme
                 </button>
 
-                <button
+                <button type="button"
                   onClick={async () => {
                     const success = await toggleArchiveChat(selectedChat.id);
                     if (success) {
@@ -1417,7 +1417,7 @@ const ChatPane = ({ onBack }) => {
                 </button>
 
                 {/* Scheduled Messages Option */}
-                <button
+                <button type="button"
                   onClick={() => {
                     setIsScheduledOpen(true);
                     closeMenu();
@@ -1431,7 +1431,7 @@ const ChatPane = ({ onBack }) => {
                 <div className="px-3.5 pt-2 pb-1 text-[10px] font-bold text-theme-muted uppercase tracking-wider">
                   Export Chat
                 </div>
-                <button
+                <button type="button"
                   onClick={() => {
                     handleExportChat("html");
                     closeMenu();
@@ -1441,7 +1441,7 @@ const ChatPane = ({ onBack }) => {
                   <DownloadCloud size={13} className="text-accent-primary" />
                   <span>Export Styled HTML</span>
                 </button>
-                <button
+                <button type="button"
                   onClick={() => {
                     handleExportChat("json");
                     closeMenu();
@@ -1451,7 +1451,7 @@ const ChatPane = ({ onBack }) => {
                   <FileCode size={13} className="text-accent-primary" />
                   <span>Export JSON Data</span>
                 </button>
-                <button
+                <button type="button"
                   onClick={() => {
                     handleExportChat("txt");
                     closeMenu();
@@ -1465,7 +1465,7 @@ const ChatPane = ({ onBack }) => {
                 {pinnedMessages.length > 0 && (
                   <>
                     <div className="h-px bg-[var(--glass-border)] my-1" />
-                    <button
+                    <button type="button"
                       onClick={() => {
                         scrollToMessage(pinnedMessages[0]._id);
                         closeMenu();
@@ -1522,11 +1522,11 @@ const ChatPane = ({ onBack }) => {
           style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 12px)" }}
         >
           <div className="flex items-center gap-4">
-            <button
+            <button type="button"
               onClick={() => setSelectedMessageIds([])}
               className="p-1.5 rounded-full hover:bg-surface-container-high transition-colors"
               title="Cancel Selection"
-            >
+             aria-label="Cancel Selection">
               <X size={20} className="text-on-surface" />
             </button>
             <span className="font-semibold text-on-surface">
@@ -1535,32 +1535,32 @@ const ChatPane = ({ onBack }) => {
           </div>
           <div className="flex items-center gap-1 sm:gap-2">
             {selectedMessages.length === 1 && selectedMessages[0] && (selectedMessages[0].decryptedText || selectedMessages[0].text) && (
-              <button
+              <button type="button"
                 onClick={handleCopySelected}
                 className="p-2 rounded-lg hover:bg-surface-container-high text-on-surface transition-colors flex items-center gap-2"
                 title="Copy Text"
-              >
+               aria-label="Copy Text">
                 <Copy size={18} />
                 <span className="hidden sm:inline text-sm font-medium">Copy</span>
               </button>
             )}
-            <button
+            <button type="button"
               onClick={handleStarSelected}
               className="p-2 rounded-lg hover:bg-surface-container-high text-on-surface transition-colors flex items-center gap-2"
               title="Star Selected"
-            >
+             aria-label="Star Selected">
               <Star size={18} />
               <span className="hidden sm:inline text-sm font-medium">Star</span>
             </button>
-            <button
+            <button type="button"
               onClick={() => setBulkForwardMessages(selectedMessages)}
               className="p-2 rounded-lg hover:bg-surface-container-high text-on-surface transition-colors flex items-center gap-2"
               title="Forward Selected"
-            >
+             aria-label="Forward Selected">
               <Forward size={18} />
               <span className="hidden sm:inline text-sm font-medium">Forward</span>
             </button>
-            <button
+            <button type="button"
               onClick={async () => {
                 // Delete all selected messages directly
                 const ids = [...selectedMessageIds];
@@ -1569,7 +1569,7 @@ const ChatPane = ({ onBack }) => {
               }}
               className="p-2 rounded-lg hover:bg-error/20 text-error transition-colors flex items-center gap-2"
               title="Delete Selected"
-            >
+             aria-label="Delete Selected">
               <Trash2 size={18} />
               <span className="hidden sm:inline text-sm font-medium">Delete</span>
             </button>
@@ -1585,7 +1585,7 @@ const ChatPane = ({ onBack }) => {
             onClick={() => setShowAnnouncementsOnly((v) => !v)}
             className="flex items-center gap-2 min-w-0 flex-1 text-left"
             title={showAnnouncementsOnly ? "Show all messages" : "Show announcements only"}
-          >
+           aria-label={showAnnouncementsOnly ? "Show all messages" : "Show announcements only"}>
             <span className="material-symbols-outlined text-base text-amber-500 shrink-0">campaign</span>
             <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 font-mono text-[10px] uppercase font-bold shrink-0">
               {showAnnouncementsOnly ? "Showing" : "Announcements"}
@@ -1621,7 +1621,7 @@ const ChatPane = ({ onBack }) => {
                   className="p-1 rounded text-outline hover:text-on-surface"
                   title="Previous pinned message"
                   type="button"
-                >
+                 aria-label="Previous pinned message">
                   <span className="material-symbols-outlined text-base">chevron_left</span>
                 </button>
                 <button
@@ -1629,7 +1629,7 @@ const ChatPane = ({ onBack }) => {
                   className="p-1 rounded text-outline hover:text-on-surface"
                   title="Next pinned message"
                   type="button"
-                >
+                 aria-label="Next pinned message">
                   <span className="material-symbols-outlined text-base">chevron_right</span>
                 </button>
               </>
@@ -1639,7 +1639,7 @@ const ChatPane = ({ onBack }) => {
               className="p-1 rounded text-outline hover:text-error transition-colors"
               title="Unpin from top"
               type="button"
-            >
+             aria-label="Unpin from top">
               <span className="material-symbols-outlined text-base">close</span>
             </button>
           </div>
@@ -1752,7 +1752,7 @@ const ChatPane = ({ onBack }) => {
             onClick={() => scrollToBottom("smooth")}
             className="absolute right-3.5 sm:right-6 bottom-3.5 z-30 flex items-center justify-center w-10 h-10 rounded-full bg-[var(--glass-heavy-opaque)] text-theme-main shadow-2xl border border-[var(--glass-border)] hover:border-accent-primary/45 md:backdrop-blur-xl animate-scaleIn bouncy-icon cursor-pointer"
             title="Scroll to bottom"
-          >
+           aria-label="Scroll to bottom">
             <span className="material-symbols-outlined text-[20px]">arrow_downward</span>
             {unreadBelowCount > 0 && (
               <span className="absolute -top-1.5 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-[var(--mobile-action)] text-white font-mono text-[9.5px] font-bold flex items-center justify-center shadow-md animate-badge-pop">
@@ -1791,15 +1791,15 @@ const ChatPane = ({ onBack }) => {
         <MessageSheet title="Delete message?" onClose={() => setMessageToDelete(null)}>
           <div className="message-delete">
             <p>{messageToDelete.mine ? "Choose who the message will be removed for." : "This only removes the message from your chat."}</p>
-            {messageToDelete.mine && <button onClick={() => {
+            {messageToDelete.mine && <button type="button" onClick={() => {
               setMessageToDelete(null);
               deleteMessage(messageToDelete.id);
             }}>Delete for everyone</button>}
-            <button onClick={() => {
+            <button type="button" onClick={() => {
               setMessageToDelete(null);
               useChatStore.getState().hideMessage(messageToDelete.id);
             }}>Delete for me</button>
-            <button onClick={() => setMessageToDelete(null)}>Cancel</button>
+            <button type="button" onClick={() => setMessageToDelete(null)}>Cancel</button>
           </div>
         </MessageSheet>
       )}

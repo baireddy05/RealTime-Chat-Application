@@ -1393,7 +1393,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                     : "bg-black/10 text-zinc-500 dark:bg-white/10 dark:text-zinc-400 hover:bg-black/20 dark:hover:bg-white/20"
                 }`}
                 title={isHD ? "Sending in High Quality" : "Sending compressed"}
-              >
+               aria-label={isHD ? "Sending in High Quality" : "Sending compressed"}>
                 HD
               </button>
               <button
@@ -1405,7 +1405,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                     : "bg-black/10 text-zinc-500 dark:bg-white/10 dark:text-zinc-400 hover:bg-black/20 dark:hover:bg-white/20"
                 }`}
                 title={isViewOnce ? "View-once ON: photo vanishes after opening" : "Send as view-once photo"}
-              >
+               aria-label={isViewOnce ? "View-once ON: photo vanishes after opening" : "Send as view-once photo"}>
                 <span className="material-symbols-outlined text-[12px]">counter_1</span>
                 1×
               </button>
@@ -1490,7 +1490,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                   }}
                   className="text-theme-muted hover:text-red-400 p-1 rounded-full hover:bg-[var(--glass-hover)] transition-colors"
                   title="Backspace"
-                >
+                 aria-label="Backspace">
                   <Delete size={14} />
                 </button>
               )}
@@ -1499,7 +1499,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                 onClick={() => setShowMediaPicker(false)}
                 className="text-theme-muted hover:text-theme-main p-1 rounded-full hover:bg-[var(--glass-hover)] transition-colors"
                 title="Close picker"
-              >
+               aria-label="Close picker">
                 <X size={14} />
               </button>
             </div>
@@ -1822,7 +1822,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
             onClick={() => setScheduledFor(null)}
             className="p-1 text-accent-primary hover:text-red-400 transition-colors"
             title="Cancel schedule"
-          >
+           aria-label="Cancel schedule">
             <X size={13} />
           </button>
         </div>
@@ -1891,7 +1891,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               onClick={cancelRecording}
               className="p-1.5 rounded-full bg-[var(--glass-hover)] hover:bg-red-500/20 text-theme-muted hover:text-red-400 transition-colors"
               title="Discard"
-            >
+             aria-label="Discard">
               <Trash2 size={15} />
             </button>
             <button
@@ -1899,7 +1899,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               onClick={stopAndSendRecording}
               className="px-3.5 py-1 rounded-full bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white font-medium text-xs flex items-center gap-1 shadow-md shadow-accent-primary/25 transition-transform active:scale-95"
               title="Send voice note"
-            >
+             aria-label="Send voice note">
               <Check size={14} />
               <span>Send</span>
             </button>
@@ -2043,7 +2043,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                     : "hidden md:flex w-9 text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
                 }`}
                 title={disappearingTimer ? `Disappearing timer: ${disappearingTimer}s` : "Set Disappearing Message Timer"}
-              >
+               aria-label={disappearingTimer ? `Disappearing timer: ${disappearingTimer}s` : "Set Disappearing Message Timer"}>
                 <Flame size={16} className={disappearingTimer ? "animate-pulse" : ""} />
                 {disappearingTimer && (
                   <span className="text-[10px] pr-0.5">{disappearingTimer < 60 ? `${disappearingTimer}s` : `${Math.floor(disappearingTimer / 60)}m`}</span>
@@ -2064,7 +2064,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                     : "text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)]"
                 }`}
                 title="Schedule Message"
-              >
+               aria-label="Schedule Message">
                 <Clock size={16} />
               </button>
 
@@ -2074,7 +2074,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
                 className="composer-secondary video-note hidden sm:flex rounded-full bouncy-icon items-center justify-center cursor-pointer"
                 title="Record Video Note"
                 inert={canSend} aria-hidden={canSend}
-              >
+               aria-label="Record Video Note">
                 <MonitorPlay size={18} />
               </button>
               <button

@@ -50,7 +50,7 @@ export default function AppUpdateBanner() {
                 onClick={dismissApkBanner}
                 className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
                 title="Later"
-              >
+               aria-label="Later">
                 <X size={14} />
               </button>
             )}
@@ -133,7 +133,7 @@ export default function AppUpdateBanner() {
             onClick={dismissOtaBanner}
             className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
             title="Apply next time"
-          >
+           aria-label="Apply next time">
             <X size={14} />
           </button>
         </div>

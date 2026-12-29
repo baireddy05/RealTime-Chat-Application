@@ -87,15 +87,15 @@ function InboxDialog({
       onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) close(); }}>
       <div className="inbox-menu-content">
         <header>
-          <button className="inbox-identity" disabled={!profile} onClick={run(profile)}>
+          <button type="button" className="inbox-identity" disabled={!profile} onClick={run(profile)}>
             <ChatAvatar name={user?.username} src={user?.profilePic} />
             <span><strong dir="auto">{user?.username}</strong><small>My Profile <ChevronRight /></small></span>
           </button>
-          <button className="inbox-close" aria-label="Close options" onClick={close}><X /></button>
+          <button type="button" className="inbox-close" aria-label="Close options" onClick={close}><X /></button>
         </header>
         <div className="inbox-shortcuts">
           {shortcuts.map(([label, Icon, action, title]) => action && (
-            <button key={label} title={title} onClick={run(action)}>
+            <button type="button" key={label} title={title} onClick={run(action)} aria-label={title}>
               <Icon aria-hidden="true" />{label}
               {action === friends && pending > 0 && <b aria-label={pending + " pending requests"}>{pending}</b>}
             </button>
@@ -103,14 +103,14 @@ function InboxDialog({
         </div>
         <div className="inbox-links">
           {items.map(([label, Icon, action]) => action && (
-            <button key={label} onClick={run(action)}>
+            <button type="button" key={label} onClick={run(action)}>
               <Icon aria-hidden="true" />{label}<ChevronRight aria-hidden="true" />
             </button>
           ))}
         </div>
         <footer>
-          <button onClick={run(settings)}><Settings />Settings</button>
-          {logout && <button className="inbox-signout" onClick={run(logout)}><LogOut />Sign Out</button>}
+          <button type="button" onClick={run(settings)}><Settings />Settings</button>
+          {logout && <button type="button" className="inbox-signout" onClick={run(logout)}><LogOut />Sign Out</button>}
         </footer>
         <small>{version}</small>
       </div>

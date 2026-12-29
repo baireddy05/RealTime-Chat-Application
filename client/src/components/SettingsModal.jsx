@@ -489,7 +489,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
             onClick={() => setPreviewSide("left")}
             aria-pressed={previewSide === "left"} title="Dock preview on the left"
             className={`p-1.5 rounded-lg transition-colors ${previewSide === "left" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10"}`}
-          >
+           aria-label="Dock preview on the left">
             <PanelLeft size={14} />
           </button>
           <button
@@ -497,7 +497,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
             onClick={() => setPreviewSide("right")}
             aria-pressed={previewSide === "right"} title="Dock preview on the right"
             className={`p-1.5 rounded-lg transition-colors ${previewSide === "right" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10"}`}
-          >
+           aria-label="Dock preview on the right">
             <PanelRight size={14} />
           </button>
           <button
@@ -505,7 +505,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
             onClick={() => setPreviewVisible(false)}
             title="Hide preview"
             className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-          >
+           aria-label="Hide preview">
             <EyeOff size={14} />
           </button>
         </div>
@@ -534,18 +534,18 @@ const SettingsModal = ({ onClose, layerRef }) => {
               <h2 className="text-base font-bold text-zinc-900 dark:text-white leading-tight">Settings</h2>
             </div>
           </div>
-          <button
+          <button type="button"
             onClick={onClose}
             className="p-2 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
             title="Close"
-          >
+           aria-label="Close">
             <X size={18} />
           </button>
         </div>
 
         {/* Tab navigation */}
         <SettingsTabs activeTab={activeTab}>
-          <button
+          <button type="button"
             data-settings-tab="appearance" aria-pressed={activeTab === "appearance"}
             onClick={() => handleSelectTab("appearance")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
@@ -557,7 +557,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
             <Palette size={14} className="shrink-0" />
             <span>Appearance</span>
           </button>
-          <button
+          <button type="button"
             data-settings-tab="sound" aria-pressed={activeTab === "sound"}
             onClick={() => handleSelectTab("sound")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
@@ -569,7 +569,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
             <Volume2 size={14} className="shrink-0" />
             <span>Sound<span className="hidden md:inline"> & Alerts</span></span>
           </button>
-          <button
+          <button type="button"
             data-settings-tab="privacy" aria-pressed={activeTab === "privacy"}
             onClick={() => handleSelectTab("privacy")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
@@ -581,7 +581,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
             <Lock size={14} className="shrink-0" />
             <span>Privacy</span>
           </button>
-          <button
+          <button type="button"
             data-settings-tab="updates" aria-pressed={activeTab === "updates"}
             onClick={() => handleSelectTab("updates")}
             className={`relative z-10 flex items-center gap-1.5 pb-2.5 px-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
@@ -624,7 +624,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                     onClick={() => setPreviewVisible((v) => !v)}
                     className="hidden lg:flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                     title={previewVisible ? "Hide standalone preview" : "Show standalone preview"}
-                  >
+                   aria-label={previewVisible ? "Hide standalone preview" : "Show standalone preview"}>
                     {previewVisible ? <EyeOff size={13} /> : <Eye size={13} />}
                     <span>{previewVisible ? "Hide" : "Show"}</span>
                   </button>
@@ -634,7 +634,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                       onClick={() => { setPreviewSide("left"); setPreviewVisible(true); }}
                       aria-pressed={previewSide === "left"} title="Dock preview on the left"
                       className={`p-1.5 transition-colors ${previewSide === "left" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white"}`}
-                    >
+                     aria-label="Dock preview on the left">
                       <PanelLeft size={13} />
                     </button>
                     <button
@@ -642,7 +642,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                       onClick={() => { setPreviewSide("right"); setPreviewVisible(true); }}
                       aria-pressed={previewSide === "right"} title="Dock preview on the right"
                       className={`p-1.5 transition-colors ${previewSide === "right" ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-white"}`}
-                    >
+                     aria-label="Dock preview on the right">
                       <PanelRight size={13} />
                     </button>
                   </div>
@@ -967,7 +967,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                       onClick={resetCustomVars}
                       className="text-[11px] font-semibold text-zinc-500 hover:text-red-500 dark:hover:text-red-400 flex items-center gap-1 transition-colors"
                       title="Remove all custom colors and restore the preset"
-                    >
+                     aria-label="Remove all custom colors and restore the preset">
                       <RotateCcw size={12} />
                       <span>Reset</span>
                     </button>
@@ -981,7 +981,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                       }}
                       className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1 transition-colors"
                       title="Clear custom colors and restore the default Midnight theme"
-                    >
+                     aria-label="Clear custom colors and restore the default Midnight theme">
                       <Undo2 size={12} />
                       <span>Default theme</span>
                     </button>
@@ -1065,7 +1065,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                 </div>
 
                 {!notificationsAllowed ? (
-                  <button
+                  <button type="button"
                     onClick={handleRequestNotification}
                     className="text-xs font-bold px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 hover:opacity-90 active:scale-95 transition-[background-color,border-color,color,opacity,transform] shadow-sm shrink-0"
                   >
@@ -1103,7 +1103,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                 {pushStatus === "on" ? (
                   <span className="text-xs font-semibold text-emerald-500 shrink-0">On</span>
                 ) : (
-                  <button
+                  <button type="button"
                     onClick={handleEnablePush}
                     className="text-xs font-bold px-3 py-1.5 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 hover:opacity-90 active:scale-95 transition-[background-color,border-color,color,opacity,transform] shadow-sm shrink-0"
                   >
@@ -1315,7 +1315,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
           <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
             Pulse v{otaVersion || nativeVersion} <span className="opacity-60">(Build {nativeBuild})</span>
           </div>
-          <button
+          <button type="button"
             onClick={onClose}
             className="px-5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 active:scale-95 transition-[background-color,border-color,color,opacity,transform] shadow-md cursor-pointer"
           >
@@ -1336,11 +1336,11 @@ const SettingsModal = ({ onClose, layerRef }) => {
                 <p className="text-sm font-bold text-zinc-900 dark:text-white leading-tight">Live preview</p>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{previewName}</p>
               </div>
-              <button
+              <button type="button"
                 onClick={() => setPreviewMobileOpen(false)}
                 className="p-2 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
                 title="Close preview"
-              >
+               aria-label="Close preview">
                 <X size={18} />
               </button>
             </div>
@@ -1348,7 +1348,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
               <CustomColorsPreview />
             </div>
             <div className="flex items-center justify-end px-4 py-3 border-t border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
-              <button
+              <button type="button"
                 onClick={() => setPreviewMobileOpen(false)}
                 className="px-5 py-2 rounded-xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 active:scale-95 transition-[background-color,border-color,color,opacity,transform] shadow-md cursor-pointer"
               >

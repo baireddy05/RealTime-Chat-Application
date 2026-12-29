@@ -221,7 +221,7 @@ const ChatLockGate = ({ chatName, onUnlock }) => {
           onClick={backspace}
           className="h-12 rounded-2xl bg-[var(--glass-hover)] border border-[var(--glass-border)] text-theme-muted hover:text-theme-main active:scale-95 transition-[background-color,border-color,color,opacity,transform] flex items-center justify-center touch-manipulation"
           title="Backspace"
-        >
+         aria-label="Backspace">
           <Delete size={18} />
         </button>
       </div>

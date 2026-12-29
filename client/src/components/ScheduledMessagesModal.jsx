@@ -81,7 +81,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
               </p>
             </div>
           </div>
-          <button aria-label="Close"
+          <button type="button" aria-label="Close"
             onClick={dismiss}
             className="p-1.5 rounded-full hover:bg-[var(--glass-hover)] text-theme-muted hover:text-theme-main transition-colors"
           >
@@ -136,20 +136,20 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
                   </div>
                   <div className="flex items-center gap-1 flex-shrink-0">
                     {!r.isSent && r.messageId && (
-                      <button
+                      <button type="button"
                         onClick={() => handleJump(r)}
                         className="p-2 rounded-xl text-theme-muted/70 hover:text-accent-primary hover:bg-accent-primary/15 transition-[background-color,border-color,color,opacity,transform]"
                         title="Jump to message"
-                      >
+                       aria-label="Jump to message">
                         <ExternalLink size={14} />
                       </button>
                     )}
-                    <button
+                    <button type="button"
                       onClick={() => handleCancelReminder(r._id)}
                       disabled={cancellingId === r._id}
                       className="p-2 rounded-xl text-theme-muted/70 hover:text-red-400 hover:bg-red-500/15 transition-[background-color,border-color,color,opacity,transform]"
                       title="Delete reminder"
-                    >
+                     aria-label="Delete reminder">
                       {cancellingId === r._id ? (
                         <Loader size={14} className="animate-spin" />
                       ) : (
@@ -188,12 +188,12 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
                     <EmojiSpan text={(msg.decryptedText || (isEncryptedMessage(msg.text) ? "🔒 Encrypted Message" : msg.text)) || (msg.image ? imageSnippet(msg) : msg.file ? `📎️ ${msg.file.name}` : "Attachment")} />
                   </p>
                 </div>
-                <button
+                <button type="button"
                   onClick={() => handleCancel(msg._id)}
                   disabled={cancellingId === msg._id}
                   className="p-2 rounded-xl text-theme-muted/70 hover:text-red-400 hover:bg-red-500/15 transition-[background-color,border-color,color,opacity,transform] flex-shrink-0"
                   title="Cancel scheduled send"
-                >
+                 aria-label="Cancel scheduled send">
                   {cancellingId === msg._id ? (
                     <Loader size={14} className="animate-spin" />
                   ) : (
@@ -207,7 +207,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
 
         {/* Footer */}
         <div className="px-5 py-3 border-t border-[var(--glass-border)] flex justify-end">
-          <button
+          <button type="button"
             onClick={dismiss}
             className="px-4 py-1.5 rounded-xl bg-[var(--mobile-action)] text-white text-[12px] font-medium hover:bg-[var(--mobile-action)] hover:opacity-90 transition-[background-color,border-color,color,opacity,transform] shadow"
           >

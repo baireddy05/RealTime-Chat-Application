@@ -15,7 +15,7 @@ export default function WelcomePage() {
       <header>
         <PulseLogo alt="" />
         <span>Pulse</span>
-        <button onClick={toggleTheme} title={dark ? "Switch to Light Mode" : "Switch to Dark Mode"} type="button">
+        <button onClick={toggleTheme} title={dark ? "Switch to Light Mode" : "Switch to Dark Mode"} type="button" aria-label={dark ? "Switch to Light Mode" : "Switch to Dark Mode"}>
           {dark ? <Sun size={21} /> : <Moon size={21} />}
         </button>
       </header>

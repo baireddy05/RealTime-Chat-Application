@@ -37,7 +37,7 @@ export function CallSheet({ title, close, children }) {
     <CallSurface label={title} className="pc-sheet" onBack={close} testId="call-sheet">
       <div className="pc-scrim" onClick={close} />
       <section>
-        <header><h3>{title}</h3><button aria-label="Close" onClick={close}><X /></button></header>
+        <header><h3>{title}</h3><button type="button" aria-label="Close" onClick={close}><X /></button></header>
         {children}
       </section>
     </CallSurface>
@@ -48,7 +48,7 @@ export function CallHeader({ call, children, action }) {
   const group = Boolean(call.groupCallState);
   return (
     <header className="pc-head">
-      <button title={group ? "Minimize Group Call" : "Minimize call to browse chats"}
+      <button type="button" title={group ? "Minimize Group Call" : "Minimize call to browse chats"}
         data-testid="call-minimize-btn" aria-label="Minimize call" onClick={() => call.setMinimized(true)}>
         <ChevronDown />
       </button>
@@ -61,7 +61,7 @@ export function CallHeader({ call, children, action }) {
 export function FlipCamera({ call }) {
   const [busy, setBusy] = useState(false);
   return (
-    <button title="Flip Camera" aria-label="Flip camera" disabled={busy} onClick={async () => {
+    <button type="button" title="Flip Camera" aria-label="Flip camera" disabled={busy} onClick={async () => {
       setBusy(true);
       try { await call.switchCamera(); } finally { setBusy(false); }
     }}>
@@ -193,15 +193,15 @@ export function MiniCall({ call, name, status, children }) {
   const group = Boolean(call.groupCallState);
   return (
     <aside className="pc-call pc-mini" data-testid={group ? "group-call-minimized-pill" : "call-minimized-pill"}>
-      <button title={group ? "Expand Group Call" : "Expand call"} onClick={() => call.setMinimized(false)}>
+      <button type="button" title={group ? "Expand Group Call" : "Expand call"} onClick={() => call.setMinimized(false)} aria-label={group ? "Expand Group Call" : "Expand call"}>
         <span className="pc-thumb">{children}</span>
         <span><strong dir="auto">{name}</strong><small>{status}</small></span>
         <Expand size={17} />
       </button>
-      <button title={call.isMuted ? "Unmute" : "Mute"} onClick={call.toggleMute}>
+      <button type="button" title={call.isMuted ? "Unmute" : "Mute"} onClick={call.toggleMute} aria-label={call.isMuted ? "Unmute" : "Mute"}>
         {call.isMuted ? <MicOff /> : <Mic />}
       </button>
-      <button className="pc-hang" title={group ? "Leave Group Call" : "End Call"} onClick={group ? call.leaveGroupCall : call.endCall}>
+      <button type="button" className="pc-hang" title={group ? "Leave Group Call" : "End Call"} onClick={group ? call.leaveGroupCall : call.endCall} aria-label={group ? "Leave Group Call" : "End Call"}>
         <PhoneOff />
       </button>
     </aside>
@@ -210,7 +210,7 @@ export function MiniCall({ call, name, status, children }) {
 
 function Control({ icon: Icon, label, tone, title, ...props }) {
   return (
-    <button title={title} aria-label={title} data-tone={tone} {...props}>
+    <button type="button" title={title} aria-label={title} data-tone={tone} {...props}>
       <span><Icon aria-hidden="true" /></span>{label}
     </button>
   );
@@ -300,7 +300,7 @@ export function CallDock({ call, children }) {
           <div className="pc-options">
             {(audio.routes || []).map(route => {
               const [name, Icon] = outputs[route];
-              return <button key={route} aria-pressed={route === audio.route}
+              return <button type="button" key={route} aria-pressed={route === audio.route}
                 onClick={async () => {
                   setSwitchError("");
                   try { await PulseBackground.selectCallAudio({route}); }
@@ -324,7 +324,7 @@ export function CallDock({ call, children }) {
           {call.callState !== "calling" && (
             <div className="pc-emotes" aria-label="Send reaction" role="group">
               {reactions.map(emoji => (
-                <button key={emoji} aria-label={"Send " + emoji} onClick={() => {
+                <button type="button" key={emoji} aria-label={"Send " + emoji} onClick={() => {
                   (call.sendGroupReaction || call.sendReaction)(emoji);
                   setMore(false);
                 }}><EmojiSpan text={emoji} /></button>
@@ -333,9 +333,9 @@ export function CallDock({ call, children }) {
           )}
           <div className="pc-options" onClick={e => { if (e.target.closest("button")) setMore(false); }}>
             {children}
-            {canShare && <button onClick={toggleScreenShare}>{isScreenSharing ? <ScreenShareOff /> : <MonitorUp />}
+            {canShare && <button type="button" onClick={toggleScreenShare}>{isScreenSharing ? <ScreenShareOff /> : <MonitorUp />}
               {isScreenSharing ? "Stop sharing" : "Share screen"}</button>}
-            <button onClick={changeAudio}>{native ? <DeviceIcon /> : isSpeakerOn ? <Volume2 /> : <VolumeX />}
+            <button type="button" onClick={changeAudio}>{native ? <DeviceIcon /> : isSpeakerOn ? <Volume2 /> : <VolumeX />}
               {native ? "Call audio · " + label : audioTitle}</button>
           </div>
         </CallSheet>

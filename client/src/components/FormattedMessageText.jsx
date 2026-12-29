@@ -34,11 +34,11 @@ export const CodeSnippetBlock = memo(({ code, language }) => {
         </span>
         <div className="snippet-actions">
           <button type="button" aria-pressed={isWrapped} onClick={() => setIsWrapped(prev => !prev)}
-            title={isWrapped ? "Scroll long lines" : "Wrap long lines"}>
+            title={isWrapped ? "Scroll long lines" : "Wrap long lines"} aria-label={isWrapped ? "Scroll long lines" : "Wrap long lines"}>
             <TextWrap size={14} aria-hidden="true" />
             Wrap
           </button>
-          <button type="button" onClick={handleCopy} title="Copy code">
+          <button type="button" onClick={handleCopy} title="Copy code" aria-label="Copy code">
             {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
           </button>

@@ -234,7 +234,7 @@ const InboxCard = memo(function InboxCard({
             openChatMenu(menuChat, { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
           }}
           className="hidden md:flex focus:opacity-100 absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
-        >
+         aria-label="Chat options">
           <span className="material-symbols-outlined text-lg">more_vert</span>
         </button>
         <div className="inbox-avatar relative shrink-0 w-10 h-10">
@@ -372,7 +372,7 @@ const InboxCard = memo(function InboxCard({
           openChatMenu(menuChat, { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
         }}
         className="hidden md:flex focus:opacity-100 absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity z-10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
-      >
+       aria-label="Chat options">
         <span className="material-symbols-outlined text-lg">more_vert</span>
       </button>
       <div className="inbox-avatar relative shrink-0 w-10 h-10">
@@ -1351,7 +1351,7 @@ const Sidebar = ({
             }}
             className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black flex items-center justify-center ring-2 ring-white dark:ring-[#121117] text-sm font-bold leading-none cursor-pointer bouncy-icon"
             title="Add status update"
-          >
+           aria-label="Add status update">
             +
           </button>
         </div>
@@ -1374,7 +1374,7 @@ const Sidebar = ({
             }}
             className="px-2.5 py-1 rounded-xl text-xs font-semibold text-accent-primary bg-accent-primary/10 hover:bg-accent-primary/20 bouncy-pill shrink-0 cursor-pointer"
             title="Add status update"
-          >
+           aria-label="Add status update">
             {isCreatingStatus ? "Cancel" : "+ Add"}
           </button>
         )}
@@ -1405,7 +1405,7 @@ const Sidebar = ({
                 onClick={clearMediaFile}
                 className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 transition-colors cursor-pointer"
                 title="Remove media"
-              >
+               aria-label="Remove media">
                 <X size={12} />
               </button>
             </div>
@@ -1844,7 +1844,7 @@ const Sidebar = ({
                 onClick={() => scrollTabs(-1)}
                 title="Scroll tabs left"
                 className="absolute left-0 top-0 bottom-0 w-7 hidden md:flex items-center justify-start text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
-              >
+               aria-label="Scroll tabs left">
                 <span className="material-symbols-outlined text-xl drop-shadow">chevron_left</span>
               </button>
             </>
@@ -1856,7 +1856,7 @@ const Sidebar = ({
                 onClick={() => scrollTabs(1)}
                 title="More filters — scroll right"
                 className="absolute right-0 top-0 bottom-0 w-7 hidden md:flex items-center justify-end animate-fadeIn text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
-              >
+               aria-label="More filters — scroll right">
                 <span className="material-symbols-outlined text-xl drop-shadow">chevron_right</span>
               </button>
             </>
@@ -1882,7 +1882,7 @@ const Sidebar = ({
                   }`}
                   type="button"
                   title={`Show chats labeled ${label.name}`}
-                >
+                 aria-label={`Show chats labeled ${label.name}`}>
                   <span className="w-2 h-2 rounded-full" style={{ background: label.color }} />
                   <span className="max-w-[80px] truncate">{label.name}</span>
                 </button>
@@ -1894,7 +1894,7 @@ const Sidebar = ({
             className="p-1.5 rounded-full text-zinc-500 hover:text-theme-main hover:bg-black/5 dark:text-zinc-400 dark:hover:bg-white/10 transition-colors shrink-0"
             type="button"
             title="Manage labels"
-          >
+           aria-label="Manage labels">
             <span className="material-symbols-outlined text-[16px]">label</span>
           </button>
           </div>
@@ -1961,7 +1961,7 @@ const Sidebar = ({
                       disabled={isLoading}
                       className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white dark:bg-white dark:text-black text-[11px] font-bold hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 disabled:opacity-50 shadow-sm flex items-center gap-1 cursor-pointer"
                       title="Accept Request"
-                    >
+                     aria-label="Accept Request">
                       <span className="material-symbols-outlined text-xs">check</span>
                       <span>Accept</span>
                     </button>
@@ -1971,7 +1971,7 @@ const Sidebar = ({
                       disabled={isLoading}
                       className="p-1 rounded-lg text-zinc-500 hover:text-red-500 hover:bg-red-500/10 dark:text-zinc-400 dark:hover:text-red-400 dark:hover:bg-red-500/10 transition-colors disabled:opacity-50 cursor-pointer"
                       title="Decline"
-                    >
+                     aria-label="Decline">
                       <span className="material-symbols-outlined text-xs">close</span>
                     </button>
                   </div>
@@ -2040,7 +2040,7 @@ const Sidebar = ({
                       }}
                       className="px-2.5 py-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black text-[11px] font-bold shadow-sm hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 flex items-center gap-1"
                       title="Open conversation"
-                    >
+                     aria-label="Open conversation">
                       <span className="material-symbols-outlined text-xs">chat</span>
                       <span>Chat</span>
                     </button>
@@ -2059,7 +2059,7 @@ const Sidebar = ({
                       disabled={isLoading}
                       className="px-2.5 py-1 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-black text-[11px] font-bold shadow-sm hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-[background-color,border-color,color,opacity,transform] active:scale-95 flex items-center gap-1"
                       title="Accept request"
-                    >
+                     aria-label="Accept request">
                       <span className="material-symbols-outlined text-xs">check</span>
                       <span>Accept</span>
                     </button>
@@ -2072,7 +2072,7 @@ const Sidebar = ({
                       disabled={isLoading}
                       className="px-3 py-1.5 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 text-xs font-semibold shadow-md transition-[background-color,border-color,color,opacity,transform] active:scale-95 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       title="Send Contact Request"
-                    >
+                     aria-label="Send Contact Request">
                       {isLoading ? (
                         <span className="material-symbols-outlined text-xs animate-spin">progress_activity</span>
                       ) : (
@@ -2104,7 +2104,7 @@ const Sidebar = ({
                     ? "text-accent-primary"
                     : "text-zinc-400 hover:text-zinc-700 dark:hover:text-white"
                 }`}
-              >
+               aria-label="Message filters">
                 <span className="material-symbols-outlined text-[15px]">tune</span>
               </button>
             </span>
@@ -2257,7 +2257,7 @@ const Sidebar = ({
                         disabled={isLoading}
                         className="p-1.5 rounded-xl text-zinc-500 hover:text-red-500 hover:bg-red-500/10 dark:text-zinc-400 dark:hover:text-red-400 dark:hover:bg-red-500/10 transition-colors disabled:opacity-50 cursor-pointer"
                         title="Decline"
-                      >
+                       aria-label="Decline">
                         <span className="material-symbols-outlined text-sm">close</span>
                       </button>
                     </div>
@@ -2441,7 +2441,7 @@ const Sidebar = ({
                           ? "border-accent-primary bg-accent-primary/15 text-accent-primary"
                           : "border-[var(--glass-border)] text-theme-muted hover:text-theme-main"
                       }`}
-                    >
+                     aria-label={`Preview & set ${t.name}`}>
                       {saving ? "Saving…" : t.name}
                     </button>
                   );

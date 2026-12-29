@@ -48,7 +48,7 @@ const LabelsManagerModal = ({ onClose }) => {
               <p className="text-[11px] text-theme-muted">Organize chats into folders</p>
             </div>
           </div>
-          <button aria-label="Close" onClick={dismiss} className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors">
+          <button type="button" aria-label="Close" onClick={dismiss} className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -85,7 +85,7 @@ const LabelsManagerModal = ({ onClose }) => {
                     <span className="w-3 h-3 rounded-full" style={{ background: label.color }} />
                     {label.name}
                   </span>
-                  <button type="button" onClick={() => deleteLabel(label._id)} className="p-1.5 rounded-lg text-theme-muted/60 hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete label">
+                  <button type="button" onClick={() => deleteLabel(label._id)} className="p-1.5 rounded-lg text-theme-muted/60 hover:text-red-400 hover:bg-red-500/10 transition-colors" title="Delete label" aria-label="Delete label">
                     <Trash2 size={13} />
                   </button>
                 </div>

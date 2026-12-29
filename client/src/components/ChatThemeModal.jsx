@@ -322,7 +322,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
               </div>
             </div>
 
-            <button aria-label="Close"
+            <button type="button" aria-label="Close"
               onClick={dismiss}
               className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             >
@@ -641,7 +641,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
                 onClick={handleResetDefault}
                 className="text-[11.5px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1 transition-colors"
                 title="Reset theme to default"
-              >
+               aria-label="Reset theme to default">
                 <RotateCcw size={12} />
                 <span>Reset Default</span>
               </button>

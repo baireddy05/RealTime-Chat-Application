@@ -67,11 +67,11 @@ const MessageInfoModal = ({ message, onClose }) => {
             </div>
             <h3 className="font-bold text-base text-zinc-900 dark:text-white tracking-tight">Message info</h3>
           </div>
-          <button
+          <button type="button"
             onClick={dismiss}
             className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             title="Close"
-          >
+           aria-label="Close">
             <span className="material-symbols-outlined text-lg">close</span>
           </button>
         </div>

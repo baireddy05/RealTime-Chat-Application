@@ -155,7 +155,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
               onClick={handleCreateNote}
               className="p-2 rounded-xl text-amber-500 hover:text-amber-600 hover:bg-amber-500/10 transition-[background-color,border-color,color,opacity,transform] flex items-center gap-1 text-xs font-semibold cursor-pointer"
               title="New Note"
-            >
+             aria-label="New Note">
               <Plus size={16} />
               <span className="hidden sm:inline">New</span>
             </button>
@@ -164,7 +164,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
               onClick={dismiss}
               className="p-2 rounded-xl text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] cursor-pointer"
               title="Close Drawer"
-            >
+             aria-label="Close Drawer">
               <X size={18} />
             </button>
           </div>
@@ -231,7 +231,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
                   onClick={handleCopyNote}
                   className="p-1.5 rounded-lg text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-[background-color,border-color,color,opacity,transform] text-xs cursor-pointer"
                   title="Copy Note"
-                >
+                 aria-label="Copy Note">
                   {copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
                 </button>
                 <button
@@ -239,7 +239,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
                   onClick={() => handleDeleteNote(activeNote.id)}
                   className="p-1.5 rounded-lg text-theme-muted hover:text-red-500 hover:bg-red-500/10 transition-[background-color,border-color,color,opacity,transform] text-xs cursor-pointer"
                   title="Delete Note"
-                >
+                 aria-label="Delete Note">
                   <Trash2 size={14} />
                 </button>
               </div>
@@ -268,7 +268,7 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
               disabled={!activeNote?.content?.trim() || !onSendToChat}
               className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shadow-md active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-[background-color,border-color,color,opacity,transform]"
               title="Insert note into active chat"
-            >
+             aria-label="Insert note into active chat">
               <Send size={13} />
               <span>Send to Chat</span>
             </button>

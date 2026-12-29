@@ -148,7 +148,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
                 : "border-[var(--glass-border)] hover:border-emerald-500"
             }`}
             title={task.isDone ? "Reopen task" : "Mark done"}
-          >
+           aria-label={task.isDone ? "Reopen task" : "Mark done"}>
             {task.isDone && <Check size={13} strokeWidth={3} />}
           </button>
           <div className="min-w-0 flex-1">
@@ -187,7 +187,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
               onClick={() => deleteTask(task._id)}
               className="p-1.5 rounded-lg text-theme-muted/60 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
               title="Delete task"
-            >
+             aria-label="Delete task">
               <Trash2 size={13} />
             </button>
           )}
@@ -215,7 +215,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
               <p className="text-[11px] text-theme-muted">{openTasks.length} open</p>
             </div>
           </div>
-          <button aria-label="Close" onClick={dismiss} className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors">
+          <button type="button" aria-label="Close" onClick={dismiss} className="p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -277,7 +277,7 @@ const TasksDrawer = ({ onClose, prefill, onClearPrefill }) => {
                       onClick={() => setPriority(p.id)}
                       title={p.label}
                       className={`w-7 h-7 rounded-lg flex items-center justify-center border transition-[background-color,border-color,color,opacity,transform] ${priority === p.id ? "border-accent-primary bg-accent-primary/15" : "border-[var(--glass-border)]"}`}
-                    >
+                     aria-label={p.label}>
                       <span className={`w-2.5 h-2.5 rounded-full ${p.dot}`} />
                     </button>
                   ))}

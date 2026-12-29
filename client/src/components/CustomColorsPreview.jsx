@@ -38,8 +38,8 @@ export default function CustomColorsPreview() {
   return (
     <div className="preview-studio">
       <div className="preview-tabs" role="group" aria-label="Preview mode">
-        <button aria-pressed={!colors} onClick={() => setColors(false)}><MessagesSquare />Chat</button>
-        <button aria-pressed={colors} onClick={() => setColors(true)}><Palette />Colors</button>
+        <button type="button" aria-pressed={!colors} onClick={() => setColors(false)}><MessagesSquare />Chat</button>
+        <button type="button" aria-pressed={colors} onClick={() => setColors(true)}><Palette />Colors</button>
       </div>
       <div hidden={colors}>
         <KeystrokePreview variant="conversation" autoDemo={false} styleId={typingAnimationStyle} enabled={typingShockwavesEnabled} />

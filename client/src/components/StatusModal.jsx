@@ -255,6 +255,9 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
       {activeViewer && activePerson && activeStory ? (
         <div
           data-story-card=""
+          role="dialog"
+          aria-modal="true"
+          aria-label="Status updates"
           className="relative w-full max-w-sm h-[580px] max-h-[88vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between p-5 md:p-6 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:pb-[max(1.25rem,env(safe-area-inset-bottom))] select-none max-md:max-w-none max-md:w-full max-md:h-full max-md:max-h-full max-md:rounded-none"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={() => setIsPaused(true)}
@@ -328,7 +331,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
                   }}
                   className="p-1.5 rounded-full hover:bg-black/25 text-white/80 hover:text-white transition-colors flex items-center gap-1"
                   title="Seen by"
-                >
+                 aria-label="Seen by">
                   <Eye size={15} />
                   {(activeStory.viewersCount ?? 0) > 0 && (
                     <span className="text-[10px] font-bold">{activeStory.viewersCount}</span>
@@ -341,7 +344,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
                   onClick={(e) => handleDeleteMyStory(activeStory.id, e)}
                   className="p-1.5 rounded-full hover:bg-black/25 text-white/80 hover:text-red-300 transition-colors"
                   title="Delete this status update"
-                >
+                 aria-label="Delete this status update">
                   <Trash2 size={15} />
                 </button>
               )}
@@ -350,7 +353,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
                 onClick={dismiss}
                 className="p-1.5 rounded-full hover:bg-black/25 text-white transition-colors"
                 title="Close"
-              >
+               aria-label="Close">
                 <X size={18} />
               </button>
             </div>
@@ -398,7 +401,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
               disabled={activeViewer.type === "my" && activeViewer.storyIndex === 0}
               className="p-2 rounded-full bg-black/25 text-white disabled:opacity-20 hover:bg-black/40 transition-colors"
               title="Previous story"
-            >
+             aria-label="Previous story">
               <ChevronLeft size={18} />
             </button>
 
@@ -418,7 +421,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
                   }}
                   className="p-2 rounded-full bg-black/25 text-white hover:bg-black/40 transition-colors"
                   title="Reply to story"
-                >
+                 aria-label="Reply to story">
                   <MessageCircle size={18} />
                 </button>
               )}
@@ -430,7 +433,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
                 }}
                 className="p-2 rounded-full bg-black/25 text-white hover:bg-black/40 transition-colors"
                 title="Next story"
-              >
+               aria-label="Next story">
                 <ChevronRight size={18} />
               </button>
             </div>

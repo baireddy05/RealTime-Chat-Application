@@ -963,7 +963,7 @@ const MessageBubble = memo(({
                             disabled={message.isUploading || downloadingFileId === message._id}
                             className="p-2 rounded-lg transition-[background-color,opacity,transform] ml-2 shrink-0 bg-current/10 hover:bg-current/20 text-current cursor-pointer active:scale-95 disabled:opacity-50 flex items-center justify-center"
                             title={message.isUploading ? "Uploading…" : fileMedia ? "Download " + fileMedia : "Download Document"}
-                          >
+                           aria-label={message.isUploading ? "Uploading…" : fileMedia ? "Download " + fileMedia : "Download Document"}>
                             {message.isUploading || downloadingFileId === message._id ? (
                               <Loader size={16} className="animate-spin" />
                             ) : (
@@ -1176,7 +1176,7 @@ const MessageBubble = memo(({
                                 onClick={() => handleToggleSpeech()}
                                 className="ml-1 p-0.5 rounded-full hover:bg-current/15 text-current"
                                 title="Stop Read Aloud"
-                              >
+                               aria-label="Stop Read Aloud">
                                 <VolumeX size={11} />
                               </button>
                             </div>
@@ -1211,7 +1211,7 @@ const MessageBubble = memo(({
                                     onClick={() => setShowTranslatePicker(true)}
                                     className="px-1.5 py-0.5 rounded-md hover:bg-current/10 text-[10px] font-semibold text-accent-primary transition-colors cursor-pointer"
                                     title="Change language"
-                                  >
+                                   aria-label="Change language">
                                     Change
                                   </button>
                                   <button
@@ -1221,7 +1221,7 @@ const MessageBubble = memo(({
                                     }}
                                     className="p-1 rounded-md hover:bg-current/10 transition-colors cursor-pointer"
                                     title="Copy translation"
-                                  >
+                                   aria-label="Copy translation">
                                     <Copy size={12} />
                                   </button>
                                   <button
@@ -1229,7 +1229,7 @@ const MessageBubble = memo(({
                                     onClick={() => handleToggleSpeech(translatedData.text, translatedData.targetLang)}
                                     className="p-1 rounded-md hover:bg-current/10 transition-colors cursor-pointer"
                                     title="Listen to translation"
-                                  >
+                                   aria-label="Listen to translation">
                                     <Volume2 size={12} />
                                   </button>
                                   <button
@@ -1237,7 +1237,7 @@ const MessageBubble = memo(({
                                     onClick={() => setTranslatedData(null)}
                                     className="p-1 rounded-md hover:bg-current/10 transition-colors cursor-pointer opacity-70 hover:opacity-100"
                                     title="Hide translation"
-                                  >
+                                   aria-label="Hide translation">
                                     <X size={12} />
                                   </button>
                                 </div>
@@ -1312,7 +1312,7 @@ const MessageBubble = memo(({
                   <MessageSheet title="Translate to" onClose={() => setShowTranslatePicker(false)}>
                     <div className="message-tools">
                       {SUPPORTED_TRANSLATION_LANGUAGES.map(lang => (
-                        <button key={lang.code} onClick={() => handleTranslate(lang.code)}>
+                        <button type="button" key={lang.code} onClick={() => handleTranslate(lang.code)}>
                           <span lang={lang.code}>{lang.name}</span>
                         </button>
                       ))}
@@ -1380,7 +1380,7 @@ const MessageBubble = memo(({
                     }}
                     className="w-6 h-6 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                     title="Reply"
-                  >
+                   aria-label="Reply">
                     <Reply size={13} />
                   </button>
                   <button
@@ -1392,7 +1392,7 @@ const MessageBubble = memo(({
                     aria-expanded={showHoverReactions}
                     className="w-6 h-6 rounded-full flex items-center justify-center text-theme-muted hover:text-accent-primary hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                     title="React"
-                  >
+                   aria-label="React">
                     <SmilePlus size={13} />
                   </button>
                   <button
@@ -1406,7 +1406,7 @@ const MessageBubble = memo(({
                     }}
                     className="w-6 h-6 rounded-full flex items-center justify-center text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors cursor-pointer"
                     title="More options"
-                  >
+                   aria-label="More options">
                     <MoreHorizontal size={13} />
                   </button>
                 </div>

@@ -68,6 +68,8 @@ const AudioMessagePlayer = ({ audioUrl }) => {
   const [duration, setDuration] = useState(() => (audioUrl ? audioDurationCache.get(audioUrl) || 0 : 0));
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [hoverIndex, setHoverIndex] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const isSeekingRef = useRef(false);
 
   const audioRef = useRef(null);
@@ -132,6 +134,7 @@ const AudioMessagePlayer = ({ audioUrl }) => {
 
     setIsPlaying(false);
     setCurrentTime(0);
+    setLoadError(false);
     setDuration(audioUrl ? audioDurationCache.get(audioUrl) || 0 : 0);
 
     audio.preservesPitch = true;
@@ -184,6 +187,12 @@ const AudioMessagePlayer = ({ audioUrl }) => {
       if (audio) audio.currentTime = 0;
     };
 
+    const onError = () => {
+      if (!isActive) return;
+      setIsPlaying(false);
+      setLoadError(true);
+    };
+
     audio.addEventListener("loadedmetadata", setAudioData);
     audio.addEventListener("durationchange", setAudioData);
     audio.addEventListener("canplay", setAudioData);
@@ -191,6 +200,7 @@ const AudioMessagePlayer = ({ audioUrl }) => {
     audio.addEventListener("pause", onPause);
     audio.addEventListener("timeupdate", onTimeUpdate);
     audio.addEventListener("ended", onEnded);
+    audio.addEventListener("error", onError);
 
     return () => {
       isActive = false;
@@ -208,8 +218,9 @@ const AudioMessagePlayer = ({ audioUrl }) => {
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("error", onError);
     };
-  }, [audioUrl]);
+  }, [audioUrl, retryCount]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -225,6 +236,8 @@ const AudioMessagePlayer = ({ audioUrl }) => {
     } else {
       audio.play().catch((err) => {
         console.warn("Audio playback failed:", err);
+        setIsPlaying(false);
+        setLoadError(true);
       });
     }
   };
@@ -271,8 +284,29 @@ const AudioMessagePlayer = ({ audioUrl }) => {
         borderColor: "color-mix(in srgb, currentColor 14%, transparent)",
       }}
     >
-      <audio ref={audioRef} src={audioUrl} preload="auto" />
+      <audio key={retryCount} ref={audioRef} src={audioUrl} preload="auto" />
 
+      {loadError ? (
+        <div className="flex-1 flex items-center justify-between gap-3 py-1 text-xs">
+          <span className="opacity-85 font-medium">Audio unavailable</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError(false);
+              setRetryCount((n) => n + 1);
+            }}
+            aria-label="Retry loading voice note"
+            className="px-3 py-1 rounded-full font-semibold border transition-opacity hover:opacity-100 opacity-90"
+            style={{
+              backgroundColor: "color-mix(in srgb, currentColor 16%, transparent)",
+              borderColor: "color-mix(in srgb, currentColor 28%, transparent)",
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      ) : (
+        <>
       {/* Play/Pause Button */}
       <button
         type="button"
@@ -285,6 +319,7 @@ const AudioMessagePlayer = ({ audioUrl }) => {
           borderColor: "color-mix(in srgb, currentColor 28%, transparent)",
         }}
         title={isPlaying ? "Pause" : "Play voice note"}
+        aria-label={isPlaying ? "Pause voice note" : "Play voice note"}
       >
         {isPlaying ? (
           <Pause size={16} fill="currentColor" />
@@ -336,6 +371,7 @@ const AudioMessagePlayer = ({ audioUrl }) => {
             onChange={handleSeekChange}
             className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-20"
             title="Drag to seek voice note"
+            aria-label="Seek voice note"
           />
         </div>
 
@@ -359,6 +395,7 @@ const AudioMessagePlayer = ({ audioUrl }) => {
                 borderColor: "color-mix(in srgb, currentColor 20%, transparent)",
               }}
               title="Change playback speed"
+              aria-label={`Playback speed ${playbackSpeed}x, click to change`}
             >
               {playbackSpeed}x
             </button>
@@ -373,6 +410,8 @@ const AudioMessagePlayer = ({ audioUrl }) => {
       >
         <Mic size={13} className={isPlaying ? "animate-pulse" : "opacity-80"} />
       </div>
+        </>
+      )}
     </div>
   );
 };

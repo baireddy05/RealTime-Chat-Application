@@ -131,7 +131,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
       >
         {/* Banner */}
         <div className="relative px-5 pt-6 pb-5 bg-[var(--glass-hover)] border-b border-[var(--glass-border)] flex flex-col items-center text-center">
-          <button aria-label="Close"
+          <button type="button" aria-label="Close"
             onClick={dismiss}
             className="absolute top-3.5 right-3.5 p-1.5 rounded-full text-theme-muted hover:text-theme-main hover:bg-[var(--glass-hover)] transition-colors"
           >
@@ -168,7 +168,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
                 onClick={() => handleStartCall("audio")}
                 title="Voice call"
                 className="w-10 h-10 rounded-full bg-accent-primary/15 text-accent-primary hover:bg-accent-primary/25 flex items-center justify-center transition-colors"
-              >
+               aria-label="Voice call">
                 <Phone size={16} />
               </button>
               <button
@@ -176,7 +176,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
                 onClick={() => handleStartCall("video")}
                 title="Video call"
                 className="w-10 h-10 rounded-full bg-accent-primary/15 text-accent-primary hover:bg-accent-primary/25 flex items-center justify-center transition-colors"
-              >
+               aria-label="Video call">
                 <Video size={16} />
               </button>
               <button
@@ -184,7 +184,7 @@ const ContactInfoModal = ({ userId, onClose }) => {
                 onClick={dismiss}
                 title="Message"
                 className="w-10 h-10 rounded-full bg-[var(--mobile-action)] text-white hover:opacity-90 flex items-center justify-center transition-opacity shadow-md"
-              >
+               aria-label="Message">
                 <MessageCircle size={16} />
               </button>
             </div>

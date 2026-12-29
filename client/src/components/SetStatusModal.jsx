@@ -111,7 +111,7 @@ const SetStatusModal = ({ onClose }) => {
             className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             title="Close Modal"
             type="button"
-          >
+           aria-label="Close Modal">
             <span className="material-symbols-outlined text-base">close</span>
           </button>
         </div>
