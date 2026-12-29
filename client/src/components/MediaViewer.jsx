@@ -9,6 +9,7 @@ import { useBackHandler } from "../lib/backNavigation";
 import { usePanelMotion } from "../hooks/usePanelMotion";
 import { getVisibleMessageText } from "../lib/e2eeV2";
 import { downloadFile } from "../lib/download";
+import { decryptMediaToObjectUrl } from "../lib/e2eeMedia";
 import { axiosInstance } from "../lib/axios";
 import { buildGallery } from "../lib/mediaViewer";
 import { prefersReducedMotion } from "../lib/motion";
@@ -35,8 +36,9 @@ function Slide({ item, index, gallery, step, close, initialTime, chat }) {
   const [retry, setRetry] = useState(0);
   const photo = useRef(null);
   const player = useRef(null);
-  const { message, kind, uploadId } = item;
-  const src = uploadId ? blob : item.url;
+  const { message, kind, uploadId, encryptedMedia } = item;
+  const needsEncFetch = Boolean(encryptedMedia && (!item.url || item.url.startsWith("data:")));
+  const src = (needsEncFetch || uploadId) ? blob : item.url;
   const video = kind === "video";
   const label = kinds[kind];
   const sender = message.senderId;
@@ -48,9 +50,27 @@ function Slide({ item, index, gallery, step, close, initialTime, chat }) {
   const thumbStart = Math.max(0, Math.min(index - 2, gallery.length - 5));
 
   useEffect(() => {
-    if (!uploadId) return;
+    if (!encryptedMedia && !uploadId) return;
     const controller = new AbortController();
     let local;
+    if (encryptedMedia && needsEncFetch) {
+      decryptMediaToObjectUrl(encryptedMedia, async (m) => {
+        const res = await axiosInstance.get(`/upload/file/${encodeURIComponent(m.fileId)}`, {
+          responseType: "arraybuffer",
+          signal: controller.signal,
+          timeout: 120000,
+        });
+        return res.data;
+      })
+        .then((objectUrl) => {
+          if (!controller.signal.aborted && objectUrl) setBlob(objectUrl);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setFailed(true);
+        });
+      return () => controller.abort();
+    }
+    if (!uploadId) return;
     // Only the active item needs authenticated bytes. Never send credentials
     // to a URL supplied by the sender or load every movie in the filmstrip.
     axiosInstance.get("/upload/file/" + uploadId, {
@@ -64,7 +84,7 @@ function Slide({ item, index, gallery, step, close, initialTime, chat }) {
       controller.abort();
       if (local) URL.revokeObjectURL(local);
     };
-  }, [uploadId, retry]);
+  }, [encryptedMedia, needsEncFetch, uploadId, retry]);
 
   useEffect(() => {
     if (sharing) return;
@@ -105,7 +125,7 @@ function Slide({ item, index, gallery, step, close, initialTime, chat }) {
             {busy ? <Loader2 className="animate-spin" /> : <Download />}
           </Action>
           <Action label="Forward" onClick={() => { player.current?.pause(); setSharing(true); }}><Forward /></Action>
-          {!uploadId && /^https?:/i.test(src) &&
+          {!uploadId && !encryptedMedia && /^https?:/i.test(src) &&
             <a href={src} target="_blank" rel="noopener noreferrer" title="Open original" aria-label="Open original"><ExternalLink /></a>}
           <i />
         </>}
@@ -154,8 +174,8 @@ function Slide({ item, index, gallery, step, close, initialTime, chat }) {
           <button type="button" key={entry.id} aria-current={entry.id === item.id ? "true" : undefined}
             onClick={() => step(thumbStart + i - index)}
             aria-label={kinds[entry.kind] + " " + (thumbStart + i + 1) + " of " + gallery.length}>
-            {entry.kind === "video" ? <Play /> : entry.uploadId ? <Photo /> :
-              <img src={entry.url} alt="" decoding="async" draggable={false} />}
+            {entry.kind === "video" ? <Play /> : entry.uploadId || (entry.encryptedMedia && !entry.encryptedMedia.thumb && !entry.url) ? <Photo /> :
+              <img src={entry.url || entry.encryptedMedia?.thumb} alt="" decoding="async" draggable={false} />}
           </button>
         ))}
       </div>}
