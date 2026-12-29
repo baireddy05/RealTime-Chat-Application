@@ -1,6 +1,9 @@
 import { Capacitor } from "@capacitor/core";
 
-export const LOCAL_WIFI_API = "http://192.168.1.38:5000/api";
+const LEGACY_BLOCKED_HOSTS = [
+  "192.168.1.38",
+  "pulse-chat-backend-t5tl.onrender.com",
+];
 export const PROD_CLOUD_API = "https://pulsechat-backend-api.duckdns.org/api";
 const DEFAULT_WEB_API =
   import.meta.env.PROD && import.meta.env.VITE_API_URL === "http://localhost:5000/api"
@@ -13,11 +16,7 @@ export const getApiBaseUrl = () => {
     if (custom && custom.trim()) {
       let trimmed = custom.trim().replace(/\/$/, "");
       // Guard: do not let obsolete hardcoded LAN/Render URLs lock users out
-      if (
-        trimmed !== LOCAL_WIFI_API &&
-        !trimmed.includes("192.168.1.38") &&
-        !trimmed.includes("pulse-chat-backend-t5tl.onrender.com")
-      ) {
+      if (!LEGACY_BLOCKED_HOSTS.some((host) => trimmed.includes(host))) {
         if (!trimmed.endsWith("/api")) trimmed += "/api";
         return trimmed;
       }

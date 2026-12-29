@@ -58,7 +58,9 @@ export const useAuthStore = create((set, get) => ({
       get().connectSocket();
       syncNativeBackgroundService(res.data._id || res.data.id);
       // Best-effort: (re)register push transports if permission was granted
-      ensurePushTransports().catch(() => {});
+      ensurePushTransports().catch((err) => {
+        if (import.meta.env.DEV) console.warn("[Push] Background registration failed:", err);
+      });
     } catch (error) {
       // Only discard saved token when the server explicitly rejects it; keep it across transient offline errors.
       const status = error?.response?.status;
@@ -85,7 +87,9 @@ export const useAuthStore = create((set, get) => ({
       useChatStore.getState().loadDrafts(res.data._id);
       get().connectSocket();
       syncNativeBackgroundService(res.data._id || res.data.id);
-      ensurePushTransports().catch(() => {});
+      ensurePushTransports().catch((err) => {
+        if (import.meta.env.DEV) console.warn("[Push] Signup registration failed:", err);
+      });
       return true;
     } catch (error) {
       console.error(error.response?.data?.message || "Signup failed");
@@ -106,7 +110,9 @@ export const useAuthStore = create((set, get) => ({
       useChatStore.getState().loadDrafts(res.data._id);
       get().connectSocket();
       syncNativeBackgroundService(res.data._id || res.data.id);
-      ensurePushTransports().catch(() => {});
+      ensurePushTransports().catch((err) => {
+        if (import.meta.env.DEV) console.warn("[Push] Login registration failed:", err);
+      });
       return true;
     } catch (error) {
       console.error(error.response?.data?.message || "Login failed");

@@ -1,5 +1,5 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
-import { confirmAction } from "../lib/prompts";
+import { confirmAction, showNotice } from "../lib/prompts";
 import ChatAvatar from "./ChatAvatar";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -220,11 +220,18 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
         await navigator.share({ title: `Join ${displayName}`, text });
       } else if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
+      } else {
+        showNotice("Could not copy invite link on this device.");
+        return;
       }
       setInviteCopied(true);
       if (inviteCopiedTimerRef.current) clearTimeout(inviteCopiedTimerRef.current);
       inviteCopiedTimerRef.current = setTimeout(() => setInviteCopied(false), 2000);
-    } catch {}
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        showNotice("Could not copy invite link. Please try again.");
+      }
+    }
   };
 
   const handleRevokeInvite = async () => {

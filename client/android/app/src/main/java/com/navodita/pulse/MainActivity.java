@@ -47,8 +47,9 @@ public class MainActivity extends BridgeActivity {
 
         // Enable true edge-to-edge layout so webview extends behind translucent/transparent system bars
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
-        getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        if (android.os.Build.VERSION.SDK_INT < 35) {
+            applyLegacySystemBarColors();
+        }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             getWindow().setStatusBarContrastEnforced(false);
             getWindow().setNavigationBarContrastEnforced(false);
@@ -214,9 +215,20 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
     }
 
+    @SuppressWarnings("deprecation")
+    private void applyLegacySystemBarColors() {
+        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+    }
+
+    @SuppressWarnings("deprecation")
+    private Display getLegacyDefaultDisplay() {
+        return getWindowManager().getDefaultDisplay();
+    }
+
     private void requestSmoothRefreshRate() {
         Display display = android.os.Build.VERSION.SDK_INT >= 30
-            ? getDisplay() : getWindowManager().getDefaultDisplay();
+            ? getDisplay() : getLegacyDefaultDisplay();
         if (display == null) return;
         Display.Mode current = display.getMode();
         Display.Mode[] modes = display.getSupportedModes();

@@ -387,6 +387,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
     typeof Notification !== "undefined" && Notification.permission === "granted"
   );
   const [pushStatus, setPushStatus] = useState(null); // null | "on" | "off" | "unsupported" | "unconfigured"
+  const [pushError, setPushError] = useState("");
 
   const refreshPushStatus = async () => {
     if (Capacitor.isNativePlatform()) {
@@ -395,9 +396,10 @@ const SettingsModal = ({ onClose, layerRef }) => {
         const granted = perm.receive === "granted";
         setNotificationsAllowed(granted);
         setPushStatus(granted ? "on" : "off");
-      } catch {
-        setNotificationsAllowed(true);
-        setPushStatus("on");
+      } catch (err) {
+        if (import.meta.env.DEV) console.warn("[FCM] Permission check failed:", err);
+        setNotificationsAllowed(false);
+        setPushStatus("off");
       }
       return;
     }
@@ -416,7 +418,8 @@ const SettingsModal = ({ onClose, layerRef }) => {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
       setPushStatus(sub ? "on" : "off");
-    } catch {
+    } catch (err) {
+      if (import.meta.env.DEV) console.warn("[Push] Status refresh failed:", err);
       setPushStatus("off");
     }
   };
@@ -428,6 +431,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
   }, [activeTab]);
 
   const handleRequestNotification = async () => {
+    setPushError("");
     if (Capacitor.isNativePlatform()) {
       try {
         let perm = await PushNotifications.checkPermissions();
@@ -438,37 +442,56 @@ const SettingsModal = ({ onClose, layerRef }) => {
         setNotificationsAllowed(granted);
         setPushStatus(granted ? "on" : "off");
         if (granted) {
-          await ensurePushTransports().catch(() => {});
+          await ensurePushTransports();
+        } else {
+          setPushError("Notification permission is turned off in Android settings.");
         }
       } catch (err) {
         console.warn("[FCM] Permission request error:", err);
+        setPushError("Could not enable notifications right now. Please try again.");
       }
       return;
     }
 
     if (typeof Notification !== "undefined") {
-      const perm = await Notification.requestPermission();
-      setNotificationsAllowed(perm === "granted");
-      if (perm === "granted") {
-        await ensurePushTransports().catch(() => {});
-        refreshPushStatus();
+      try {
+        const perm = await Notification.requestPermission();
+        setNotificationsAllowed(perm === "granted");
+        if (perm === "granted") {
+          await ensurePushTransports();
+          refreshPushStatus();
+        } else if (perm === "denied") {
+          setPushError("Notifications are blocked by your browser site settings.");
+        }
+      } catch (err) {
+        console.warn("[Push] Permission/registration error:", err);
+        setPushError("Could not enable notifications right now. Please try again.");
       }
     }
   };
 
   const handleEnablePush = async () => {
+    setPushError("");
     if (Capacitor.isNativePlatform()) {
       await handleRequestNotification();
       return;
     }
 
-    if (typeof Notification !== "undefined" && Notification.permission !== "granted") {
-      const perm = await Notification.requestPermission();
-      setNotificationsAllowed(perm === "granted");
-      if (perm !== "granted") return;
+    try {
+      if (typeof Notification !== "undefined" && Notification.permission !== "granted") {
+        const perm = await Notification.requestPermission();
+        setNotificationsAllowed(perm === "granted");
+        if (perm !== "granted") {
+          setPushError("Allow notifications in your browser to turn on background alerts.");
+          return;
+        }
+      }
+      await ensurePushTransports();
+      refreshPushStatus();
+    } catch (err) {
+      console.warn("[Push] Enable background alerts failed:", err);
+      setPushError("Could not register background alerts. Check your connection and retry.");
     }
-    await ensurePushTransports().catch(() => {});
-    refreshPushStatus();
   };
 
   const isAppearance = activeTab === "appearance";
@@ -1096,6 +1119,11 @@ const SettingsModal = ({ onClose, layerRef }) => {
                   {!Capacitor.isNativePlatform() && pushStatus === "unsupported" && (
                     <p className="text-[11px] text-amber-500">
                       This browser does not support background push.
+                    </p>
+                  )}
+                  {pushError && (
+                    <p role="alert" className="text-[11px] text-red-500">
+                      {pushError}
                     </p>
                   )}
                 </div>

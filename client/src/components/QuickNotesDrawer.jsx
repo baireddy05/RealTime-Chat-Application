@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { soundManager } from "../lib/sound";
 import { useBackHandler } from "../lib/backNavigation";
+import { showNotice } from "../lib/prompts";
 
 const STORAGE_KEY = "pulse_quick_notes";
 
@@ -107,12 +108,20 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
   }, []);
 
-  const handleCopyNote = () => {
+  const handleCopyNote = async () => {
     if (!activeNote?.content) return;
-    navigator.clipboard?.writeText(activeNote.content)?.catch(() => {});
-    setCopied(true);
-    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-    copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    if (!navigator.clipboard?.writeText) {
+      showNotice("Copy is not available on this device.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(activeNote.content);
+      setCopied(true);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showNotice("Could not copy note to clipboard.");
+    }
   };
 
   const handleSend = () => {
