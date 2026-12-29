@@ -650,6 +650,24 @@ public class PulseNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void loadGroupSenderKey(PluginCall call) {
+        try {
+            String key = E2eeCrypto.loadGroupSenderKey(
+                getContext(),
+                call.getString("roomId", ""),
+                call.getInt("keyEpoch", 1),
+                call.getString("senderId", ""),
+                call.getString("senderDeviceId", "")
+            );
+            JSObject ret = new JSObject();
+            ret.put("senderKeyB64u", key != null ? key : "");
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Load group sender key failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
     public void encryptGroupEnvelope(PluginCall call) {
         try {
             org.json.JSONObject out = E2eeCrypto.encryptGroupWithDeviceKey(

@@ -35,7 +35,8 @@ const MAX_ENVELOPES = 24;
 const userDevicesCache = new Map(); // userId -> { devices, fetchedAt }
 const groupEpochCache = new Map(); // roomId -> { keyEpoch, members, fetchedAt }
 const mySenderKeyCache = new Map(); // `${roomId}:${keyEpoch}:${deviceId}` -> { senderKeyB64u, distributedTo: Set }
-const plainCache = new Map(); // `${msgId}:${deviceId}` -> plaintext
+const mySenderKeyInit = new Map(); // `${roomId}:${keyEpoch}:${deviceId}` -> Promise<entry>
+const plainCache = new Map(); // `${msgId}:${deviceId}` -> { text, media }
 let cachedIdentity = null; // { mode: "native"|"web", deviceId, preKeyId, signPublicKeySpki, encPublicKeySpki, preKeySpki, preKeyExpiresAt, signPrivateKey?, encPrivateKey?, preKeyPrivateKey? }
 let registerInFlight = null;
 let registerUserId = null;
@@ -78,21 +79,34 @@ export function clearE2eeClientState() {
   userDevicesCache.clear();
   groupEpochCache.clear();
   mySenderKeyCache.clear();
+  mySenderKeyInit.clear();
   plainCache.clear();
   clearDecryptedMediaCache();
   registerUserId = null;
+}
+
+export function invalidateRoomEpochCache(roomId) {
+  if (!roomId) {
+    groupEpochCache.clear();
+    return;
+  }
+  groupEpochCache.delete(String(roomId));
 }
 
 export function invalidateRoomSenderKeys(roomId) {
   if (!roomId) {
     groupEpochCache.clear();
     mySenderKeyCache.clear();
+    mySenderKeyInit.clear();
     return;
   }
   const prefix = `${String(roomId)}:`;
   groupEpochCache.delete(String(roomId));
   for (const k of mySenderKeyCache.keys()) {
     if (k.startsWith(prefix)) mySenderKeyCache.delete(k);
+  }
+  for (const k of mySenderKeyInit.keys()) {
+    if (k.startsWith(prefix)) mySenderKeyInit.delete(k);
   }
 }
 
@@ -448,31 +462,52 @@ export async function encryptGroupForSend({ plaintext, messageClientId, roomId, 
   const cacheKey = `${rId}:${keyEpoch}:${identity.deviceId}`;
   let entry = mySenderKeyCache.get(cacheKey);
   if (!entry) {
-    const stored = identity.mode === "web"
-      ? await getSenderKey({ roomId: rId, keyEpoch, senderId: sId, senderDeviceId: identity.deviceId })
-      : null;
-    entry = {
-      senderKeyB64u: stored || generateSenderKey(),
-      distributedTo: new Set(),
-    };
-    mySenderKeyCache.set(cacheKey, entry);
-    if (identity.mode === "web") {
-      await saveSenderKey({
-        roomId: rId,
-        keyEpoch,
-        senderId: sId,
-        senderDeviceId: identity.deviceId,
-        senderKeyB64u: entry.senderKeyB64u,
-      }).catch(() => {});
-    } else if (typeof PulseBackground?.saveGroupSenderKey === "function") {
-      await PulseBackground.saveGroupSenderKey({
-        roomId: rId,
-        keyEpoch,
-        senderId: sId,
-        senderDeviceId: identity.deviceId,
-        senderKeyB64u: entry.senderKeyB64u,
-      }).catch(() => {});
+    let initPromise = mySenderKeyInit.get(cacheKey);
+    if (!initPromise) {
+      initPromise = (async () => {
+        let stored = null;
+        if (identity.mode === "web") {
+          stored = await getSenderKey({ roomId: rId, keyEpoch, senderId: sId, senderDeviceId: identity.deviceId });
+        } else if (typeof PulseBackground?.loadGroupSenderKey === "function") {
+          const res = await PulseBackground.loadGroupSenderKey({
+            roomId: rId,
+            keyEpoch,
+            senderId: sId,
+            senderDeviceId: identity.deviceId,
+          }).catch(() => null);
+          stored = res?.senderKeyB64u || null;
+        }
+        const created = {
+          senderKeyB64u: stored || generateSenderKey(),
+          distributedTo: new Set(),
+        };
+        if (!stored) {
+          if (identity.mode === "web") {
+            await saveSenderKey({
+              roomId: rId,
+              keyEpoch,
+              senderId: sId,
+              senderDeviceId: identity.deviceId,
+              senderKeyB64u: created.senderKeyB64u,
+            }).catch(() => {});
+          } else if (typeof PulseBackground?.saveGroupSenderKey === "function") {
+            await PulseBackground.saveGroupSenderKey({
+              roomId: rId,
+              keyEpoch,
+              senderId: sId,
+              senderDeviceId: identity.deviceId,
+              senderKeyB64u: created.senderKeyB64u,
+            }).catch(() => {});
+          }
+        }
+        mySenderKeyCache.set(cacheKey, created);
+        return created;
+      })().finally(() => {
+        mySenderKeyInit.delete(cacheKey);
+      });
+      mySenderKeyInit.set(cacheKey, initPromise);
     }
+    entry = await initPromise;
   }
 
   // Distribute Sender Key to any member device not yet covered in this epoch.
@@ -543,6 +578,119 @@ export async function encryptGroupForSend({ plaintext, messageClientId, roomId, 
   };
 }
 
+async function loadLocalGroupSenderKey({ identity, rId, keyEpoch, sId, senderDeviceId }) {
+  if (identity.mode === "web") {
+    return getSenderKey({ roomId: rId, keyEpoch, senderId: sId, senderDeviceId });
+  }
+  if (typeof PulseBackground?.loadGroupSenderKey === "function") {
+    const res = await PulseBackground.loadGroupSenderKey({ roomId: rId, keyEpoch, senderId: sId, senderDeviceId }).catch(() => null);
+    return res?.senderKeyB64u || null;
+  }
+  return null;
+}
+
+async function persistLocalGroupSenderKey({ identity, rId, keyEpoch, sId, senderDeviceId, senderKeyB64u }) {
+  if (identity.mode === "web") {
+    await saveSenderKey({ roomId: rId, keyEpoch, senderId: sId, senderDeviceId, senderKeyB64u }).catch(() => {});
+  } else if (typeof PulseBackground?.saveGroupSenderKey === "function") {
+    await PulseBackground.saveGroupSenderKey({ roomId: rId, keyEpoch, senderId: sId, senderDeviceId, senderKeyB64u }).catch(() => {});
+  }
+}
+
+async function fetchGroupSenderKeyBundles({ identity, myUserId, myDeviceId, rId, keyEpoch, sId, senderDeviceId }) {
+  const { data } = await axiosInstance.get(
+    `/keys/group/${encodeURIComponent(rId)}/me?deviceId=${encodeURIComponent(myDeviceId)}`
+  );
+  const bundles = Array.isArray(data?.bundles) ? data.bundles : [];
+  let matched = null;
+  for (const b of bundles) {
+    if (!b?.envelope || !b?.senderSignPublicKeySpki) continue;
+    try {
+      let sk;
+      if (identity.mode === "native") {
+        const dec = await PulseBackground.decryptE2eeEnvelope({
+          envelope: b.envelope,
+          messageClientId: `sk_${rId}_${b.keyEpoch}_${b.senderDeviceId}`,
+          senderId: b.senderId,
+          senderDeviceId: b.senderDeviceId,
+          senderSignPublicKeySpki: b.senderSignPublicKeySpki,
+          receiverId: getId(myUserId),
+        });
+        sk = dec?.plaintext;
+      } else {
+        const prePriv = (await getPreKeyPrivateKey(b.envelope.preKeyId)) || identity.encPrivateKey;
+        sk = await decryptEnvelopeForDevice({
+          envelope: b.envelope,
+          messageClientId: `sk_${rId}_${b.keyEpoch}_${b.senderDeviceId}`,
+          senderId: b.senderId,
+          senderDeviceId: b.senderDeviceId,
+          senderSignPublicKeySpki: b.senderSignPublicKeySpki,
+          receiverId: getId(myUserId),
+          targetDeviceId: myDeviceId,
+          preKeyPrivateKey: prePriv,
+        });
+      }
+      if (!sk) continue;
+      if (
+        Number(b.keyEpoch) === keyEpoch &&
+        String(b.senderId) === sId &&
+        String(b.senderDeviceId) === senderDeviceId
+      ) {
+        matched = { senderKeyB64u: sk, senderSignKey: b.senderSignPublicKeySpki };
+      } else {
+        await persistLocalGroupSenderKey({
+          identity,
+          rId,
+          keyEpoch: b.keyEpoch,
+          sId: b.senderId,
+          senderDeviceId: b.senderDeviceId,
+          senderKeyB64u: sk,
+        });
+      }
+    } catch {}
+  }
+  return matched;
+}
+
+async function resolveSenderSignKey({ identity, myUserId, myDeviceId, sId, senderDeviceId }) {
+  if (sId === getId(myUserId) && senderDeviceId === myDeviceId) {
+    return identity.signPublicKeySpki;
+  }
+  let senderDevs = await getUserDevices(sId);
+  let signKey = senderDevs.find((d) => String(d.deviceId) === senderDeviceId)?.signPublicKeySpki || null;
+  if (!signKey) {
+    senderDevs = await getUserDevices(sId, { forceRefresh: true });
+    signKey = senderDevs.find((d) => String(d.deviceId) === senderDeviceId)?.signPublicKeySpki || null;
+  }
+  return signKey;
+}
+
+async function decryptGroupWithIdentity({ identity, groupEnvelope, senderKeyB64u, messageClientId, rId, keyEpoch, sId, senderDeviceId, senderSignKey }) {
+  if (identity.mode === "native" && typeof PulseBackground?.decryptGroupEnvelope === "function") {
+    const res = await PulseBackground.decryptGroupEnvelope({
+      groupEnvelope,
+      senderKeyB64u,
+      messageClientId,
+      roomId: rId,
+      keyEpoch,
+      senderId: sId,
+      senderDeviceId,
+      senderSignPublicKeySpki: senderSignKey,
+    });
+    return res?.plaintext;
+  }
+  return decryptGroupPayload({
+    groupEnvelope,
+    senderKeyB64u,
+    messageClientId,
+    roomId: rId,
+    keyEpoch,
+    senderId: sId,
+    senderDeviceId,
+    senderSignPublicKeySpki: senderSignKey,
+  });
+}
+
 export async function decryptV2GroupMessageDoc(msg, myUserId) {
   if (!isV2GroupMessage(msg)) return msg;
   if (
@@ -573,117 +721,63 @@ export async function decryptV2GroupMessageDoc(msg, myUserId) {
     if (sId === getId(myUserId) && senderDeviceId === myDeviceId) {
       senderKeyB64u = mySenderKeyCache.get(`${rId}:${keyEpoch}:${myDeviceId}`)?.senderKeyB64u || null;
     }
-    if (!senderKeyB64u && identity.mode === "web") {
-      senderKeyB64u = await getSenderKey({ roomId: rId, keyEpoch, senderId: sId, senderDeviceId });
+    if (!senderKeyB64u) {
+      senderKeyB64u = await loadLocalGroupSenderKey({ identity, rId, keyEpoch, sId, senderDeviceId });
     }
     let senderSignKey = null;
+    let fetchedFresh = false;
     if (!senderKeyB64u) {
-      const { data } = await axiosInstance.get(
-        `/keys/group/${encodeURIComponent(rId)}/me?deviceId=${encodeURIComponent(myDeviceId)}`
-      );
-      const bundles = Array.isArray(data?.bundles) ? data.bundles : [];
-      for (const b of bundles) {
-        if (!b?.envelope || !b?.senderSignPublicKeySpki) continue;
-        try {
-          let sk;
-          if (identity.mode === "native") {
-            const dec = await PulseBackground.decryptE2eeEnvelope({
-              envelope: b.envelope,
-              messageClientId: `sk_${rId}_${b.keyEpoch}_${b.senderDeviceId}`,
-              senderId: b.senderId,
-              senderDeviceId: b.senderDeviceId,
-              senderSignPublicKeySpki: b.senderSignPublicKeySpki,
-              receiverId: getId(myUserId),
-            });
-            sk = dec?.plaintext;
-          } else {
-            const prePriv = (await getPreKeyPrivateKey(b.envelope.preKeyId)) || identity.encPrivateKey;
-            sk = await decryptEnvelopeForDevice({
-              envelope: b.envelope,
-              messageClientId: `sk_${rId}_${b.keyEpoch}_${b.senderDeviceId}`,
-              senderId: b.senderId,
-              senderDeviceId: b.senderDeviceId,
-              senderSignPublicKeySpki: b.senderSignPublicKeySpki,
-              receiverId: getId(myUserId),
-              targetDeviceId: myDeviceId,
-              preKeyPrivateKey: prePriv,
-            });
-          }
-          if (sk) {
-            if (identity.mode === "web") {
-              await saveSenderKey({
-                roomId: rId,
-                keyEpoch: b.keyEpoch,
-                senderId: b.senderId,
-                senderDeviceId: b.senderDeviceId,
-                senderKeyB64u: sk,
-              }).catch(() => {});
-            } else if (typeof PulseBackground?.saveGroupSenderKey === "function") {
-              await PulseBackground.saveGroupSenderKey({
-                roomId: rId,
-                keyEpoch: b.keyEpoch,
-                senderId: b.senderId,
-                senderDeviceId: b.senderDeviceId,
-                senderKeyB64u: sk,
-              }).catch(() => {});
-            }
-            if (
-              Number(b.keyEpoch) === keyEpoch &&
-              String(b.senderId) === sId &&
-              String(b.senderDeviceId) === senderDeviceId
-            ) {
-              senderKeyB64u = sk;
-              senderSignKey = b.senderSignPublicKeySpki;
-            }
-          }
-        } catch {}
+      fetchedFresh = true;
+      const hit = await fetchGroupSenderKeyBundles({ identity, myUserId, myDeviceId, rId, keyEpoch, sId, senderDeviceId });
+      if (hit) {
+        senderKeyB64u = hit.senderKeyB64u;
+        senderSignKey = hit.senderSignKey;
       }
     }
-
     if (!senderKeyB64u) {
       return { ...msg, decryptedText: UNLINKED_DEVICE_TEXT, e2eeUnlinked: true };
     }
     if (!senderSignKey) {
-      if (sId === getId(myUserId) && senderDeviceId === myDeviceId) {
-        senderSignKey = identity.signPublicKeySpki;
-      } else {
-        let senderDevs = await getUserDevices(sId);
-        senderSignKey = senderDevs.find((d) => String(d.deviceId) === senderDeviceId)?.signPublicKeySpki || null;
-        if (!senderSignKey) {
-          senderDevs = await getUserDevices(sId, { forceRefresh: true });
-          senderSignKey = senderDevs.find((d) => String(d.deviceId) === senderDeviceId)?.signPublicKeySpki || null;
-        }
-      }
+      senderSignKey = await resolveSenderSignKey({ identity, myUserId, myDeviceId, sId, senderDeviceId });
     }
     if (!senderSignKey) {
       return { ...msg, decryptedText: V2_DECRYPT_ERROR_TEXT, e2eeFailed: true };
     }
 
     let plaintext;
-    if (identity.mode === "native" && typeof PulseBackground?.decryptGroupEnvelope === "function") {
-      const res = await PulseBackground.decryptGroupEnvelope({
+    try {
+      plaintext = await decryptGroupWithIdentity({
+        identity,
         groupEnvelope: msg.groupEnvelope,
         senderKeyB64u,
         messageClientId,
-        roomId: rId,
+        rId,
         keyEpoch,
-        senderId: sId,
+        sId,
         senderDeviceId,
-        senderSignPublicKeySpki: senderSignKey,
+        senderSignKey,
       });
-      plaintext = res?.plaintext;
-    } else {
-      plaintext = await decryptGroupPayload({
+    } catch (firstErr) {
+      // Self-heal stale cached Sender Keys (e.g. sender rotated/reinstalled within the same epoch).
+      if (fetchedFresh) throw firstErr;
+      const hit = await fetchGroupSenderKeyBundles({ identity, myUserId, myDeviceId, rId, keyEpoch, sId, senderDeviceId });
+      if (!hit || hit.senderKeyB64u === senderKeyB64u) throw firstErr;
+      senderKeyB64u = hit.senderKeyB64u;
+      senderSignKey = hit.senderSignKey || senderSignKey;
+      plaintext = await decryptGroupWithIdentity({
+        identity,
         groupEnvelope: msg.groupEnvelope,
         senderKeyB64u,
         messageClientId,
-        roomId: rId,
+        rId,
         keyEpoch,
-        senderId: sId,
+        sId,
         senderDeviceId,
-        senderSignPublicKeySpki: senderSignKey,
+        senderSignKey,
       });
     }
+
+    await persistLocalGroupSenderKey({ identity, rId, keyEpoch, sId, senderDeviceId, senderKeyB64u });
     const { text: unpackedText, media } = unpackEnvelopePayload(plaintext);
     return { ...msg, decryptedText: unpackedText, ...(media ? { decryptedMedia: media } : {}) };
   } catch (err) {

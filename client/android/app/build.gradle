@@ -7,8 +7,8 @@ android {
         applicationId "com.navodita.pulse"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 260
-        versionName "2.4.20"
+        versionCode 261
+        versionName "2.4.23"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += ["en"]
         aaptOptions {

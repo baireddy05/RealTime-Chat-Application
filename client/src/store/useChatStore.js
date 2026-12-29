@@ -44,7 +44,9 @@ import {
 import {
   encryptDmForSend,
   encryptGroupForSend,
+  getCachedMyDeviceId,
   invalidateUserDevices,
+  invalidateRoomEpochCache,
   invalidateRoomSenderKeys,
 } from "../lib/e2eeClient";
 import { packJsonEnvelopePayload } from "../lib/e2eeV2";
@@ -1737,12 +1739,17 @@ export const useChatStore = create((set, get) => ({
 
     socket.on("keysUpdated", ({ userId } = {}) => {
       invalidateUserDevices(userId);
+      invalidateRoomEpochCache();
     });
     socket.on("roomKeyEpochRotated", ({ roomId } = {}) => {
       invalidateRoomSenderKeys(roomId);
     });
-    socket.on("groupKeyUpdated", ({ roomId } = {}) => {
-      invalidateRoomSenderKeys(roomId);
+    socket.on("groupKeyUpdated", ({ roomId, senderDeviceId } = {}) => {
+      // Never wipe our own cached Sender Key on echo — only refresh room metadata
+      // when another device distributes a key so we don't overwrite our epoch key.
+      if (!senderDeviceId || senderDeviceId !== getCachedMyDeviceId()) {
+        invalidateRoomEpochCache(roomId);
+      }
     });
 
     const { selectedChat } = get();
