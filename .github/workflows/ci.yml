@@ -37,7 +37,7 @@ jobs:
             curl -sf http://localhost:5173 >/dev/null && break
             sleep 0.5
           done
-          npx playwright test tests/emojis-and-reactions.spec.ts tests/themes.spec.ts tests/shared-and-offline.spec.ts tests/media-viewer.spec.ts --project=chromium --project="Mobile Chrome"
+          npx playwright test tests/emojis-and-reactions.spec.ts tests/themes.spec.ts tests/shared-and-offline.spec.ts tests/media-viewer.spec.ts tests/auth-mocked.spec.ts --project=chromium --project="Mobile Chrome"
 
   server:
     name: Server (syntax & unit tests)

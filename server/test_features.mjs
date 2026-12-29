@@ -2,6 +2,11 @@ import { io } from "../client/node_modules/socket.io-client/build/esm/index.js";
 
 const BASE_URL = "http://localhost:5000";
 
+if (process.env.ALLOW_LIVE_TEST !== "1") {
+  console.error("Refusing to run manual feature test against localhost:5000 without ALLOW_LIVE_TEST=1");
+  process.exit(1);
+}
+
 async function postJson(url, data, token) {
   const headers = { "Content-Type": "application/json" };
   if (token) headers["Authorization"] = `Bearer ${token}`;

@@ -7,6 +7,11 @@ import { io } from "socket.io-client";
 
 dotenv.config();
 
+if (process.env.ALLOW_LIVE_TEST !== "1") {
+  console.error("Refusing to run mutating call test against MONGODB_URI/localhost without ALLOW_LIVE_TEST=1");
+  process.exit(1);
+}
+
 const BASE = "http://localhost:5000";
 let failures = 0;
 const check = (name, cond, extra = "") => {
@@ -38,6 +43,8 @@ const caller = await login("user1@example.com");
 const callee = await login("user2@example.com");
 
 await mongoose.connect(process.env.MONGODB_URI);
+let sock, calleeSock;
+try {
 const logCount = async () =>
   mongoose.connection.db.collection("calllogs").countDocuments({
     callerId: new mongoose.Types.ObjectId(caller._id),
@@ -45,7 +52,7 @@ const logCount = async () =>
   });
 
 // Callee stays fully offline. Caller connects and dials.
-const sock = io(BASE.replace("http", "ws"), { auth: { token: caller.token } });
+sock = io(BASE.replace("http", "ws"), { auth: { token: caller.token } });
 await new Promise((res, rej) => {
   const t = setTimeout(() => rej(new Error("socket connect timeout")), 10000);
   sock.on("connect", () => { clearTimeout(t); res(); });
@@ -64,7 +71,7 @@ check("no instant offline message to caller", unavailableMsg === null, JSON.stri
 check("missed-pending call logged", (await logCount()) >= 1, `count=${await logCount()}`);
 
 // Callee comes online within the window -> should be rung live
-const calleeSock = io(BASE.replace("http", "ws"), { auth: { token: callee.token } });
+calleeSock = io(BASE.replace("http", "ws"), { auth: { token: callee.token } });
 const rung = await new Promise((resolve) => {
   const t = setTimeout(() => resolve(null), 8000);
   calleeSock.on("incomingCall", (data) => { clearTimeout(t); resolve(data); });
@@ -81,8 +88,10 @@ if (rung) {
   check("rejected call settled", log[0]?.status === "rejected", `status=${log[0]?.status}`);
 }
 
-sock.disconnect();
-calleeSock.disconnect();
-await mongoose.disconnect();
+} finally {
+  sock?.disconnect();
+  calleeSock?.disconnect();
+  await mongoose.disconnect();
+}
 console.log(failures === 0 ? "ALL CALL TESTS PASSED" : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

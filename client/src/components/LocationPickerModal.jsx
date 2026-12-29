@@ -124,7 +124,7 @@ export default function LocationPickerModal({ initialMode, recipient, expiresIn,
               <p>{!live && named ? place.subtitle + " · " : ""}{accuracy > 0 ? "Accuracy ±" + range : "Accuracy unknown"}</p>
             </div>
             {!live && !named && <button className="geo-link" type="button" onClick={lookup}
-              title="Look up these coordinates with OpenStreetMap" disabled={place?.loading || busy} aria-label="Look up these coordinates with OpenStreetMap">
+              title="Look up these coordinates with OpenStreetMap" disabled={place?.loading || busy}>
               {place?.loading ? "Looking up…" : place ? "Retry address" : "Find address"}
             </button>}
           </div>}

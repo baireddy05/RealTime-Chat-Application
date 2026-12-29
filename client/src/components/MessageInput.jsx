@@ -1898,8 +1898,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               type="button"
               onClick={stopAndSendRecording}
               className="px-3.5 py-1 rounded-full bg-[var(--mobile-action)] hover:bg-[var(--mobile-action)] hover:opacity-90 text-white font-medium text-xs flex items-center gap-1 shadow-md shadow-accent-primary/25 transition-transform active:scale-95"
-              title="Send voice note"
-             aria-label="Send voice note">
+              title="Send voice note">
               <Check size={14} />
               <span>Send</span>
             </button>

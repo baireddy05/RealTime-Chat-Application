@@ -17,3 +17,7 @@ releases/
 *.zip
 *.part
 .env.*
+screenshots_verified/
+client/screenshots_verified/
+client/test-results/
+client/playwright-report/

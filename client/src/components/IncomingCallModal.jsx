@@ -41,12 +41,12 @@ function Incoming() {
           <MessageCircle size={19} />Reply with message
         </button>
         <div className="pc-answer-actions">
-          <button type="button" data-testid="incoming-decline-btn" title="Decline" onClick={decline} aria-label="Decline">
+          <button type="button" data-testid="incoming-decline-btn" title="Decline" onClick={decline}>
             <span className="pc-hang"><PhoneOff /></span>Decline
           </button>
           {video && <button type="button" data-testid="incoming-audio-only-btn" title="Answer with voice only"
-            disabled={isAnswering} onClick={() => accept(true)} aria-label="Answer with voice only"><span><Phone /></span>Voice only</button>}
-          <button type="button" data-testid="incoming-accept-btn" title="Accept" disabled={isAnswering} onClick={() => accept()} aria-label="Accept">
+            disabled={isAnswering} onClick={() => accept(true)}><span><Phone /></span>Voice only</button>}
+          <button type="button" data-testid="incoming-accept-btn" title="Accept" disabled={isAnswering} onClick={() => accept()}>
             <span className="pc-pickup">{isAnswering ? <LoaderCircle className="pc-spin" /> : video ? <Video /> : <Phone />}</span>
             {video ? "Accept video" : "Accept"}
           </button>

@@ -989,8 +989,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                       type="button"
                       onClick={resetCustomVars}
                       className="text-[11px] font-semibold text-zinc-500 hover:text-red-500 dark:hover:text-red-400 flex items-center gap-1 transition-colors"
-                      title="Remove all custom colors and restore the preset"
-                     aria-label="Remove all custom colors and restore the preset">
+                      title="Remove all custom colors and restore the preset">
                       <RotateCcw size={12} />
                       <span>Reset</span>
                     </button>

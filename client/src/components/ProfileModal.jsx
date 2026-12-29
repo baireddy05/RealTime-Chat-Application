@@ -207,8 +207,7 @@ const ProfileModal = ({ onClose }) => {
               onClick={() => setMode((prev) => (prev === "view" ? "edit" : "view"))}
               aria-pressed={mode === "view"}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--glass-hover)] hover:bg-[var(--glass-active)] text-theme-main border border-[var(--glass-border)] transition-colors cursor-pointer"
-              title={mode === "view" ? "Edit profile" : "View profile"}
-             aria-label={mode === "view" ? "Edit profile" : "View profile"}>
+              title={mode === "view" ? "Edit profile" : "View profile"}>
               {mode === "view" ? (
                 <>
                   <Pencil size={13} />
@@ -391,8 +390,7 @@ const ProfileModal = ({ onClose }) => {
                 type="button"
                 onClick={() => selectPresetAvatar("")}
                 className="px-2 py-0.5 rounded-full bg-[var(--glass-hover)] hover:bg-[var(--glass-active)] text-[10px] text-theme-muted hover:text-theme-main font-mono transition-colors"
-                aria-pressed={!avatarPreview} title="Use Initials"
-               aria-label="Use Initials">
+                aria-pressed={!avatarPreview} title="Use Initials">
                 Initials
               </button>
             </div>

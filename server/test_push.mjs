@@ -1,18 +1,21 @@
-// Push pipeline test: validation, subscribe/unsubscribe roundtrip,
-// offline-DM push attempt (graceful failure), 410 dead-sub pruning via a
-// mock push server, and device-token endpoints.
-//
-// NOTE: web-push always speaks HTTPS (real push services are HTTPS-only),
-// so the mock push service below is a local HTTPS server with a throwaway
-// self-signed cert; verification is disabled for the test process only.
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+// Push pipeline manual integration test (requires running local server + explicit opt-in).
+// Run server with NODE_EXTRA_CA_CERTS pointing to the printed temp CA cert path
+// instead of disabling TLS verification globally.
 import https from "https";
 import crypto from "crypto";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 import selfsigned from "selfsigned";
 
 dotenv.config();
+
+if (process.env.ALLOW_LIVE_TEST !== "1") {
+  console.error("Refusing to run mutating push test against MONGODB_URI/localhost without ALLOW_LIVE_TEST=1");
+  process.exit(1);
+}
 
 const BASE = "http://localhost:5000";
 let failures = 0;
@@ -43,6 +46,9 @@ const login = async (email) => {
 
 // Mock push service: always answers 410 Gone (expired subscription)
 const pems = await selfsigned.generate([{ name: "commonName", value: "127.0.0.1" }], { days: 1 });
+const caCertPath = path.join(os.tmpdir(), `pulse-push-test-ca-${process.pid}.pem`);
+fs.writeFileSync(caCertPath, pems.cert, "utf8");
+console.log(`Mock push CA cert written to ${caCertPath}`);
 const mockPush = https.createServer({ key: pems.private, cert: pems.cert }, (req, res) => {
   req.resume();
   req.on("end", () => {
@@ -109,6 +115,7 @@ r = await api("POST", "/api/push/unsubscribe", user1.token, { endpoint: mockSub.
 check("unsubscribe ok", r.status === 200, `status=${r.status}`);
 
 mockPush.close();
+try { fs.unlinkSync(caCertPath); } catch {}
 await mongoose.disconnect();
 console.log(failures === 0 ? "ALL PUSH TESTS PASSED" : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

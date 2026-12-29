@@ -38,7 +38,7 @@ export const CodeSnippetBlock = memo(({ code, language }) => {
             <TextWrap size={14} aria-hidden="true" />
             Wrap
           </button>
-          <button type="button" onClick={handleCopy} title="Copy code" aria-label="Copy code">
+          <button type="button" onClick={handleCopy} title="Copy code">
             {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
           </button>

@@ -640,8 +640,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
                 type="button"
                 onClick={handleResetDefault}
                 className="text-[11.5px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white flex items-center gap-1 transition-colors"
-                title="Reset theme to default"
-               aria-label="Reset theme to default">
+                title="Reset theme to default">
                 <RotateCcw size={12} />
                 <span>Reset Default</span>
               </button>

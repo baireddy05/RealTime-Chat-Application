@@ -174,8 +174,7 @@ const ContactCard = ({ contact, isMine = false }) => {
             type="button"
             onClick={handleMessageClick}
             className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] cursor-pointer"
-            title="Start chat with this contact"
-           aria-label="Start chat with this contact">
+            title="Start chat with this contact">
             <MessageSquare size={12} />
             <span className="truncate">Message</span>
           </button>
@@ -184,8 +183,7 @@ const ContactCard = ({ contact, isMine = false }) => {
             type="button"
             onClick={handleCopyDetails}
             className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] cursor-pointer"
-            title="Copy contact details"
-           aria-label="Copy contact details">
+            title="Copy contact details">
             {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
             <span className="truncate">{copied ? "Copied" : "Copy"}</span>
           </button>
@@ -196,8 +194,7 @@ const ContactCard = ({ contact, isMine = false }) => {
           type="button"
           onClick={handleDownloadVCard}
           className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] cursor-pointer"
-          title="Download vCard (.vcf) to save in phone contacts"
-         aria-label="Download vCard (.vcf) to save in phone contacts">
+          title="Download vCard (.vcf) to save in phone contacts">
           <Download size={12} />
           <span className="truncate">Save vCard</span>
         </button>
@@ -209,8 +206,7 @@ const ContactCard = ({ contact, isMine = false }) => {
             disabled={isAddingFriend || friendRequested}
             onClick={handleAddFriend}
             className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] disabled:opacity-50 cursor-pointer"
-            title="Send friend request"
-           aria-label="Send friend request">
+            title="Send friend request">
             {friendRequested ? <Check size={12} className="text-emerald-400" /> : <UserPlus size={12} />}
             <span className="truncate">{friendRequested ? "Sent" : "Add"}</span>
           </button>
@@ -219,8 +215,7 @@ const ContactCard = ({ contact, isMine = false }) => {
             type="button"
             onClick={handleCopyDetails}
             className="py-2 px-1 flex items-center justify-center gap-1 hover:opacity-80 active:scale-95 transition-[opacity,transform] cursor-pointer"
-            title="Copy contact details"
-           aria-label="Copy contact details">
+            title="Copy contact details">
             {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
             <span className="truncate">{copied ? "Copied" : "Copy"}</span>
           </button>

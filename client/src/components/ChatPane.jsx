@@ -1538,8 +1538,7 @@ const ChatPane = ({ onBack }) => {
               <button type="button"
                 onClick={handleCopySelected}
                 className="p-2 rounded-lg hover:bg-surface-container-high text-on-surface transition-colors flex items-center gap-2"
-                title="Copy Text"
-               aria-label="Copy Text">
+                title="Copy Text">
                 <Copy size={18} />
                 <span className="hidden sm:inline text-sm font-medium">Copy</span>
               </button>
@@ -1547,8 +1546,7 @@ const ChatPane = ({ onBack }) => {
             <button type="button"
               onClick={handleStarSelected}
               className="p-2 rounded-lg hover:bg-surface-container-high text-on-surface transition-colors flex items-center gap-2"
-              title="Star Selected"
-             aria-label="Star Selected">
+              title="Star Selected">
               <Star size={18} />
               <span className="hidden sm:inline text-sm font-medium">Star</span>
             </button>
