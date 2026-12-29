@@ -633,6 +633,67 @@ public class PulseNativePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void saveGroupSenderKey(PluginCall call) {
+        try {
+            E2eeCrypto.saveGroupSenderKey(
+                getContext(),
+                call.getString("roomId", ""),
+                call.getInt("keyEpoch", 1),
+                call.getString("senderId", ""),
+                call.getString("senderDeviceId", ""),
+                call.getString("senderKeyB64u", "")
+            );
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Save group sender key failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void encryptGroupEnvelope(PluginCall call) {
+        try {
+            org.json.JSONObject out = E2eeCrypto.encryptGroupWithDeviceKey(
+                getContext(),
+                call.getString("plaintext", ""),
+                call.getString("senderKeyB64u", ""),
+                call.getString("messageClientId", ""),
+                call.getString("roomId", ""),
+                call.getInt("keyEpoch", 1),
+                call.getString("senderId", "")
+            );
+            call.resolve(JSObject.fromJSONObject(out));
+        } catch (Exception e) {
+            call.reject("Group E2EE encrypt failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void decryptGroupEnvelope(PluginCall call) {
+        try {
+            JSObject groupEnvelope = call.getObject("groupEnvelope");
+            if (groupEnvelope == null) {
+                call.reject("Missing groupEnvelope");
+                return;
+            }
+            String plaintext = E2eeCrypto.decryptGroupEnvelope(
+                groupEnvelope,
+                call.getString("senderKeyB64u", ""),
+                call.getString("messageClientId", ""),
+                call.getString("roomId", ""),
+                call.getInt("keyEpoch", 1),
+                call.getString("senderId", ""),
+                call.getString("senderDeviceId", ""),
+                call.getString("senderSignPublicKeySpki", "")
+            );
+            JSObject ret = new JSObject();
+            ret.put("plaintext", plaintext);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Group E2EE decrypt failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
     public void startSpeechRecognition(PluginCall call) {
         try {
             Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);

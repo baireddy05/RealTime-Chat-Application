@@ -223,6 +223,29 @@ const messageSchema = new mongoose.Schema(
       ],
       default: undefined,
     },
+    keyEpoch: {
+      type: Number,
+      default: null,
+    },
+    groupEnvelope: {
+      type: {
+        _id: false,
+        iv: { type: String, required: true, maxlength: 64 },
+        ct: { type: String, required: true, maxlength: 16384 },
+        sig: { type: String, required: true, maxlength: 256 },
+      },
+      default: undefined,
+    },
+    encryptedMedia: {
+      type: {
+        _id: false,
+        fileId: { type: String, default: null, maxlength: 128 },
+        url: { type: String, default: null, maxlength: 512 },
+        size: { type: Number, default: 0 },
+        kind: { type: String, default: null, maxlength: 32 },
+      },
+      default: undefined,
+    },
     isWhisper: {
       type: Boolean,
       default: false,
@@ -253,6 +276,7 @@ messageSchema.index({ roomId: 1, isScheduled: 1, parentMessageId: 1 });
 messageSchema.index({ parentMessageId: 1, createdAt: 1 });
 messageSchema.index({ starredBy: 1 });
 messageSchema.index({ "file.fileId": 1 }, { sparse: true });
+messageSchema.index({ "encryptedMedia.fileId": 1 }, { sparse: true });
 messageSchema.index(
   { scheduledFor: 1 },
   { partialFilterExpression: { isScheduled: true, isDeleted: false, scheduleFailed: false } }

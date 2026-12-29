@@ -1186,7 +1186,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
                 </div>
                 <div>
                   <div className="text-xs font-bold text-zinc-900 dark:text-white">Message privacy</div>
-                  <div className="text-[11px] text-zinc-500">1:1 text messages are end-to-end encrypted with on-device notification previews. Groups, media files, and legacy history are not yet upgraded.</div>
+                  <div className="text-[11px] text-zinc-500">1:1 and group messages and new media uploads are end-to-end encrypted with on-device notification previews. Channels, legacy history, and scheduled sends are not yet upgraded.</div>
                 </div>
               </div>
 

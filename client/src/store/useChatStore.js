@@ -39,8 +39,15 @@ import {
   sendKeyFor,
   decryptMessageDoc,
   decryptReplyPreview,
+  resolveLocalReplyPreviews,
 } from "../lib/chatStoreHelpers";
-import { encryptDmForSend, invalidateUserDevices } from "../lib/e2eeClient";
+import {
+  encryptDmForSend,
+  encryptGroupForSend,
+  invalidateUserDevices,
+  invalidateRoomSenderKeys,
+} from "../lib/e2eeClient";
+import { packJsonEnvelopePayload } from "../lib/e2eeV2";
 
 // Typing-indicator TTL timers (module scope: survives re-subscribes so a
 // lost `stopTyping` can never leave a permanent ghost "typing..." badge).
@@ -749,12 +756,7 @@ export const useChatStore = create((set, get) => ({
         if (!rid) return;
         if (r.unreadCount !== undefined) fetchedUnread[rid] = r.unreadCount;
         if (r.lastMessage) {
-          let lastMsg = r.lastMessage;
-          if (lastMsg.isEncrypted || isEncryptedMessage(lastMsg.text)) {
-            const key = getConversationKey({ id: rid, type: "room" }, authUser?._id);
-            const dec = await decryptMessage(lastMsg.text, key);
-            lastMsg = { ...lastMsg, decryptedText: dec };
-          }
+          const lastMsg = await decryptMessageDoc(r.lastMessage, authUser?._id);
           r.lastMessage = lastMsg;
           fetchedLast[rid] = lastMsg;
         } else {
@@ -849,7 +851,9 @@ export const useChatStore = create((set, get) => ({
       if (!isCurrent()) return;
 
       set((state) => {
-        const messages = reconcileHistory(before, state.messages, decryptedMessages);
+        const messages = resolveLocalReplyPreviews(
+          reconcileHistory(before, state.messages, decryptedMessages)
+        );
         const latestMsg = messages.at(-1) || null;
         const nextLast = { ...(state.lastMessages || {}) };
         const mergedLast = mergeLastMessage(nextLast[chatKey], latestMsg);
@@ -900,7 +904,9 @@ export const useChatStore = create((set, get) => ({
       }
 
       set((state) => {
-        const nextMessages = reconcileHistory(before, state.messages, decryptedMessages);
+        const nextMessages = resolveLocalReplyPreviews(
+          reconcileHistory(before, state.messages, decryptedMessages)
+        );
         const msgsChanged = haveConversationMessagesChanged(state.messages || [], nextMessages);
 
         const latestServer = nextMessages.at(-1) || null;
@@ -1265,7 +1271,7 @@ export const useChatStore = create((set, get) => ({
     const done = new Promise(resolve => { finish = resolve; });
     const originalText = messageData.text || "";
     const blocking = Boolean(!originalText || messageData.scheduledFor || messageData.image ||
-      messageData.file || messageData.audio || messageData.videoNote || messageData.contact ||
+      messageData.file || messageData.audio || messageData.videoNote || messageData.encryptedMedia || messageData.contact ||
       messageData.location || messageData.poll || messageData.isWhisper || messageData.isAnnouncement);
     const outgoing = {
       tempId, done, blocking,
@@ -1374,11 +1380,16 @@ export const useChatStore = create((set, get) => ({
       }
       const targetId = selectedChat.id || selectedChat._id;
       const localReplyTo = payload.replyTo;
-      if (originalText) {
+      const localEncMediaDescriptor = messageData.encryptedMediaDescriptor || null;
+      delete payload.encryptedMediaDescriptor;
+      const plainToEncrypt = localEncMediaDescriptor
+        ? packJsonEnvelopePayload({ text: originalText, media: localEncMediaDescriptor })
+        : originalText;
+      if (plainToEncrypt) {
         let usedV2 = false;
         if (selectedChat.type === "user" && !messageData.scheduledFor) {
           const v2Bundle = await encryptDmForSend({
-            plaintext: originalText,
+            plaintext: plainToEncrypt,
             messageClientId: tempId,
             senderId: authUser._id,
             receiverId: targetId,
@@ -1391,8 +1402,22 @@ export const useChatStore = create((set, get) => ({
             }
             usedV2 = true;
           }
+        } else if (selectedChat.type === "room" && !selectedChat.isChannel && !messageData.scheduledFor) {
+          const groupBundle = await encryptGroupForSend({
+            plaintext: plainToEncrypt,
+            messageClientId: tempId,
+            roomId: targetId,
+            senderId: authUser._id,
+          });
+          if (groupBundle) {
+            Object.assign(payload, groupBundle);
+            if (payload.replyTo?.text) {
+              payload.replyTo = { ...payload.replyTo, text: "[e2ee2g]:" };
+            }
+            usedV2 = true;
+          }
         }
-        if (!usedV2) {
+        if (!usedV2 && originalText) {
           const key = getConversationKey(selectedChat, authUser._id);
           payload.text = await encryptMessage(originalText, key);
           payload.isEncrypted = isEncryptedMessage(payload.text);
@@ -1409,6 +1434,7 @@ export const useChatStore = create((set, get) => ({
       const msgDataWithDecrypted = {
         ...res.data,
         decryptedText: originalText,
+        ...(localEncMediaDescriptor ? { decryptedMedia: localEncMediaDescriptor } : {}),
         ...(payload.e2eeVersion === 2 && localReplyTo ? { replyTo: localReplyTo } : {}),
       };
 
@@ -1493,16 +1519,42 @@ export const useChatStore = create((set, get) => ({
     try {
       const { selectedChat, editingMessage } = get();
       const authUser = useAuthStore.getState().authUser;
-      let textToSend = text;
-      if (textToSend) {
-        const key = getConversationKey(selectedChat, authUser?._id);
-        textToSend = await encryptMessage(textToSend, key);
-      }
-      const res = await axiosInstance.put(`/chat/message/${messageId}`, { text: textToSend });
       const targetId = idStr(messageId);
+      let bodyPayload = { text };
+      if (text) {
+        let usedV2 = false;
+        if (selectedChat?.type === "user") {
+          const editClientId = `edit_${targetId}_${Date.now()}`;
+          const v2Bundle = await encryptDmForSend({
+            plaintext: text,
+            messageClientId: editClientId,
+            senderId: authUser?._id,
+            receiverId: selectedChat.id || selectedChat._id,
+          });
+          if (v2Bundle) {
+            bodyPayload = v2Bundle;
+            usedV2 = true;
+          }
+        }
+        if (!usedV2) {
+          const key = getConversationKey(selectedChat, authUser?._id);
+          bodyPayload = { text: await encryptMessage(text, key) };
+        }
+      }
+      const res = await axiosInstance.put(`/chat/message/${messageId}`, bodyPayload);
       const patch = (m) =>
         idStr(m._id) === targetId
-          ? { ...m, text: res.data.text, decryptedText: text, isEdited: true, updatedAt: res.data.updatedAt }
+          ? {
+              ...m,
+              text: res.data.text,
+              decryptedText: text,
+              e2eeVersion: res.data.e2eeVersion ?? m.e2eeVersion,
+              clientMsgId: res.data.clientMsgId ?? m.clientMsgId,
+              senderDeviceId: res.data.senderDeviceId ?? m.senderDeviceId,
+              envelopes: res.data.envelopes ?? m.envelopes,
+              isEdited: true,
+              updatedAt: res.data.updatedAt,
+            }
           : m;
       set((state) => ({
         messages: state.messages.map(patch),
@@ -1666,6 +1718,8 @@ export const useChatStore = create((set, get) => ({
     socket.off("eventDeleted");
     socket.off("eventRsvp");
     socket.off("keysUpdated");
+    socket.off("roomKeyEpochRotated");
+    socket.off("groupKeyUpdated");
     socket.off("taskCreated");
     socket.off("taskUpdated");
     socket.off("taskDeleted");
@@ -1679,6 +1733,12 @@ export const useChatStore = create((set, get) => ({
 
     socket.on("keysUpdated", ({ userId } = {}) => {
       invalidateUserDevices(userId);
+    });
+    socket.on("roomKeyEpochRotated", ({ roomId } = {}) => {
+      invalidateRoomSenderKeys(roomId);
+    });
+    socket.on("groupKeyUpdated", ({ roomId } = {}) => {
+      invalidateRoomSenderKeys(roomId);
     });
 
     const { selectedChat } = get();
@@ -2074,7 +2134,10 @@ export const useChatStore = create((set, get) => ({
       if (!targetId) return;
       const myId = idStr(useAuthStore.getState().authUser?._id);
       let textDecrypted = payload.text;
-      if (isEncryptedMessage(payload.text)) {
+      if (payload.e2eeVersion === 2 || payload.text === "[e2ee2]:") {
+        const decDoc = await decryptMessageDoc({ ...payload, _id: targetId }, myId);
+        textDecrypted = decDoc?.decryptedText ?? "Unable to decrypt message";
+      } else if (isEncryptedMessage(payload.text)) {
         const msgSenderId = idStr(payload.senderId);
         const msgReceiverId = idStr(payload.receiverId);
         const convTarget = payload.roomId
@@ -2085,7 +2148,17 @@ export const useChatStore = create((set, get) => ({
       }
       const patch = (m) =>
         idStr(m._id) === targetId
-          ? { ...m, text: payload.text, decryptedText: textDecrypted, isEdited: true, updatedAt: payload.updatedAt }
+          ? {
+              ...m,
+              text: payload.text,
+              decryptedText: textDecrypted,
+              e2eeVersion: payload.e2eeVersion ?? m.e2eeVersion,
+              clientMsgId: payload.clientMsgId ?? m.clientMsgId,
+              senderDeviceId: payload.senderDeviceId ?? m.senderDeviceId,
+              envelopes: payload.envelopes ?? m.envelopes,
+              isEdited: true,
+              updatedAt: payload.updatedAt,
+            }
           : m;
       set((state) => ({
         messages: state.messages.map(patch),
@@ -2647,6 +2720,8 @@ export const useChatStore = create((set, get) => ({
     socket.off("eventDeleted");
     socket.off("eventRsvp");
     socket.off("keysUpdated");
+    socket.off("roomKeyEpochRotated");
+    socket.off("groupKeyUpdated");
     socket.off("taskCreated");
     socket.off("taskUpdated");
     socket.off("taskDeleted");

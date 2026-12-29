@@ -1,6 +1,6 @@
 import { decryptMessage, isEncryptedMessage } from "./crypto.js";
-import { decryptV2MessageDoc } from "./e2eeClient.js";
-import { isV2EncryptedMessage } from "./e2eeV2.js";
+import { decryptV2MessageDoc, decryptV2GroupMessageDoc } from "./e2eeClient.js";
+import { isV2EncryptedMessage, isV2GroupMessage } from "./e2eeV2.js";
 
 const storyClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
@@ -17,6 +17,9 @@ export const sendKeyFor = (chat) => `sending:${chat.type}:${chat.id}`;
  */
 export const decryptMessageDoc = async (m, authUserId) => {
   if (!m) return m;
+  if (isV2GroupMessage(m)) {
+    return decryptV2GroupMessageDoc(m, authUserId);
+  }
   if (isV2EncryptedMessage(m)) {
     return decryptV2MessageDoc(m, authUserId);
   }
@@ -59,4 +62,25 @@ export const decryptReplyPreview = async (msg, key) => {
     console.warn("[Crypto] Failed to decrypt reply preview:", msg._id, err?.message || err);
     return msg;
   }
+};
+
+/**
+ * Hydrates redacted E2EE v2 reply previews from already-decrypted messages in the same thread.
+ */
+export const resolveLocalReplyPreviews = (messages) => {
+  if (!Array.isArray(messages) || messages.length === 0) return messages;
+  const byId = new Map();
+  for (const m of messages) {
+    if (m?._id && m.decryptedText && !m.e2eeUnlinked && !m.e2eeFailed) {
+      byId.set(String(m._id), m.decryptedText);
+    }
+  }
+  if (byId.size === 0) return messages;
+  return messages.map((m) => {
+    const refId = m?.replyTo?.messageId ? String(m.replyTo.messageId) : "";
+    if (!refId || !isV2EncryptedMessage(m?.replyTo?.text)) return m;
+    const hit = byId.get(refId);
+    if (!hit || m.replyTo.decryptedText === hit) return m;
+    return { ...m, replyTo: { ...m.replyTo, decryptedText: hit } };
+  });
 };

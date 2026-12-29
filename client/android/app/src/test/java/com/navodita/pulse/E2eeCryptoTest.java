@@ -84,4 +84,36 @@ public class E2eeCryptoTest {
             bobPre.getPrivate()
         ));
     }
+
+    @Test
+    public void decryptsGroupGoldenVectorGeneratedByWebCryptoAndFormatsMediaLabels() throws Exception {
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream("e2ee-group-vector.json")) {
+            if (is == null) throw new AssertionError("Missing e2ee-group-vector.json test resource");
+            String raw = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            JSONObject vec = new JSONObject(raw);
+            String actual = E2eeCrypto.decryptGroupEnvelope(
+                vec.getJSONObject("groupEnvelope"),
+                vec.getString("senderKeyB64u"),
+                vec.getString("messageClientId"),
+                vec.getString("roomId"),
+                vec.getInt("keyEpoch"),
+                vec.getString("senderId"),
+                vec.getString("senderDeviceId"),
+                vec.getString("senderSignPublicKeySpki")
+            );
+            assertEquals(vec.getString("plaintext"), actual);
+            assertThrows(SecurityException.class, () -> E2eeCrypto.decryptGroupEnvelope(
+                vec.getJSONObject("groupEnvelope"),
+                vec.getString("senderKeyB64u"),
+                vec.getString("messageClientId"),
+                vec.getString("roomId"),
+                vec.getInt("keyEpoch") + 1,
+                vec.getString("senderId"),
+                vec.getString("senderDeviceId"),
+                vec.getString("senderSignPublicKeySpki")
+            ));
+        }
+        assertEquals("🎞️ GIF", E2eeCrypto.formatDecryptedPreview("{\"_p\":1,\"t\":\"\",\"m\":{\"kind\":\"gif\"}}"));
+        assertEquals("📎 doc.pdf", E2eeCrypto.formatDecryptedPreview("{\"_p\":1,\"t\":\"\",\"m\":{\"kind\":\"file\",\"name\":\"doc.pdf\"}}"));
+    }
 }

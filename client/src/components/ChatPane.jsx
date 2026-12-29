@@ -126,7 +126,7 @@ const ChatHeader = memo(() => (
   <div className="pt-3.5 pb-1.5 px-4 flex flex-col items-center gap-2 select-none w-full">
     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full chat-date-pill text-[11px] font-medium max-w-md text-center">
       <span className="material-symbols-outlined text-[13px] text-accent-primary">lock</span>
-      <span>1:1 text messages are end-to-end encrypted; groups, media, and legacy history are not yet upgraded.</span>
+      <span>1:1 and group messages and new media are end-to-end encrypted; channels, legacy history, and scheduled sends are not yet upgraded.</span>
     </div>
   </div>
 ));

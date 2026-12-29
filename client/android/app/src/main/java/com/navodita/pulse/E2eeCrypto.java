@@ -514,13 +514,206 @@ public final class E2eeCrypto {
         );
     }
 
+    // --- Group Sender Keys (v2g) & JSON Media Preview Formatting ---
+
+    public static String buildGroupAadString(
+        String messageClientId,
+        String roomId,
+        int keyEpoch,
+        String senderId,
+        String senderDeviceId
+    ) {
+        return "g2|" + messageClientId + "|" + roomId + "|" + keyEpoch + "|" + senderId + "|" + senderDeviceId;
+    }
+
+    public static JSONObject encryptGroupEnvelope(
+        String plaintext,
+        String senderKeyB64u,
+        String messageClientId,
+        String roomId,
+        int keyEpoch,
+        String senderId,
+        String senderDeviceId,
+        PrivateKey senderSignPrivateKey
+    ) throws Exception {
+        byte[] keyBytes = fromBase64Url(senderKeyB64u);
+        byte[] iv = new byte[12];
+        RNG.nextBytes(iv);
+        String aadStr = buildGroupAadString(messageClientId, roomId, keyEpoch, senderId, senderDeviceId);
+
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(keyBytes, "AES"), new GCMParameterSpec(128, iv));
+        cipher.updateAAD(aadStr.getBytes(StandardCharsets.UTF_8));
+        byte[] ctBytes = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+
+        String ivB64 = toBase64Url(iv);
+        String ctB64 = toBase64Url(ctBytes);
+        Signature signer = Signature.getInstance("SHA256withECDSA");
+        signer.initSign(senderSignPrivateKey, RNG);
+        signer.update((ivB64 + "." + ctB64 + "." + aadStr).getBytes(StandardCharsets.UTF_8));
+        String sigB64 = toBase64Url(derToP1363(signer.sign(), 32));
+
+        JSONObject out = new JSONObject();
+        out.put("iv", ivB64);
+        out.put("ct", ctB64);
+        out.put("sig", sigB64);
+        return out;
+    }
+
+    public static String decryptGroupEnvelope(
+        JSONObject groupEnvelope,
+        String senderKeyB64u,
+        String messageClientId,
+        String roomId,
+        int keyEpoch,
+        String senderId,
+        String senderDeviceId,
+        String senderSignPublicKeySpki
+    ) throws Exception {
+        String iv = groupEnvelope.getString("iv");
+        String ct = groupEnvelope.getString("ct");
+        String sig = groupEnvelope.getString("sig");
+        String aadStr = buildGroupAadString(messageClientId, roomId, keyEpoch, senderId, senderDeviceId);
+
+        PublicKey senderSignPub = importEcPublicKeySpki(senderSignPublicKeySpki);
+        Signature verifier = Signature.getInstance("SHA256withECDSA");
+        verifier.initVerify(senderSignPub);
+        verifier.update((iv + "." + ct + "." + aadStr).getBytes(StandardCharsets.UTF_8));
+        if (!verifier.verify(p1363ToDer(fromBase64Url(sig), 32))) {
+            throw new SecurityException("Invalid group envelope signature");
+        }
+
+        byte[] keyBytes = fromBase64Url(senderKeyB64u);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(keyBytes, "AES"), new GCMParameterSpec(128, fromBase64Url(iv)));
+        cipher.updateAAD(aadStr.getBytes(StandardCharsets.UTF_8));
+        byte[] plainBytes = cipher.doFinal(fromBase64Url(ct));
+        return new String(plainBytes, StandardCharsets.UTF_8);
+    }
+
+    public static synchronized void saveGroupSenderKey(
+        Context ctx,
+        String roomId,
+        int keyEpoch,
+        String senderId,
+        String senderDeviceId,
+        String senderKeyB64u
+    ) throws Exception {
+        KeyStore ks = KeyStore.getInstance(ANDROID_KEYSTORE);
+        ks.load(null);
+        SecretKey wrapKey = getOrCreateWrapKey(ks);
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE, wrapKey);
+        String wrapped = toBase64Url(c.getIV()) + "." + toBase64Url(c.doFinal(senderKeyB64u.getBytes(StandardCharsets.UTF_8)));
+        String key = "gsk_" + roomId + "_" + keyEpoch + "_" + senderId + "_" + senderDeviceId;
+        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(key, wrapped).apply();
+    }
+
+    public static String loadGroupSenderKey(
+        Context ctx,
+        String roomId,
+        int keyEpoch,
+        String senderId,
+        String senderDeviceId
+    ) throws Exception {
+        String key = "gsk_" + roomId + "_" + keyEpoch + "_" + senderId + "_" + senderDeviceId;
+        String wrapped = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(key, null);
+        if (wrapped == null) return null;
+        String[] parts = wrapped.split("\\.");
+        if (parts.length != 2) return null;
+        KeyStore ks = KeyStore.getInstance(ANDROID_KEYSTORE);
+        ks.load(null);
+        SecretKey wrapKey = getOrCreateWrapKey(ks);
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.DECRYPT_MODE, wrapKey, new GCMParameterSpec(128, fromBase64Url(parts[0])));
+        return new String(c.doFinal(fromBase64Url(parts[1])), StandardCharsets.UTF_8);
+    }
+
+    public static JSONObject encryptGroupWithDeviceKey(
+        Context ctx,
+        String plaintext,
+        String senderKeyB64u,
+        String messageClientId,
+        String roomId,
+        int keyEpoch,
+        String senderId
+    ) throws Exception {
+        JSONObject id = ensureDeviceIdentity(ctx);
+        KeyStore ks = KeyStore.getInstance(ANDROID_KEYSTORE);
+        ks.load(null);
+        PrivateKey signPriv = (PrivateKey) ks.getKey(SIGN_ALIAS, null);
+        return encryptGroupEnvelope(
+            plaintext,
+            senderKeyB64u,
+            messageClientId,
+            roomId,
+            keyEpoch,
+            senderId,
+            id.getString("deviceId"),
+            signPriv
+        );
+    }
+
+    public static String formatDecryptedPreview(String plaintext) {
+        if (plaintext == null) return "New encrypted message";
+        if (plaintext.startsWith("{\"_p\":1,")) {
+            try {
+                JSONObject obj = new JSONObject(plaintext);
+                if (obj.optInt("_p", 0) == 1 && obj.has("m")) {
+                    JSONObject m = obj.getJSONObject("m");
+                    String k = m.optString("kind", "");
+                    if ("sticker".equals(k)) return "⭐ Sticker";
+                    if ("gif".equals(k)) return "🎞️ GIF";
+                    if ("image".equals(k)) return "📷 Photo";
+                    if ("audio".equals(k)) return "🎤 Voice message";
+                    if ("videoNote".equals(k)) return "🎬 Video message";
+                    if ("file".equals(k)) return "📎 " + m.optString("name", "File");
+                }
+            } catch (Exception ignored) {}
+        }
+        String trimmed = plaintext.trim();
+        if (trimmed.isEmpty()) return "New encrypted message";
+        return trimmed.length() > 120 ? trimmed.substring(0, 120) + "…" : trimmed;
+    }
+
     /**
      * Resolves a push notification body locally without booting the WebView.
+     * Supports both 1:1 envelopes (e2eeV=2) and group Sender Keys (e2eeV=2g).
      * Returns fallback text if the payload is oversized, unlinked, or fails verification.
      */
     public static String resolveNotificationBody(Context ctx, java.util.Map<String, String> data) {
         if (data == null) return "New message";
-        if (!"2".equals(data.get("e2eeV"))) {
+        String ver = data.get("e2eeV");
+        if ("2g".equals(ver)) {
+            String gEnvJson = data.get("gEnv");
+            if (gEnvJson == null || gEnvJson.isEmpty()) return "New encrypted message";
+            try {
+                int epoch = Integer.parseInt(data.get("keyEpoch") != null ? data.get("keyEpoch") : "1");
+                String sk = loadGroupSenderKey(
+                    ctx,
+                    data.get("chatId"),
+                    epoch,
+                    data.get("senderId"),
+                    data.get("senderDeviceId")
+                );
+                if (sk == null || sk.isEmpty()) return "New encrypted message";
+                String plaintext = decryptGroupEnvelope(
+                    new JSONObject(gEnvJson),
+                    sk,
+                    data.get("clientMsgId"),
+                    data.get("chatId"),
+                    epoch,
+                    data.get("senderId"),
+                    data.get("senderDeviceId"),
+                    data.get("senderSignKey")
+                );
+                return formatDecryptedPreview(plaintext);
+            } catch (Throwable t) {
+                Log.w(TAG, "Local E2EE v2g push decrypt failed: " + t.getClass().getSimpleName());
+                return "New encrypted message";
+            }
+        }
+        if (!"2".equals(ver)) {
             String plain = data.get("body");
             return (plain != null && !plain.isEmpty()) ? plain : "New message";
         }
@@ -544,9 +737,7 @@ public final class E2eeCrypto {
                 data.get("senderSignKey"),
                 data.get("receiverId")
             );
-            String trimmed = plaintext != null ? plaintext.trim() : "";
-            if (trimmed.isEmpty()) return "New encrypted message";
-            return trimmed.length() > 120 ? trimmed.substring(0, 120) + "…" : trimmed;
+            return formatDecryptedPreview(plaintext);
         } catch (Throwable t) {
             Log.w(TAG, "Local E2EE v2 push decrypt failed: " + t.getClass().getSimpleName());
             return "New encrypted message";

@@ -45,3 +45,13 @@ test("buildV2PushDataForDevice ships compact envelope and omits oversized envelo
   assert.equal(bigPack.body, "New encrypted message");
   assert.equal("env" in bigPack.data, false);
 });
+
+test("previewForMessage never decrypts or leaks group v2 sender-key messages", () => {
+  const preview = previewForMessage({
+    e2eeVersion: 2,
+    text: "[e2ee2g]:",
+    isEncrypted: true,
+    groupEnvelope: { iv: "i", ct: "secret-group-ct", sig: "g" },
+  });
+  assert.equal(preview, "New encrypted message");
+});

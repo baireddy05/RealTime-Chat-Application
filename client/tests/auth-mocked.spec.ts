@@ -12,50 +12,53 @@ const MOCK_USER = {
   token: "mock-jwt-token",
 };
 
+test.use({ serviceWorkers: "block" });
+
 test.describe("Mocked Auth & Desktop Escape Navigation", () => {
   test("validates signup inputs, surfaces duplicate email error, and completes login/logout", async ({ page }) => {
-    await page.route("**/api/auth/check", (route) =>
-      route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ message: "Unauthorized" }) })
-    );
-    await page.route("**/api/updates/manifest", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ web: null, apk: null }) })
-    );
-    await page.route("**/api/auth/signup", async (route) => {
-      const body = route.request().postDataJSON();
-      if (body?.email === "taken@example.com") {
-        return route.fulfill({
-          status: 400,
-          contentType: "application/json",
-          body: JSON.stringify({ message: "Email already exists" }),
-        });
+    const cors = (route: any) => {
+      const origin = route.request().headers()["origin"] || "http://localhost:5173";
+      return {
+        "access-control-allow-origin": origin,
+        "access-control-allow-credentials": "true",
+        "access-control-allow-headers": "content-type, authorization",
+        "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
+      };
+    };
+    const fulfillJson = (route: any, status: number, body: unknown) => {
+      if (route.request().method() === "OPTIONS") {
+        return route.fulfill({ status: 204, headers: cors(route) });
       }
       return route.fulfill({
-        status: 201,
+        status,
+        headers: cors(route),
         contentType: "application/json",
-        body: JSON.stringify({ ...MOCK_USER, username: body?.username || MOCK_USER.username, email: body?.email || MOCK_USER.email }),
+        body: JSON.stringify(body),
+      });
+    };
+
+    await page.route("**/api/auth/check", (route) => fulfillJson(route, 401, { message: "Unauthorized" }));
+    await page.route("**/api/updates/manifest", (route) => fulfillJson(route, 200, { web: null, apk: null }));
+    await page.route("**/api/auth/signup", async (route) => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors(route) });
+      const body = route.request().postDataJSON();
+      if (body?.email === "taken@example.com") {
+        return fulfillJson(route, 400, { message: "Email already exists" });
+      }
+      return fulfillJson(route, 201, {
+        ...MOCK_USER,
+        username: body?.username || MOCK_USER.username,
+        email: body?.email || MOCK_USER.email,
       });
     });
-    await page.route("**/api/auth/login", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(MOCK_USER) })
-    );
-    await page.route("**/api/auth/logout", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ message: "Logged out" }) })
-    );
-    await page.route("**/api/messages/**", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
-    );
-    await page.route("**/api/messages/labels", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ labels: [], chatLabels: {} }) })
-    );
-    await page.route("**/api/calls/**", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
-    );
-    await page.route("**/api/status/**", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
-    );
-    await page.route("**/api/push/**", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ vapidPublicKey: null }) })
-    );
+    await page.route("**/api/auth/login", (route) => fulfillJson(route, 200, MOCK_USER));
+    await page.route("**/api/auth/logout", (route) => fulfillJson(route, 200, { message: "Logged out" }));
+    await page.route("**/api/messages/**", (route) => fulfillJson(route, 200, []));
+    await page.route("**/api/messages/labels", (route) => fulfillJson(route, 200, { labels: [], chatLabels: {} }));
+    await page.route("**/api/calls/**", (route) => fulfillJson(route, 200, []));
+    await page.route("**/api/status/**", (route) => fulfillJson(route, 200, []));
+    await page.route("**/api/push/**", (route) => fulfillJson(route, 200, { vapidPublicKey: null }));
+    await page.route("**/api/keys/**", (route) => fulfillJson(route, 200, { devices: [] }));
 
     // Duplicate email error
     await page.goto("/signup");

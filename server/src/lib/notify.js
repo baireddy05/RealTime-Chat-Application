@@ -62,8 +62,13 @@ const isStickerUrl = (url) => {
 export const previewForMessage = (msg, context = {}) => {
   if (!msg) return "New message";
 
-  // True E2EE v2 messages are strictly server-blind: never attempt decryption here.
-  if (msg.e2eeVersion === 2 || msg.text === "[e2ee2]:") {
+  // True E2EE v2 messages (1:1 and group Sender Keys) are strictly server-blind.
+  if (
+    msg.e2eeVersion === 2 ||
+    msg.text === "[e2ee2]:" ||
+    msg.text === "[e2ee2g]:" ||
+    Boolean(msg.groupEnvelope)
+  ) {
     return "New encrypted message";
   }
 
@@ -220,11 +225,44 @@ export const notifyNewMessage = async ({ message, senderName, room = null, recei
     const msgId = message?._id?.toString?.() || message?._id;
     if (room) {
       const title = `${room.name || "Group"} • ${senderName || "Someone"}`;
-      // senderId may be populated object or raw id
       const senderIdStr = message?.senderId?._id?.toString?.() || message?.senderId?.toString?.();
       const targets = (room.members || [])
         .map((m) => m?._id?.toString?.() || m?.toString?.() || m)
         .filter((id) => typeof id === "string" && id && id !== senderIdStr);
+
+      if (message?.text === "[e2ee2g]:" || message?.groupEnvelope) {
+        const senderKeyDoc = message?.senderDeviceId
+          ? await DeviceKey.findOne({ userId: senderIdStr, deviceId: message.senderDeviceId }).select("signPublicKeySpki").lean()
+          : null;
+        const gEnvJson = message?.groupEnvelope ? JSON.stringify(message.groupEnvelope) : "";
+        const dataBase = {
+          type: "message",
+          e2eeV: "2g",
+          chatType: "room",
+          chatId: room._id?.toString?.() || String(room._id || ""),
+          messageId: String(msgId || ""),
+          clientMsgId: String(message?.clientMsgId || ""),
+          keyEpoch: String(message?.keyEpoch || 1),
+          senderId: String(senderIdStr || ""),
+          senderDeviceId: String(message?.senderDeviceId || ""),
+          senderSignKey: senderKeyDoc?.signPublicKeySpki || "",
+          senderName: senderName || "Someone",
+          ...(gEnvJson && Buffer.byteLength(gEnvJson, "utf8") <= 2800 && senderKeyDoc?.signPublicKeySpki
+            ? { gEnv: gEnvJson }
+            : {}),
+        };
+        await Promise.all(
+          targets.map((id) =>
+            notifyUser(id, {
+              title,
+              body: "New encrypted message",
+              data: dataBase,
+            })
+          )
+        );
+        return;
+      }
+
       console.log(`[Notify] Sending group push notification to ${targets.length} members for room ${room._id}`);
       await Promise.all(
         targets.map((id) =>

@@ -6,6 +6,9 @@ import {
   getMyDeviceKeys,
   getUserDeviceKeys,
   revokeDeviceKey,
+  getGroupMemberKeys,
+  distributeGroupSenderKey,
+  getMyGroupSenderKeys,
 } from "../controllers/keys.controller.js";
 
 const router = express.Router();
@@ -22,5 +25,8 @@ router.post("/device", registerDeviceKey);
 router.get("/me", getMyDeviceKeys);
 router.get("/user/:userId", getUserDeviceKeys);
 router.delete("/device/:deviceId", revokeDeviceKey);
+router.get("/group/:roomId/members", getGroupMemberKeys);
+router.post("/group/:roomId/distribute", distributeGroupSenderKey);
+router.get("/group/:roomId/me", getMyGroupSenderKeys);
 
 export default router;

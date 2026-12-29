@@ -4,7 +4,10 @@ import fs from "node:fs";
 import vm from "node:vm";
 import {
   generateDeviceIdentity,
+  generateSenderKey,
   encryptEnvelopeForDevice,
+  encryptGroupPayload,
+  packJsonEnvelopePayload,
 } from "../src/lib/e2eeV2.js";
 
 function loadSwHelper() {
@@ -128,4 +131,39 @@ test("sw helper falls back on tampered signature, wrong device, or missing key/e
     ),
     "Plain group msg"
   );
+});
+
+test("sw helper decrypts group Sender Key v2g push and formats encrypted media labels", async () => {
+  const sw = loadSwHelper();
+  const alice = await generateDeviceIdentity({ deviceId: "alice_g", preKeyId: "pk_ag" });
+  const senderKeyB64u = generateSenderKey();
+  const gEnv = await encryptGroupPayload({
+    plaintext: packJsonEnvelopePayload({ text: "", media: { kind: "file", name: "budget.xlsx" } }),
+    senderKeyB64u,
+    messageClientId: "g_push_1",
+    roomId: "room_99",
+    keyEpoch: 3,
+    senderId: "u_alice",
+    senderDeviceId: alice.deviceId,
+    senderSignPrivateKey: alice.signKeyPair.privateKey,
+  });
+
+  const label = await sw.resolveV2PushBody(
+    {
+      title: "Team • Alice",
+      body: "New encrypted message",
+      data: {
+        e2eeV: "2g",
+        chatId: "room_99",
+        keyEpoch: "3",
+        senderId: "u_alice",
+        senderDeviceId: alice.deviceId,
+        senderSignKey: alice.signPublicKeySpki,
+        clientMsgId: "g_push_1",
+        gEnv: JSON.stringify(gEnv),
+      },
+    },
+    { loadSenderKey: async () => senderKeyB64u }
+  );
+  assert.equal(label, "📎 budget.xlsx");
 });

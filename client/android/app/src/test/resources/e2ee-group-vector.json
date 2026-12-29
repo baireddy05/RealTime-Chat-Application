@@ -1,0 +1,15 @@
+{
+  "plaintext": "Encrypted group hello! 🔒🎉",
+  "senderKeyB64u": "NER2b25ekB1YS-KWHTdmn2fc4YdwVOcG3fYo3rHoPDg",
+  "messageClientId": "gmsg_1",
+  "roomId": "room_123",
+  "keyEpoch": 2,
+  "senderId": "u_alice",
+  "senderDeviceId": "alice_g_dev",
+  "senderSignPublicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7ybSpucudLcd6ZpHkst-CcM7zgyx4rw3HPfRdh96EXF9O0Yt7t_RdeBZO3G7_l9tZ3D9q7-Cuo1Haf8lLKF8XA",
+  "groupEnvelope": {
+    "iv": "BwcHBwcHBwcHBwcH",
+    "ct": "1a-M8rkA4KSQ671MlyAmh-yM1Q_BiRYCe51uB4cdyA_u9FtRWV4Qg3_cDbbf9PQ",
+    "sig": "NfpG-tVfWLOkHyyQRXzwyvzUFbW0BthaJBJS8KMT6curBzXYm8yP_6LTmVJQ8OHgYR8OCZ81Q4JZ4nP0lmW3hQ"
+  }
+}

@@ -184,6 +184,55 @@ router.post("/document", protectRoute, documentUploadLimiter, (req, res) => {
   });
 });
 
+// Upload an opaque client-side AES-256-GCM encrypted media/document blob.
+// No original filename, real MIME type, or readable bytes are ever stored.
+router.post("/encrypted-blob", protectRoute, documentUploadLimiter, (req, res) => {
+  uploadDoc.single("file")(req, res, async (err) => {
+    try {
+      if (err) {
+        if (err.code === "LIMIT_FILE_SIZE") {
+          return res.status(413).json({ error: "Encrypted blob too large (50MB max)" });
+        }
+        return res.status(400).json({ error: "Invalid upload" });
+      }
+      if (!req.file || !req.file.buffer?.length) {
+        return res.status(400).json({ error: "No file received" });
+      }
+
+      const filename = `${Date.now()}-${crypto.randomUUID().slice(0, 12)}.bin`;
+      const uploadStream = bucket().openUploadStream(filename, {
+        contentType: "application/octet-stream",
+        metadata: {
+          contentType: "application/octet-stream",
+          owner: req.user._id.toString(),
+          size: req.file.size,
+          encrypted: true,
+          uploadedAt: new Date(),
+        },
+      });
+
+      uploadStream.on("error", (streamErr) => {
+        console.log("Error storing encrypted blob", streamErr.message);
+        if (!res.headersSent) res.status(500).json({ error: "Failed to store encrypted blob" });
+      });
+      uploadStream.on("finish", () => {
+        const fileId = uploadStream.id.toString();
+        const base = `${req.protocol}://${req.get("host")}`;
+        res.status(201).json({
+          fileId,
+          url: `${base}/api/upload/file/${fileId}`,
+          size: req.file.size,
+          encrypted: true,
+        });
+      });
+      uploadStream.end(req.file.buffer);
+    } catch (error) {
+      console.log("Error in encrypted blob upload controller", error.message);
+      if (!res.headersSent) res.status(500).json({ error: "Internal server error" });
+    }
+  });
+});
+
 // Stream a stored document back as an attachment. Only participants of a
 // conversation containing the file may download it.
 router.get("/file/:id", protectRoute, async (req, res) => {
@@ -208,7 +257,13 @@ router.get("/file/:id", protectRoute, async (req, res) => {
         isDeleted: { $ne: true },
         hiddenFor: { $ne: myId },
         $and: [
-          { $or: [{ "file.fileId": id }, { "file.url": { $regex: "/" + id + "$" } }] },
+          {
+            $or: [
+              { "file.fileId": id },
+              { "encryptedMedia.fileId": id },
+              { "file.url": { $regex: "/" + id + "$" } },
+            ],
+          },
           { $or: [{ roomId: { $in: rooms } }, { roomId: null, senderId: myId }, { roomId: null, receiverId: myId }] },
         ],
       });
@@ -217,15 +272,22 @@ router.get("/file/:id", protectRoute, async (req, res) => {
       return res.status(403).json({ error: "You don't have access to this file" });
     }
 
-    const originalName = files.metadata?.originalName || "document";
-    const safeName = originalName.replace(/[\r\n"\\/<>:|?*]/g, "_");
-    const asciiName = safeName.replace(/[^\x20-\x7E]/g, "_") || "document";
-    res.setHeader("Content-Type", files.metadata?.contentType || files.contentType || "application/octet-stream");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(safeName)}`
-    );
-    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (files.metadata?.encrypted) {
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader("Cache-Control", "private, max-age=86400");
+      res.setHeader("Content-Disposition", 'attachment; filename="blob.bin"');
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    } else {
+      const originalName = files.metadata?.originalName || "document";
+      const safeName = originalName.replace(/[\r\n"\\/<>:|?*]/g, "_");
+      const asciiName = safeName.replace(/[^\x20-\x7E]/g, "_") || "document";
+      res.setHeader("Content-Type", files.metadata?.contentType || files.contentType || "application/octet-stream");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(safeName)}`
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    }
 
     const downloadStream = bucket().openDownloadStream(new mongoose.Types.ObjectId(id));
     downloadStream.on("error", () => {

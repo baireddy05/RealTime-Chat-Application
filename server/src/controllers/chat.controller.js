@@ -1,6 +1,7 @@
 import Message from "../models/Message.model.js";
 import User from "../models/User.model.js";
 import Room from "../models/Room.model.js";
+import SenderKeyBundle from "../models/SenderKeyBundle.model.js";
 import Reminder from "../models/Reminder.model.js";
 import Event from "../models/Event.model.js";
 import Task from "../models/Task.model.js";
@@ -10,8 +11,47 @@ import { availableNow, visibleMessage, visibleReminders } from "../lib/messageVi
 import { io } from "../lib/socket.js";
 import { notifyNewMessage } from "../lib/notify.js";
 
+// Validate E2EE v2 DM envelopes once so sendMessage and editMessage share identical checks.
+export function validateV2DmEnvelopes({ clientMsgId, senderDeviceId, envelopes }) {
+  if (!Array.isArray(envelopes) || envelopes.length === 0 || envelopes.length > 24) {
+    return { error: "Invalid E2EE v2 envelopes" };
+  }
+  if (typeof clientMsgId !== "string" || !clientMsgId || clientMsgId.length > 128) {
+    return { error: "Invalid clientMsgId for E2EE v2" };
+  }
+  if (typeof senderDeviceId !== "string" || !senderDeviceId || senderDeviceId.length > 128) {
+    return { error: "Invalid senderDeviceId for E2EE v2" };
+  }
+  const cleanEnvelopes = [];
+  for (const env of envelopes) {
+    if (
+      !env ||
+      typeof env.deviceId !== "string" ||
+      typeof env.preKeyId !== "string" ||
+      typeof env.epk !== "string" ||
+      typeof env.salt !== "string" ||
+      typeof env.iv !== "string" ||
+      typeof env.ct !== "string" ||
+      typeof env.sig !== "string" ||
+      env.ct.length > 16384
+    ) {
+      return { error: "Malformed E2EE v2 envelope" };
+    }
+    cleanEnvelopes.push({
+      deviceId: env.deviceId.slice(0, 128),
+      preKeyId: env.preKeyId.slice(0, 128),
+      epk: env.epk.slice(0, 512),
+      salt: env.salt.slice(0, 128),
+      iv: env.iv.slice(0, 64),
+      ct: env.ct,
+      sig: env.sig.slice(0, 256),
+    });
+  }
+  return { cleanEnvelopes, clientMsgId, senderDeviceId };
+}
+
 export const LAST_MESSAGE_SELECT =
-  "text image isSticker file audio videoNote location poll contact createdAt senderId receiverId isDeleted isEdited isEncrypted e2eeVersion clientMsgId senderDeviceId envelopes viewOnce viewedOnceBy deliveries reads readBy";
+  "text image isSticker file audio videoNote location poll contact createdAt senderId receiverId isDeleted isEdited isEncrypted e2eeVersion clientMsgId senderDeviceId envelopes keyEpoch groupEnvelope encryptedMedia viewOnce viewedOnceBy deliveries reads readBy";
 
 import { getRoomRole, serializePublicRoom } from "../lib/roomRole.js";
 
@@ -95,6 +135,9 @@ export const getUsersForSidebar = async (req, res) => {
           clientMsgId: { $first: "$clientMsgId" },
           senderDeviceId: { $first: "$senderDeviceId" },
           envelopes: { $first: "$envelopes" },
+          keyEpoch: { $first: "$keyEpoch" },
+          groupEnvelope: { $first: "$groupEnvelope" },
+          encryptedMedia: { $first: "$encryptedMedia" },
           viewOnce: { $first: "$viewOnce" },
           viewedOnceBy: { $first: "$viewedOnceBy" },
           deliveries: { $first: "$deliveries" },
@@ -124,6 +167,9 @@ export const getUsersForSidebar = async (req, res) => {
           clientMsgId: 1,
           senderDeviceId: 1,
           envelopes: 1,
+          keyEpoch: 1,
+          groupEnvelope: 1,
+          encryptedMedia: 1,
           viewOnce: 1,
           viewedOnceBy: 1,
           deliveries: 1,
@@ -213,6 +259,9 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           clientMsgId: { $first: "$clientMsgId" },
           senderDeviceId: { $first: "$senderDeviceId" },
           envelopes: { $first: "$envelopes" },
+          keyEpoch: { $first: "$keyEpoch" },
+          groupEnvelope: { $first: "$groupEnvelope" },
+          encryptedMedia: { $first: "$encryptedMedia" },
           viewOnce: { $first: "$viewOnce" },
           viewedOnceBy: { $first: "$viewedOnceBy" },
           deliveries: { $first: "$deliveries" },
@@ -249,6 +298,9 @@ const fetchRoomsWithMeta = async (loggedInUserId, extraFilter = {}) => {
           clientMsgId: 1,
           senderDeviceId: 1,
           envelopes: 1,
+          keyEpoch: 1,
+          groupEnvelope: 1,
+          encryptedMedia: 1,
           viewOnce: 1,
           viewedOnceBy: 1,
           deliveries: 1,
@@ -524,6 +576,9 @@ export const sendMessage = async (req, res) => {
       clientMsgId,
       senderDeviceId,
       envelopes,
+      keyEpoch,
+      groupEnvelope,
+      encryptedMedia,
       isSticker,
       poll,
       isWhisper,
@@ -711,11 +766,50 @@ export const sendMessage = async (req, res) => {
         resolvedAnnouncement = true;
       }
 
-      // Room message
+      const cleanEncMedia =
+        encryptedMedia && typeof encryptedMedia === "object" && encryptedMedia.fileId && mongoose.Types.ObjectId.isValid(encryptedMedia.fileId)
+          ? {
+              fileId: String(encryptedMedia.fileId),
+              url: typeof encryptedMedia.url === "string" ? encryptedMedia.url.slice(0, 512) : "",
+              size: Number(encryptedMedia.size) || 0,
+              kind: typeof encryptedMedia.kind === "string" ? encryptedMedia.kind.slice(0, 32) : "file",
+            }
+          : undefined;
+
+      // Room message (supports true E2EE v2 group sender keys `[e2ee2g]:`)
+      const isGroupV2 = Number(e2eeVersion) === 2 && !room.isChannel && groupEnvelope;
+      let roomText = text;
+      let roomEncrypted = Boolean(isEncrypted);
+      let cleanGroupEnv = undefined;
+      let resolvedEpoch = null;
+      if (isGroupV2) {
+        if (
+          typeof clientMsgId !== "string" ||
+          !clientMsgId ||
+          typeof senderDeviceId !== "string" ||
+          !senderDeviceId ||
+          !Number.isInteger(Number(keyEpoch)) ||
+          typeof groupEnvelope.iv !== "string" ||
+          typeof groupEnvelope.ct !== "string" ||
+          typeof groupEnvelope.sig !== "string" ||
+          groupEnvelope.ct.length > 16384
+        ) {
+          return res.status(400).json({ error: "Malformed group E2EE envelope" });
+        }
+        roomText = "[e2ee2g]:";
+        roomEncrypted = true;
+        resolvedEpoch = Number(keyEpoch);
+        cleanGroupEnv = {
+          iv: groupEnvelope.iv.slice(0, 64),
+          ct: groupEnvelope.ct,
+          sig: groupEnvelope.sig.slice(0, 256),
+        };
+      }
+
       newMessage = new Message({
         senderId,
         roomId,
-        text,
+        text: roomText,
         image,
         audio,
         file,
@@ -727,7 +821,13 @@ export const sendMessage = async (req, res) => {
         isScheduled,
         linkPreview: resolvedPreview,
         parentMessageId: parentMessageId || null,
-        isEncrypted: Boolean(isEncrypted),
+        isEncrypted: roomEncrypted,
+        e2eeVersion: isGroupV2 ? 2 : 1,
+        clientMsgId: isGroupV2 ? clientMsgId : null,
+        senderDeviceId: isGroupV2 ? senderDeviceId : null,
+        keyEpoch: resolvedEpoch,
+        groupEnvelope: cleanGroupEnv,
+        encryptedMedia: cleanEncMedia,
         isSticker: Boolean(isSticker),
         poll: poll || null,
         isWhisper: Boolean(isWhisper),
@@ -761,40 +861,11 @@ export const sendMessage = async (req, res) => {
       let dmText = text;
       let dmEncrypted = Boolean(isEncrypted);
       if (isV2) {
-        if (!Array.isArray(envelopes) || envelopes.length === 0 || envelopes.length > 24) {
-          return res.status(400).json({ error: "Invalid E2EE v2 envelopes" });
+        const check = validateV2DmEnvelopes({ clientMsgId, senderDeviceId, envelopes });
+        if (check.error) {
+          return res.status(400).json({ error: check.error });
         }
-        if (typeof clientMsgId !== "string" || !clientMsgId || clientMsgId.length > 128) {
-          return res.status(400).json({ error: "Invalid clientMsgId for E2EE v2" });
-        }
-        if (typeof senderDeviceId !== "string" || !senderDeviceId || senderDeviceId.length > 128) {
-          return res.status(400).json({ error: "Invalid senderDeviceId for E2EE v2" });
-        }
-        cleanEnvelopes = [];
-        for (const env of envelopes) {
-          if (
-            !env ||
-            typeof env.deviceId !== "string" ||
-            typeof env.preKeyId !== "string" ||
-            typeof env.epk !== "string" ||
-            typeof env.salt !== "string" ||
-            typeof env.iv !== "string" ||
-            typeof env.ct !== "string" ||
-            typeof env.sig !== "string" ||
-            env.ct.length > 16384
-          ) {
-            return res.status(400).json({ error: "Malformed E2EE v2 envelope" });
-          }
-          cleanEnvelopes.push({
-            deviceId: env.deviceId.slice(0, 128),
-            preKeyId: env.preKeyId.slice(0, 128),
-            epk: env.epk.slice(0, 512),
-            salt: env.salt.slice(0, 128),
-            iv: env.iv.slice(0, 64),
-            ct: env.ct,
-            sig: env.sig.slice(0, 256),
-          });
-        }
+        cleanEnvelopes = check.cleanEnvelopes;
         dmText = "[e2ee2]:";
         dmEncrypted = true;
       }
@@ -819,6 +890,15 @@ export const sendMessage = async (req, res) => {
         clientMsgId: isV2 ? clientMsgId : null,
         senderDeviceId: isV2 ? senderDeviceId : null,
         envelopes: cleanEnvelopes,
+        encryptedMedia:
+          encryptedMedia && typeof encryptedMedia === "object" && encryptedMedia.fileId && mongoose.Types.ObjectId.isValid(encryptedMedia.fileId)
+            ? {
+                fileId: String(encryptedMedia.fileId),
+                url: typeof encryptedMedia.url === "string" ? encryptedMedia.url.slice(0, 512) : "",
+                size: Number(encryptedMedia.size) || 0,
+                kind: typeof encryptedMedia.kind === "string" ? encryptedMedia.kind.slice(0, 32) : "file",
+              }
+            : undefined,
         isSticker: Boolean(isSticker),
         poll: poll || null,
         isWhisper: Boolean(isWhisper),
@@ -1442,17 +1522,20 @@ export const scrubViewOnce = (docs, viewerId) =>
 export const editMessage = async (req, res) => {
   try {
     const { messageId } = req.params;
-    const { text } = req.body || {};
+    const { text, e2eeVersion, clientMsgId, senderDeviceId, envelopes } = req.body || {};
     const userId = req.user._id;
     if (!mongoose.Types.ObjectId.isValid(messageId)) {
       return res.status(400).json({ error: "Invalid message id" });
     }
 
-    if (!text || typeof text !== "string" || !text.trim()) {
-      return res.status(400).json({ error: "Text is required to edit message" });
-    }
-    if (text.trim().length > 8000) {
-      return res.status(400).json({ error: "Edited text too long (max 8000 chars)" });
+    const isV2Edit = Number(e2eeVersion) === 2;
+    if (!isV2Edit) {
+      if (!text || typeof text !== "string" || !text.trim()) {
+        return res.status(400).json({ error: "Text is required to edit message" });
+      }
+      if (text.trim().length > 8000) {
+        return res.status(400).json({ error: "Edited text too long (max 8000 chars)" });
+      }
     }
 
     const message = await Message.findById(messageId);
@@ -1469,7 +1552,22 @@ export const editMessage = async (req, res) => {
       return res.status(400).json({ error: "Cannot edit a deleted message" });
     }
 
-    message.text = text.trim();
+    if (isV2Edit && !message.roomId) {
+      const check = validateV2DmEnvelopes({ clientMsgId, senderDeviceId, envelopes });
+      if (check.error) {
+        return res.status(400).json({ error: check.error });
+      }
+      message.text = "[e2ee2]:";
+      message.isEncrypted = true;
+      message.e2eeVersion = 2;
+      message.clientMsgId = check.clientMsgId;
+      message.senderDeviceId = check.senderDeviceId;
+      message.envelopes = check.cleanEnvelopes;
+    } else if (isV2Edit && message.roomId) {
+      return res.status(400).json({ error: "Use group sender keys for room edits" });
+    } else {
+      message.text = text.trim();
+    }
     message.isEdited = true;
     await message.save();
     await message.populate("senderId", "username profilePic");
@@ -1478,6 +1576,11 @@ export const editMessage = async (req, res) => {
       messageId: message._id,
       text: message.text,
       isEdited: message.isEdited,
+      isEncrypted: message.isEncrypted,
+      e2eeVersion: message.e2eeVersion,
+      clientMsgId: message.clientMsgId,
+      senderDeviceId: message.senderDeviceId,
+      envelopes: message.envelopes,
       roomId: message.roomId,
       senderId: message.senderId,
       receiverId: message.receiverId,
@@ -1811,8 +1914,13 @@ export const kickRoomMember = async (req, res) => {
     room.members = room.members.filter((m) => m.toString() !== userId.toString());
     room.admins = (room.admins || []).filter((a) => a.toString() !== userId.toString());
     room.followers = (room.followers || []).filter((f) => f.toString() !== userId.toString());
+    room.keyEpoch = (room.keyEpoch || 1) + 1;
 
     await room.save();
+    await SenderKeyBundle.deleteMany({
+      roomId: room._id,
+      $or: [{ senderId: userId }, { recipientUserId: userId }],
+    });
     await room.populate([
       { path: "members", select: "username profilePic status" },
       { path: "createdBy", select: "username profilePic" },
@@ -1822,6 +1930,10 @@ export const kickRoomMember = async (req, res) => {
     // The removed member is passed explicitly so their other tabs/devices
     // drop the group too (they are no longer in room.members).
     io.in(userId.toString()).socketsLeave(roomId.toString());
+    io.to(roomId.toString()).emit("roomKeyEpochRotated", {
+      roomId: roomId.toString(),
+      keyEpoch: room.keyEpoch,
+    });
     emitRoomUpdated(room, [userId]);
 
     res.status(200).json({ success: true, room });
@@ -2096,16 +2208,25 @@ export const leaveRoom = async (req, res) => {
       update = {
         $pull: { members: myId, followers: myId },
         $set: { createdBy: newCreator, admins: [...adminsSet] },
+        $inc: { keyEpoch: 1 },
       };
     } else {
-      update = { $pull: { members: myId, admins: myId, followers: myId } };
+      update = { $pull: { members: myId, admins: myId, followers: myId }, $inc: { keyEpoch: 1 } };
     }
     const updated = await Room.findByIdAndUpdate(roomId, update, { returnDocument: "after" });
+    await SenderKeyBundle.deleteMany({
+      roomId,
+      $or: [{ senderId: myId }, { recipientUserId: myId }],
+    });
     await updated.populate("members", "username profilePic status");
     await updated.populate("createdBy", "username profilePic");
     await updated.populate("admins", "username profilePic");
 
     io.in(myId.toString()).socketsLeave(roomId.toString());
+    io.to(roomId.toString()).emit("roomKeyEpochRotated", {
+      roomId: roomId.toString(),
+      keyEpoch: updated.keyEpoch || 1,
+    });
     emitRoomUpdated(updated, [myId]);
 
     res.status(200).json({ success: true, room: serializePublicRoom(updated), transferredTo: newCreator });

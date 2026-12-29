@@ -3,6 +3,7 @@
 // Identical wire format across WebCrypto, Service Worker, and Android Java E2eeCrypto.java.
 
 export const E2EE_V2_SENTINEL = "[e2ee2]:";
+export const E2EE_GROUP_SENTINEL = "[e2ee2g]:";
 export const E2EE_V2_VERSION = 2;
 
 const te = new TextEncoder();
@@ -32,8 +33,133 @@ export function fromBase64Url(str) {
 }
 
 export function isV2EncryptedMessage(msgOrText) {
-  if (typeof msgOrText === "string") return msgOrText === E2EE_V2_SENTINEL || msgOrText.startsWith(E2EE_V2_SENTINEL);
-  return Boolean(msgOrText && (msgOrText.e2eeVersion === E2EE_V2_VERSION || msgOrText.text === E2EE_V2_SENTINEL));
+  if (typeof msgOrText === "string") {
+    return (
+      msgOrText === E2EE_V2_SENTINEL ||
+      msgOrText.startsWith(E2EE_V2_SENTINEL) ||
+      msgOrText === E2EE_GROUP_SENTINEL ||
+      msgOrText.startsWith(E2EE_GROUP_SENTINEL)
+    );
+  }
+  return Boolean(
+    msgOrText &&
+      (msgOrText.e2eeVersion === E2EE_V2_VERSION ||
+        msgOrText.text === E2EE_V2_SENTINEL ||
+        msgOrText.text === E2EE_GROUP_SENTINEL ||
+        msgOrText.groupEnvelope)
+  );
+}
+
+export function isV2GroupMessage(msgOrText) {
+  if (typeof msgOrText === "string") {
+    return msgOrText === E2EE_GROUP_SENTINEL || msgOrText.startsWith(E2EE_GROUP_SENTINEL);
+  }
+  return Boolean(msgOrText && (msgOrText.text === E2EE_GROUP_SENTINEL || msgOrText.groupEnvelope));
+}
+
+export function generateSenderKey() {
+  return toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(32)));
+}
+
+export function buildGroupAadString({ messageClientId, roomId, keyEpoch, senderId, senderDeviceId }) {
+  return `g2|${messageClientId}|${roomId}|${keyEpoch}|${senderId}|${senderDeviceId}`;
+}
+
+export async function encryptGroupPayload({
+  plaintext,
+  senderKeyB64u,
+  messageClientId,
+  roomId,
+  keyEpoch,
+  senderId,
+  senderDeviceId,
+  senderSignPrivateKey,
+  ivBytes = null,
+}) {
+  if (typeof plaintext !== "string") throw new Error("Plaintext must be a string");
+  if (!senderKeyB64u || !messageClientId || !roomId || !keyEpoch || !senderId || !senderDeviceId) {
+    throw new Error("Missing group envelope parameters");
+  }
+  const subtle = getSubtle();
+  const aesKey = await subtle.importKey("raw", fromBase64Url(senderKeyB64u), { name: "AES-GCM" }, false, ["encrypt"]);
+  const iv = ivBytes || globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const aadString = buildGroupAadString({ messageClientId, roomId, keyEpoch, senderId, senderDeviceId });
+  const cipherBuf = await subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: te.encode(aadString), tagLength: 128 },
+    aesKey,
+    te.encode(plaintext)
+  );
+  const ivB64 = toBase64Url(iv);
+  const ctB64 = toBase64Url(cipherBuf);
+  const sigInput = te.encode(`${ivB64}.${ctB64}.${aadString}`);
+  const sigBuf = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, senderSignPrivateKey, sigInput);
+  return { iv: ivB64, ct: ctB64, sig: toBase64Url(sigBuf) };
+}
+
+export async function decryptGroupPayload({
+  groupEnvelope,
+  senderKeyB64u,
+  messageClientId,
+  roomId,
+  keyEpoch,
+  senderId,
+  senderDeviceId,
+  senderSignPublicKeySpki,
+}) {
+  if (!groupEnvelope?.iv || !groupEnvelope?.ct || !groupEnvelope?.sig) {
+    throw new Error("Incomplete group envelope");
+  }
+  if (!senderKeyB64u || !senderSignPublicKeySpki) {
+    throw new Error("Missing sender key or signing key");
+  }
+  const subtle = getSubtle();
+  const aadString = buildGroupAadString({ messageClientId, roomId, keyEpoch, senderId, senderDeviceId });
+  const senderSignPub = await importEcdsaPublicKeySpki(senderSignPublicKeySpki);
+  const sigInput = te.encode(`${groupEnvelope.iv}.${groupEnvelope.ct}.${aadString}`);
+  const sigOk = await subtle.verify(
+    { name: "ECDSA", hash: "SHA-256" },
+    senderSignPub,
+    fromBase64Url(groupEnvelope.sig),
+    sigInput
+  );
+  if (!sigOk) throw new Error("Invalid group envelope signature");
+  const aesKey = await subtle.importKey("raw", fromBase64Url(senderKeyB64u), { name: "AES-GCM" }, false, ["decrypt"]);
+  const plainBuf = await subtle.decrypt(
+    { name: "AES-GCM", iv: fromBase64Url(groupEnvelope.iv), additionalData: te.encode(aadString), tagLength: 128 },
+    aesKey,
+    fromBase64Url(groupEnvelope.ct)
+  );
+  return td.decode(plainBuf);
+}
+
+export function packJsonEnvelopePayload({ text = "", media = null }) {
+  if (!media) return text;
+  return JSON.stringify({ _p: 1, t: text || "", m: media });
+}
+
+export function unpackEnvelopePayload(plaintext) {
+  if (typeof plaintext !== "string" || !plaintext.startsWith('{"_p":1,')) {
+    return { text: plaintext, media: null };
+  }
+  try {
+    const parsed = JSON.parse(plaintext);
+    if (parsed && parsed._p === 1 && parsed.m && typeof parsed.m === "object") {
+      return { text: typeof parsed.t === "string" ? parsed.t : "", media: parsed.m };
+    }
+  } catch {}
+  return { text: plaintext, media: null };
+}
+
+export function formatMediaNotificationLabel(media) {
+  if (!media || typeof media !== "object") return "New encrypted message";
+  const k = media.kind || "";
+  if (k === "sticker") return "⭐ Sticker";
+  if (k === "gif") return "🎞️ GIF";
+  if (k === "image") return "📷 Photo";
+  if (k === "audio") return "🎤 Voice message";
+  if (k === "videoNote") return "🎬 Video message";
+  if (k === "file") return `📎 ${media.name || "File"}`;
+  return "New encrypted message";
 }
 
 export function buildInfoString({ senderId, receiverId, targetDeviceId, preKeyId }) {

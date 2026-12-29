@@ -19,6 +19,7 @@ import { fileKind } from "../lib/mediaViewer";
 import { isGifUrl, isStickerUrl, imageSnippet } from "../lib/attachments";
 import { useChatStore } from "../store/useChatStore";
 import { triggerHaptic } from "../lib/haptics";
+import { useDecryptedMedia } from "../hooks/useDecryptedMedia";
 
 const SUPPORTED_TRANSLATION_LANGUAGES = [
   { code: "en", name: "English", flag: "🇺🇸" },
@@ -326,7 +327,8 @@ const MessageBubble = memo(({
   };
 
   // Shadow the message prop so we can view the local copy while holding
-  const message = isViewingWhisper && whisperContent ? { ...msgProp, ...whisperContent } : msgProp;
+  const resolvedBase = isViewingWhisper && whisperContent ? { ...msgProp, ...whisperContent } : msgProp;
+  const message = useDecryptedMedia(resolvedBase);
 
   const myId = authUser?._id;
   const senderRaw = message.senderId?._id || message.senderId;

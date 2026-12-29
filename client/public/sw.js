@@ -182,7 +182,7 @@ self.addEventListener("push", (event) => {
   }
 
   const isCall = data?.data?.type === "call" || data?.type === "call";
-  const isV2 = String(data?.data?.e2eeV) === "2";
+  const isV2 = String(data?.data?.e2eeV) === "2" || String(data?.data?.e2eeV) === "2g";
   const tag = isCall
     ? `pulse-call-${data?.data?.callerId || data?.callerId || "unknown"}`
     : `pulse-chat-${data?.data?.chatType || "dm"}-${data?.data?.chatId || "unknown"}`;

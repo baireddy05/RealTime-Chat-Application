@@ -7,9 +7,10 @@ import {
 } from "./e2eeV2.js";
 
 export const E2EE_IDB_NAME = "pulse-e2ee-v2";
-export const E2EE_IDB_VERSION = 1;
+export const E2EE_IDB_VERSION = 2;
 const STORE_META = "meta";
 const STORE_KEYS = "keys";
+const STORE_SENDER_KEYS = "senderKeys";
 const PREKEY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function openDb() {
@@ -23,6 +24,7 @@ function openDb() {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META);
       if (!db.objectStoreNames.contains(STORE_KEYS)) db.createObjectStore(STORE_KEYS);
+      if (!db.objectStoreNames.contains(STORE_SENDER_KEYS)) db.createObjectStore(STORE_SENDER_KEYS);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error("IndexedDB open failed"));
@@ -109,6 +111,35 @@ export async function getPreKeyPrivateKey(preKeyId) {
   const db = await openDb();
   try {
     return (await idbGet(db, STORE_KEYS, `preKey:${preKeyId}`)) || (await idbGet(db, STORE_KEYS, "encPrivate"));
+  } finally {
+    db.close();
+  }
+}
+
+const senderKeyStorageId = ({ roomId, keyEpoch, senderId, senderDeviceId }) =>
+  `${roomId}:${keyEpoch}:${senderId}:${senderDeviceId}`;
+
+export async function saveSenderKey({ roomId, keyEpoch, senderId, senderDeviceId, senderKeyB64u }) {
+  if (!roomId || !keyEpoch || !senderId || !senderDeviceId || !senderKeyB64u) return;
+  const db = await openDb();
+  try {
+    await idbPut(
+      db,
+      STORE_SENDER_KEYS,
+      senderKeyStorageId({ roomId, keyEpoch, senderId, senderDeviceId }),
+      { senderKeyB64u, createdAt: Date.now() }
+    );
+  } finally {
+    db.close();
+  }
+}
+
+export async function getSenderKey({ roomId, keyEpoch, senderId, senderDeviceId }) {
+  if (!roomId || !keyEpoch || !senderId || !senderDeviceId) return null;
+  const db = await openDb();
+  try {
+    const rec = await idbGet(db, STORE_SENDER_KEYS, senderKeyStorageId({ roomId, keyEpoch, senderId, senderDeviceId }));
+    return rec?.senderKeyB64u || null;
   } finally {
     db.close();
   }

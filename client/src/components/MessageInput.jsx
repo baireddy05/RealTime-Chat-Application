@@ -33,6 +33,8 @@ import {
 } from "lucide-react";
 import { axiosInstance } from "../lib/axios";
 import { lazyWithRetry } from "../lib/lazyWithRetry";
+import { canUseV2ForChat } from "../lib/e2eeClient";
+import { encryptBlob, generateEncryptedThumbnail } from "../lib/e2eeMedia";
 import { lazyPanel } from "./lazyPanel";
 const MediaViewer = lazyWithRetry(() => import("./MediaViewer"));
 const GifPicker = lazyWithRetry(() => import("./GifPicker"));
@@ -674,6 +676,42 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       xhr.send(formData);
     });
 
+  const uploadEncryptedBlob = async (fileOrBlob, { kind, name = "", mime = "", isSticker = false }, onProgress) => {
+    const enc = await encryptBlob(fileOrBlob, { name, mime });
+    const thumb = kind === "image" ? await generateEncryptedThumbnail(fileOrBlob) : null;
+    const formData = new FormData();
+    formData.append("file", enc.cipherBlob, "blob.bin");
+    let lastPct = -1;
+    const { data } = await axiosInstance.post("/upload/encrypted-blob", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 120000,
+      onUploadProgress: (ev) => {
+        if (typeof onProgress !== "function" || !ev?.total) return;
+        const pct = Math.min(99, Math.max(1, Math.round((ev.loaded / ev.total) * 100)));
+        if (pct !== lastPct) {
+          lastPct = pct;
+          onProgress(pct);
+        }
+      },
+    });
+    if (!data?.fileId) throw new Error("Encrypted blob upload failed");
+    return {
+      pointer: { fileId: data.fileId, url: data.url, size: data.size, kind },
+      descriptor: {
+        kind,
+        fileId: data.fileId,
+        url: data.url,
+        key: enc.keyB64u,
+        iv: enc.ivB64u,
+        mime: enc.mime,
+        size: enc.size,
+        name: enc.name,
+        ...(isSticker ? { isSticker: true } : {}),
+        ...(thumb ? { thumb } : {}),
+      },
+    };
+  };
+
   const uploadToCloudinary = async (file, onProgress) => {
     try {
       const { data } = await axiosInstance.get("/upload/signature");
@@ -993,20 +1031,36 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
               },
               replyTo: null,
             });
-            const mediaUrl = await uploadAudioToCloudinary(audioBlob, (pct) => {
-              if (tempId) updateOptimisticUpload(tempId, { uploadProgress: pct, uploadPhase: "uploading" });
-            });
-            if (mediaUrl) {
-              const payload = { text: "" };
-              if (isVideo) {
-                payload.videoNote = mediaUrl;
-              } else {
-                payload.audio = mediaUrl;
-              }
-              await sendMessage(payload, tempId ? { existingTempId: tempId } : undefined);
+            const useV2Rec = await canUseV2ForChat(selectedChat);
+            if (useV2Rec) {
+              const kind = isVideo ? "videoNote" : "audio";
+              const encRes = await uploadEncryptedBlob(
+                audioBlob,
+                { kind, name: isVideo ? "video-note.webm" : "voice-note.webm", mime: audioBlob.type || "audio/webm" },
+                (pct) => {
+                  if (tempId) updateOptimisticUpload(tempId, { uploadProgress: pct, uploadPhase: "uploading" });
+                }
+              );
+              await sendMessage(
+                { text: "", encryptedMedia: encRes.pointer, encryptedMediaDescriptor: encRes.descriptor },
+                tempId ? { existingTempId: tempId } : undefined
+              );
             } else {
-              if (tempId) removeOptimisticUpload(tempId);
-              showNotice("Failed to upload recording. Please try again.");
+              const mediaUrl = await uploadAudioToCloudinary(audioBlob, (pct) => {
+                if (tempId) updateOptimisticUpload(tempId, { uploadProgress: pct, uploadPhase: "uploading" });
+              });
+              if (mediaUrl) {
+                const payload = { text: "" };
+                if (isVideo) {
+                  payload.videoNote = mediaUrl;
+                } else {
+                  payload.audio = mediaUrl;
+                }
+                await sendMessage(payload, tempId ? { existingTempId: tempId } : undefined);
+              } else {
+                if (tempId) removeOptimisticUpload(tempId);
+                showNotice("Failed to upload recording. Please try again.");
+              }
             }
           }
         } catch (err) {
@@ -1165,39 +1219,79 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
       });
     }
 
+    let encryptedMediaPointer = null;
+    let encryptedMediaDescriptor = null;
+    const allowV2Media = !scheduledDateIso && !currentViewOnce && (currentImage || currentDoc)
+      ? await canUseV2ForChat(selectedChat)
+      : false;
+
     if (currentImage) {
       setIsUploading(true);
       const finalFile = await compressImage(currentImage.file, isHD);
       if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadPhase: "uploading", uploadProgress: 0 });
-      imageUrl = await uploadToCloudinary(finalFile, (pct) => {
-        if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadProgress: pct, uploadPhase: "uploading" });
-      });
-      setIsUploading(false);
-      if (!imageUrl) {
-        if (uploadTempId) removeOptimisticUpload(uploadTempId);
-        if (!restoreFailedSend()) revokePreviewUrl(currentImage);
-        showNotice("Couldn't upload the photo. Please check your connection and retry.");
-        return;
+      if (allowV2Media) {
+        try {
+          const kind = finalFile.type === "image/gif" ? "gif" : "image";
+          const encRes = await uploadEncryptedBlob(
+            finalFile,
+            { kind, name: finalFile.name || "photo.jpg", mime: finalFile.type || "image/jpeg" },
+            (pct) => {
+              if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadProgress: pct, uploadPhase: "uploading" });
+            }
+          );
+          encryptedMediaPointer = encRes.pointer;
+          encryptedMediaDescriptor = encRes.descriptor;
+        } catch (err) {
+          setIsUploading(false);
+          if (uploadTempId) removeOptimisticUpload(uploadTempId);
+          if (!restoreFailedSend()) revokePreviewUrl(currentImage);
+          showNotice(`Couldn't encrypt & upload photo: ${err?.message || "upload failed"}`);
+          return;
+        }
+      } else {
+        imageUrl = await uploadToCloudinary(finalFile, (pct) => {
+          if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadProgress: pct, uploadPhase: "uploading" });
+        });
+        if (!imageUrl) {
+          setIsUploading(false);
+          if (uploadTempId) removeOptimisticUpload(uploadTempId);
+          if (!restoreFailedSend()) revokePreviewUrl(currentImage);
+          showNotice("Couldn't upload the photo. Please check your connection and retry.");
+          return;
+        }
       }
+      setIsUploading(false);
     }
 
     if (currentDoc) {
       setIsUploading(true);
       try {
         if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadPhase: "uploading", uploadProgress: 0 });
-        const uploaded = await uploadRawFile(currentDoc, (pct) => {
-          if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadProgress: pct, uploadPhase: "uploading" });
-        });
-        const url = typeof uploaded === "string" ? uploaded : uploaded?.url;
-        const fileId = typeof uploaded === "object" ? uploaded?.fileId || null : null;
-        if (!url) throw new Error("upload failed");
-        filePayload = {
-          url,
-          ...(fileId ? { fileId } : {}),
-          name: currentDoc.name,
-          size: currentDoc.size,
-          fileType: currentDoc.type,
-        };
+        if (allowV2Media) {
+          const encRes = await uploadEncryptedBlob(
+            currentDoc.file,
+            { kind: "file", name: currentDoc.name, mime: currentDoc.type || "application/octet-stream" },
+            (pct) => {
+              if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadProgress: pct, uploadPhase: "uploading" });
+            }
+          );
+          encryptedMediaPointer = encRes.pointer;
+          encryptedMediaDescriptor = encRes.descriptor;
+        } else {
+          const uploaded = await uploadRawFile(currentDoc, (pct) => {
+            if (uploadTempId) updateOptimisticUpload(uploadTempId, { uploadProgress: pct, uploadPhase: "uploading" });
+          });
+          const url = typeof uploaded === "string" ? uploaded : uploaded?.url;
+          const fileId = typeof uploaded === "object" ? uploaded?.fileId || null : null;
+          if (!url) throw new Error("upload failed");
+          filePayload = {
+            url,
+            ...(fileId ? { fileId } : {}),
+            name: currentDoc.name,
+            size: currentDoc.size,
+            fileType: currentDoc.type,
+          };
+        }
       } catch (err) {
         setIsUploading(false);
         if (uploadTempId) removeOptimisticUpload(uploadTempId);
@@ -1214,6 +1308,7 @@ const ChatComposer = ({ droppedFile, onClearDroppedFile }) => {
         image: imageUrl,
         viewOnce: currentViewOnce,
         file: filePayload,
+        ...(encryptedMediaPointer ? { encryptedMedia: encryptedMediaPointer, encryptedMediaDescriptor } : {}),
         scheduledFor: scheduledDateIso,
         replyTo: optimisticReply,
         isWhisper: isWhisperMode,

@@ -5,12 +5,24 @@ import { axiosInstance } from "./axios.js";
 import { PulseBackground } from "./backgroundSync.js";
 import {
   E2EE_V2_SENTINEL,
+  E2EE_GROUP_SENTINEL,
   E2EE_V2_VERSION,
+  isV2GroupMessage,
+  generateSenderKey,
   encryptEnvelopeForDevice,
   decryptEnvelopeForDevice,
+  encryptGroupPayload,
+  decryptGroupPayload,
+  unpackEnvelopePayload,
   computeSafetyNumber,
 } from "./e2eeV2.js";
-import { getOrCreateWebDeviceIdentity, getPreKeyPrivateKey } from "./deviceKeyStore.js";
+import {
+  getOrCreateWebDeviceIdentity,
+  getPreKeyPrivateKey,
+  saveSenderKey,
+  getSenderKey,
+} from "./deviceKeyStore.js";
+import { clearDecryptedMediaCache } from "./e2eeMedia.js";
 
 export const UNLINKED_DEVICE_TEXT = "Sent before this device was linked";
 export const V2_DECRYPT_ERROR_TEXT = "Unable to decrypt message";
@@ -20,6 +32,8 @@ const MAX_PLAIN_CACHE = 1000;
 const MAX_ENVELOPES = 24;
 
 const userDevicesCache = new Map(); // userId -> { devices, fetchedAt }
+const groupEpochCache = new Map(); // roomId -> { keyEpoch, members, fetchedAt }
+const mySenderKeyCache = new Map(); // `${roomId}:${keyEpoch}:${deviceId}` -> { senderKeyB64u, distributedTo: Set }
 const plainCache = new Map(); // `${msgId}:${deviceId}` -> plaintext
 let cachedIdentity = null; // { mode: "native"|"web", deviceId, preKeyId, signPublicKeySpki, encPublicKeySpki, preKeySpki, preKeyExpiresAt, signPrivateKey?, encPrivateKey?, preKeyPrivateKey? }
 let registerInFlight = null;
@@ -52,8 +66,56 @@ function cachePlaintext(key, val) {
 
 export function clearE2eeClientState() {
   userDevicesCache.clear();
+  groupEpochCache.clear();
+  mySenderKeyCache.clear();
   plainCache.clear();
+  clearDecryptedMediaCache();
   registerUserId = null;
+}
+
+export function invalidateRoomSenderKeys(roomId) {
+  if (!roomId) {
+    groupEpochCache.clear();
+    mySenderKeyCache.clear();
+    return;
+  }
+  const prefix = `${String(roomId)}:`;
+  groupEpochCache.delete(String(roomId));
+  for (const k of mySenderKeyCache.keys()) {
+    if (k.startsWith(prefix)) mySenderKeyCache.delete(k);
+  }
+}
+
+export async function canUseV2ForChat(selectedChat) {
+  if (!selectedChat?.id) return false;
+  if (selectedChat.type === "user") {
+    const devs = await getUserDevices(selectedChat.id);
+    return devs.length > 0;
+  }
+  if (selectedChat.type === "room" && !selectedChat.isChannel) {
+    try {
+      const rId = getId(selectedChat.id);
+      let roomMeta = groupEpochCache.get(rId);
+      if (!roomMeta || Date.now() - roomMeta.fetchedAt > 60_000) {
+        const { data } = await axiosInstance.get(`/keys/group/${encodeURIComponent(rId)}/members`);
+        roomMeta = {
+          keyEpoch: data.keyEpoch || 1,
+          isChannel: Boolean(data.isChannel),
+          members: Array.isArray(data.members) ? data.members : [],
+          fetchedAt: Date.now(),
+        };
+        groupEpochCache.set(rId, roomMeta);
+      }
+      return (
+        !roomMeta.isChannel &&
+        roomMeta.members.length > 0 &&
+        roomMeta.members.every((m) => Array.isArray(m.devices) && m.devices.length > 0)
+      );
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 export function invalidateUserDevices(userId) {
@@ -320,10 +382,275 @@ export async function decryptV2MessageDoc(msg, myUserId) {
     if (typeof plaintext !== "string") {
       return { ...msg, decryptedText: V2_DECRYPT_ERROR_TEXT, e2eeFailed: true };
     }
+    const { text: unpackedText, media } = unpackEnvelopePayload(plaintext);
     cachePlaintext(msgKey, plaintext);
-    return { ...msg, decryptedText: plaintext };
+    return { ...msg, decryptedText: unpackedText, ...(media ? { decryptedMedia: media } : {}) };
   } catch (err) {
     console.warn("[E2EE v2] Failed decrypting message:", getId(msg._id), err?.message || err);
+    return { ...msg, decryptedText: V2_DECRYPT_ERROR_TEXT, e2eeFailed: true };
+  }
+}
+
+export async function encryptGroupForSend({ plaintext, messageClientId, roomId, senderId }) {
+  if (!plaintext || !messageClientId || !roomId || !senderId) return null;
+  const rId = getId(roomId);
+  const sId = getId(senderId);
+  const identity = await ensureMyE2eeIdentity();
+  if (!identity?.deviceId) return null;
+
+  let roomMeta = groupEpochCache.get(rId);
+  if (!roomMeta || Date.now() - roomMeta.fetchedAt > 60_000) {
+    try {
+      const { data } = await axiosInstance.get(`/keys/group/${encodeURIComponent(rId)}/members`);
+      roomMeta = {
+        keyEpoch: data.keyEpoch || 1,
+        isChannel: Boolean(data.isChannel),
+        members: Array.isArray(data.members) ? data.members : [],
+        fetchedAt: Date.now(),
+      };
+      groupEpochCache.set(rId, roomMeta);
+    } catch {
+      return null;
+    }
+  }
+  if (roomMeta.isChannel || roomMeta.members.length === 0) return null;
+  // Automatic legacy fallback while any member has 0 published v2 devices.
+  const anyMissing = roomMeta.members.some((m) => !Array.isArray(m.devices) || m.devices.length === 0);
+  if (anyMissing) return null;
+
+  const keyEpoch = roomMeta.keyEpoch;
+  const cacheKey = `${rId}:${keyEpoch}:${identity.deviceId}`;
+  let entry = mySenderKeyCache.get(cacheKey);
+  if (!entry) {
+    const stored = identity.mode === "web"
+      ? await getSenderKey({ roomId: rId, keyEpoch, senderId: sId, senderDeviceId: identity.deviceId })
+      : null;
+    entry = {
+      senderKeyB64u: stored || generateSenderKey(),
+      distributedTo: new Set(),
+    };
+    mySenderKeyCache.set(cacheKey, entry);
+    if (identity.mode === "web") {
+      await saveSenderKey({
+        roomId: rId,
+        keyEpoch,
+        senderId: sId,
+        senderDeviceId: identity.deviceId,
+        senderKeyB64u: entry.senderKeyB64u,
+      }).catch(() => {});
+    } else if (typeof PulseBackground?.saveGroupSenderKey === "function") {
+      await PulseBackground.saveGroupSenderKey({
+        roomId: rId,
+        keyEpoch,
+        senderId: sId,
+        senderDeviceId: identity.deviceId,
+        senderKeyB64u: entry.senderKeyB64u,
+      }).catch(() => {});
+    }
+  }
+
+  // Distribute Sender Key to any member device not yet covered in this epoch.
+  const pendingTargets = [];
+  for (const m of roomMeta.members) {
+    for (const dev of m.devices || []) {
+      if (dev?.deviceId && !entry.distributedTo.has(String(dev.deviceId))) {
+        pendingTargets.push({ recipientUserId: String(m.userId), targetDevice: dev });
+      }
+    }
+  }
+  if (pendingTargets.length > 0) {
+    const bundles = await Promise.all(
+      pendingTargets.map(async ({ recipientUserId, targetDevice }) => ({
+        recipientUserId,
+        recipientDeviceId: String(targetDevice.deviceId),
+        envelope: await encryptForTarget({
+          identity,
+          plaintext: entry.senderKeyB64u,
+          messageClientId: `sk_${rId}_${keyEpoch}_${identity.deviceId}`,
+          senderId: sId,
+          receiverId: recipientUserId,
+          targetDevice,
+        }),
+      }))
+    );
+    await axiosInstance.post(`/keys/group/${encodeURIComponent(rId)}/distribute`, {
+      keyEpoch,
+      senderDeviceId: identity.deviceId,
+      bundles,
+    });
+    for (const { targetDevice } of pendingTargets) {
+      entry.distributedTo.add(String(targetDevice.deviceId));
+    }
+  }
+
+  let groupEnvelope;
+  if (identity.mode === "native" && typeof PulseBackground?.encryptGroupEnvelope === "function") {
+    groupEnvelope = await PulseBackground.encryptGroupEnvelope({
+      plaintext,
+      senderKeyB64u: entry.senderKeyB64u,
+      messageClientId,
+      roomId: rId,
+      keyEpoch,
+      senderId: sId,
+    });
+  } else {
+    groupEnvelope = await encryptGroupPayload({
+      plaintext,
+      senderKeyB64u: entry.senderKeyB64u,
+      messageClientId,
+      roomId: rId,
+      keyEpoch,
+      senderId: sId,
+      senderDeviceId: identity.deviceId,
+      senderSignPrivateKey: identity.signPrivateKey,
+    });
+  }
+
+  return {
+    text: E2EE_GROUP_SENTINEL,
+    isEncrypted: true,
+    e2eeVersion: E2EE_V2_VERSION,
+    keyEpoch,
+    clientMsgId: messageClientId,
+    senderDeviceId: identity.deviceId,
+    groupEnvelope,
+  };
+}
+
+export async function decryptV2GroupMessageDoc(msg, myUserId) {
+  if (!isV2GroupMessage(msg)) return msg;
+  if (msg.decryptedText && !msg.e2eeUnlinked && !msg.e2eeFailed) return msg;
+  try {
+    const identity = await ensureMyE2eeIdentity();
+    const myDeviceId = identity?.deviceId;
+    const rId = getId(msg.roomId);
+    const sId = getId(msg.senderId);
+    const keyEpoch = Number(msg.keyEpoch) || 1;
+    const senderDeviceId = String(msg.senderDeviceId || "");
+    const messageClientId = String(msg.clientMsgId || "");
+    if (!myDeviceId || !rId || !sId || !senderDeviceId || !msg.groupEnvelope) {
+      return { ...msg, decryptedText: UNLINKED_DEVICE_TEXT, e2eeUnlinked: true };
+    }
+
+    let senderKeyB64u = null;
+    if (sId === getId(myUserId) && senderDeviceId === myDeviceId) {
+      senderKeyB64u = mySenderKeyCache.get(`${rId}:${keyEpoch}:${myDeviceId}`)?.senderKeyB64u || null;
+    }
+    if (!senderKeyB64u && identity.mode === "web") {
+      senderKeyB64u = await getSenderKey({ roomId: rId, keyEpoch, senderId: sId, senderDeviceId });
+    }
+    let senderSignKey = null;
+    if (!senderKeyB64u) {
+      const { data } = await axiosInstance.get(
+        `/keys/group/${encodeURIComponent(rId)}/me?deviceId=${encodeURIComponent(myDeviceId)}`
+      );
+      const bundles = Array.isArray(data?.bundles) ? data.bundles : [];
+      for (const b of bundles) {
+        if (!b?.envelope || !b?.senderSignPublicKeySpki) continue;
+        try {
+          let sk;
+          if (identity.mode === "native") {
+            const dec = await PulseBackground.decryptE2eeEnvelope({
+              envelope: b.envelope,
+              messageClientId: `sk_${rId}_${b.keyEpoch}_${b.senderDeviceId}`,
+              senderId: b.senderId,
+              senderDeviceId: b.senderDeviceId,
+              senderSignPublicKeySpki: b.senderSignPublicKeySpki,
+              receiverId: getId(myUserId),
+            });
+            sk = dec?.plaintext;
+          } else {
+            const prePriv = (await getPreKeyPrivateKey(b.envelope.preKeyId)) || identity.encPrivateKey;
+            sk = await decryptEnvelopeForDevice({
+              envelope: b.envelope,
+              messageClientId: `sk_${rId}_${b.keyEpoch}_${b.senderDeviceId}`,
+              senderId: b.senderId,
+              senderDeviceId: b.senderDeviceId,
+              senderSignPublicKeySpki: b.senderSignPublicKeySpki,
+              receiverId: getId(myUserId),
+              targetDeviceId: myDeviceId,
+              preKeyPrivateKey: prePriv,
+            });
+          }
+          if (sk) {
+            if (identity.mode === "web") {
+              await saveSenderKey({
+                roomId: rId,
+                keyEpoch: b.keyEpoch,
+                senderId: b.senderId,
+                senderDeviceId: b.senderDeviceId,
+                senderKeyB64u: sk,
+              }).catch(() => {});
+            } else if (typeof PulseBackground?.saveGroupSenderKey === "function") {
+              await PulseBackground.saveGroupSenderKey({
+                roomId: rId,
+                keyEpoch: b.keyEpoch,
+                senderId: b.senderId,
+                senderDeviceId: b.senderDeviceId,
+                senderKeyB64u: sk,
+              }).catch(() => {});
+            }
+            if (
+              Number(b.keyEpoch) === keyEpoch &&
+              String(b.senderId) === sId &&
+              String(b.senderDeviceId) === senderDeviceId
+            ) {
+              senderKeyB64u = sk;
+              senderSignKey = b.senderSignPublicKeySpki;
+            }
+          }
+        } catch {}
+      }
+    }
+
+    if (!senderKeyB64u) {
+      return { ...msg, decryptedText: UNLINKED_DEVICE_TEXT, e2eeUnlinked: true };
+    }
+    if (!senderSignKey) {
+      if (sId === getId(myUserId) && senderDeviceId === myDeviceId) {
+        senderSignKey = identity.signPublicKeySpki;
+      } else {
+        let senderDevs = await getUserDevices(sId);
+        senderSignKey = senderDevs.find((d) => String(d.deviceId) === senderDeviceId)?.signPublicKeySpki || null;
+        if (!senderSignKey) {
+          senderDevs = await getUserDevices(sId, { forceRefresh: true });
+          senderSignKey = senderDevs.find((d) => String(d.deviceId) === senderDeviceId)?.signPublicKeySpki || null;
+        }
+      }
+    }
+    if (!senderSignKey) {
+      return { ...msg, decryptedText: V2_DECRYPT_ERROR_TEXT, e2eeFailed: true };
+    }
+
+    let plaintext;
+    if (identity.mode === "native" && typeof PulseBackground?.decryptGroupEnvelope === "function") {
+      const res = await PulseBackground.decryptGroupEnvelope({
+        groupEnvelope: msg.groupEnvelope,
+        senderKeyB64u,
+        messageClientId,
+        roomId: rId,
+        keyEpoch,
+        senderId: sId,
+        senderDeviceId,
+        senderSignPublicKeySpki: senderSignKey,
+      });
+      plaintext = res?.plaintext;
+    } else {
+      plaintext = await decryptGroupPayload({
+        groupEnvelope: msg.groupEnvelope,
+        senderKeyB64u,
+        messageClientId,
+        roomId: rId,
+        keyEpoch,
+        senderId: sId,
+        senderDeviceId,
+        senderSignPublicKeySpki: senderSignKey,
+      });
+    }
+    const { text: unpackedText, media } = unpackEnvelopePayload(plaintext);
+    return { ...msg, decryptedText: unpackedText, ...(media ? { decryptedMedia: media } : {}) };
+  } catch (err) {
+    console.warn("[E2EE v2g] Failed decrypting group message:", getId(msg._id), err?.message || err);
     return { ...msg, decryptedText: V2_DECRYPT_ERROR_TEXT, e2eeFailed: true };
   }
 }

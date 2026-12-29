@@ -5,9 +5,10 @@
   "use strict";
 
   var IDB_NAME = "pulse-e2ee-v2";
-  var IDB_VERSION = 1;
+  var IDB_VERSION = 2;
   var STORE_META = "meta";
   var STORE_KEYS = "keys";
+  var STORE_SENDER_KEYS = "senderKeys";
   var FALLBACK_TEXT = "New encrypted message";
   var te = new TextEncoder();
   var td = new TextDecoder();
@@ -45,6 +46,7 @@
         var db = req.result;
         if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META);
         if (!db.objectStoreNames.contains(STORE_KEYS)) db.createObjectStore(STORE_KEYS);
+        if (!db.objectStoreNames.contains(STORE_SENDER_KEYS)) db.createObjectStore(STORE_SENDER_KEYS);
       };
       req.onsuccess = function () { resolve(req.result); };
       req.onerror = function () { reject(req.error || new Error("IndexedDB open failed")); };
@@ -132,10 +134,62 @@
     return td.decode(plainBuf);
   }
 
+  function formatDecryptedPreview(plaintext) {
+    if (typeof plaintext !== "string") return FALLBACK_TEXT;
+    if (plaintext.startsWith('{"_p":1,')) {
+      try {
+        var parsed = JSON.parse(plaintext);
+        if (parsed && parsed._p === 1 && parsed.m) {
+          var k = parsed.m.kind;
+          if (k === "sticker") return "⭐ Sticker";
+          if (k === "gif") return "🎞️ GIF";
+          if (k === "image") return "📷 Photo";
+          if (k === "audio") return "🎤 Voice message";
+          if (k === "videoNote") return "🎬 Video message";
+          if (k === "file") return "📎 " + (parsed.m.name || "File");
+        }
+      } catch {}
+    }
+    var trimmed = plaintext.trim();
+    if (!trimmed) return FALLBACK_TEXT;
+    return trimmed.length > 120 ? trimmed.slice(0, 120) + "…" : trimmed;
+  }
+
   async function resolveV2PushBody(pushPayload, options) {
     var d = pushPayload && pushPayload.data;
-    if (!d || String(d.e2eeV) !== "2") {
+    var ver = d ? String(d.e2eeV) : "";
+    if (!d || (ver !== "2" && ver !== "2g")) {
       return (pushPayload && pushPayload.body) || "New activity in Pulse Messenger";
+    }
+    if (ver === "2g") {
+      if (!d.gEnv || !d.senderSignKey || !d.senderId || !d.senderDeviceId || !d.chatId || !d.clientMsgId) {
+        return FALLBACK_TEXT;
+      }
+      var gdb = null;
+      try {
+        var gEnv = typeof d.gEnv === "string" ? JSON.parse(d.gEnv) : d.gEnv;
+        var sk;
+        if (options && typeof options.loadSenderKey === "function") {
+          sk = await options.loadSenderKey(d);
+        } else {
+          gdb = await openIdentityDb();
+          var rec = await idbGet(gdb, STORE_SENDER_KEYS, d.chatId + ":" + (d.keyEpoch || 1) + ":" + d.senderId + ":" + d.senderDeviceId);
+          sk = rec && rec.senderKeyB64u;
+        }
+        if (!sk) return FALLBACK_TEXT;
+        var subtle = root.crypto && root.crypto.subtle;
+        var aad = "g2|" + d.clientMsgId + "|" + d.chatId + "|" + (d.keyEpoch || 1) + "|" + d.senderId + "|" + d.senderDeviceId;
+        var signPub = await subtle.importKey("spki", fromBase64Url(d.senderSignKey), { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
+        var sigOk = await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, signPub, fromBase64Url(gEnv.sig), te.encode(gEnv.iv + "." + gEnv.ct + "." + aad));
+        if (!sigOk) return FALLBACK_TEXT;
+        var aesKey = await subtle.importKey("raw", fromBase64Url(sk), { name: "AES-GCM" }, false, ["decrypt"]);
+        var plainBuf = await subtle.decrypt({ name: "AES-GCM", iv: fromBase64Url(gEnv.iv), additionalData: te.encode(aad), tagLength: 128 }, aesKey, fromBase64Url(gEnv.ct));
+        return formatDecryptedPreview(td.decode(plainBuf));
+      } catch {
+        return FALLBACK_TEXT;
+      } finally {
+        if (gdb && typeof gdb.close === "function") gdb.close();
+      }
     }
     if (!d.env || !d.senderSignKey || !d.senderId || !d.senderDeviceId || !d.receiverId || !d.clientMsgId) {
       return FALLBACK_TEXT;
@@ -170,9 +224,7 @@
         targetDeviceId: local.deviceId,
         preKeyPrivateKey: local.preKeyPrivateKey,
       });
-      var trimmed = typeof plaintext === "string" ? plaintext.trim() : "";
-      if (!trimmed) return FALLBACK_TEXT;
-      return trimmed.length > 120 ? trimmed.slice(0, 120) + "…" : trimmed;
+      return formatDecryptedPreview(plaintext);
     } catch {
       return FALLBACK_TEXT;
     } finally {

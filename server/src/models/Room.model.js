@@ -54,6 +54,10 @@ const roomSchema = new mongoose.Schema(
       type: String,
       default: undefined,
     },
+    keyEpoch: {
+      type: Number,
+      default: 1,
+    },
   },
   { timestamps: true }
 );
