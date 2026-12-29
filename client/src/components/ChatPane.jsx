@@ -1206,13 +1206,16 @@ const ChatPane = ({ onBack }) => {
                       {(selectedChat.name || selectedChat.username || "Chat").replace(/^#/, "")}
                     </h2>
                   </div>
-                  <div className="thread-status flex items-center gap-1.5 text-[11px] sm:text-[11.5px] leading-tight mt-0.5 truncate text-theme-muted">
+                  <div className="thread-status flex items-center gap-1.5 text-[11px] sm:text-[11.5px] leading-tight mt-0.5 min-w-0 max-w-full text-theme-muted">
                     {activeTypers.length > 0 ? (
-                      <span className="text-emerald-500 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 animate-fadeIn">
+                      <span className="text-emerald-500 dark:text-emerald-400 font-semibold inline-flex items-center gap-1 min-w-0 max-w-full py-[3px] -my-[3px] animate-fadeIn">
                         {selectedChat.type === "room" ? (
-                          <span className="truncate">{activeTypers.join(", ")} {activeTypers.length === 1 ? "is" : "are"} typing</span>
+                          <span className="inline-flex items-center min-w-0 max-w-full">
+                            <span className="truncate min-w-0">{activeTypers.join(", ")}</span>
+                            <span className="shrink-0 whitespace-pre"> {activeTypers.length === 1 ? "is" : "are"} typing</span>
+                          </span>
                         ) : (
-                          <span>typing</span>
+                          <span className="shrink-0">typing</span>
                         )}
                         <span className="inline-flex items-center gap-0.5 shrink-0 ml-0.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-1" />

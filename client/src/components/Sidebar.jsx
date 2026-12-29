@@ -262,11 +262,12 @@ const InboxCard = memo(function InboxCard({
               <ChatLabelDots chatId={roomId} />
             </div>
 
-            <div className={`flex items-center gap-1 text-[11px] truncate mt-0.5 ${isSelected ? "text-zinc-300 dark:text-zinc-600" : "text-zinc-500 dark:text-zinc-400"}`}>
+            <div className={`flex items-center gap-1 text-[11px] mt-0.5 min-w-0 ${isSelected ? "text-zinc-300 dark:text-zinc-600" : "text-zinc-500 dark:text-zinc-400"}`}>
               {isTyping ? (
-                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold animate-fadeIn min-w-0">
-                  <span className="truncate">{typers.join(", ")} {typers.length === 1 ? "is" : "are"} typing</span>
-                  <span className="inline-flex items-center gap-0.5 shrink-0">
+                <div className="flex items-center text-emerald-600 dark:text-emerald-400 font-semibold animate-fadeIn min-w-0 max-w-full py-[3px] -my-[3px]">
+                  <span className="truncate min-w-0">{typers.join(", ")}</span>
+                  <span className="shrink-0 whitespace-pre"> {typers.length === 1 ? "is" : "are"} typing</span>
+                  <span className="inline-flex items-center gap-0.5 shrink-0 ml-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-1" />
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-2" />
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-typing-dot-3" />
