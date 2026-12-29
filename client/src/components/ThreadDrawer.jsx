@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
+import { formatSafeTime } from "../lib/formatDate";
 import AudioMessagePlayer from "./AudioMessagePlayer";
 import FormattedMessageText from "./FormattedMessageText";
 import ContactCard from "./ContactCard";
@@ -128,10 +129,7 @@ const ThreadDrawer = ({ onClose }) => {
                     </span>
                   </div>
                   <span className="text-[10px] text-theme-muted flex-shrink-0">
-                    {new Date(activeThreadMessage.createdAt).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    {formatSafeTime(activeThreadMessage.createdAt)}
                   </span>
                 </div>
 
@@ -271,10 +269,7 @@ const ThreadDrawer = ({ onClose }) => {
                         </span>
 
                         <span className="text-[10px] opacity-75">
-                          {new Date(reply.createdAt).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+                          {formatSafeTime(reply.createdAt)}
                         </span>
                       </div>
                     )}
@@ -302,7 +297,7 @@ const ThreadDrawer = ({ onClose }) => {
                             className="w-24 h-24 sm:w-32 sm:h-32 object-contain bg-transparent select-none drop-shadow-md"
                           />
                           <span className="text-[9.5px] px-1.5 py-0.5 rounded-full bg-black/40 backdrop-blur-md text-white/90 shadow-sm mt-0.5">
-                            {new Date(reply.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            {formatSafeTime(reply.createdAt)}
                           </span>
                         </div>
                       ) : (

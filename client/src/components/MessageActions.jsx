@@ -7,6 +7,7 @@ import ChatAvatar from "./ChatAvatar";
 import EmojiSpan from "./EmojiSpan";
 import MessageSheet from "./MessageSheet";
 import { QUICK_REACTIONS } from "../lib/emoji";
+import { formatSafeTime } from "../lib/formatDate";
 
 function excerpt(message, text) {
   if (message.viewOnce) return "View once";
@@ -60,7 +61,7 @@ export default function MessageActions({ message, mine, name, photo, starred, sp
         <ChatAvatar name={name} src={photo} />
         <div>
           <div><strong dir="auto">{mine ? "You" : name}</strong>
-            <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+            <time>{formatSafeTime(message.createdAt)}</time>
           </div>
           <p dir="auto"><EmojiSpan text={excerpt(message, text)} /></p>
         </div>

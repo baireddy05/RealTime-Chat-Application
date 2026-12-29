@@ -877,7 +877,7 @@ const ChatPane = ({ onBack }) => {
           const text = m.decryptedText || (isEncryptedMessage(m.text) ? "[Encrypted message]" : m.text) || "";
           let mediaHtml = "";
           if (m.image && /^(https?:|data:image\/)/i.test(String(m.image))) {
-            mediaHtml += `<div style="margin-top:6px;"><img src="${esc(m.image)}" style="max-width:280px;border-radius:12px;display:block;" /></div>`;
+            mediaHtml += `<div style="margin-top:6px;"><img src="${esc(m.image)}" alt="${esc(m.caption || "Shared image")}" style="max-width:280px;border-radius:12px;display:block;" /></div>`;
           }
           if (m.file) mediaHtml += `<div style="margin-top:6px;font-size:12px;opacity:0.8;">📎️ ${esc(m.file.name || "Attachment")}</div>`;
           if (m.audio) mediaHtml += `<div style="margin-top:6px;font-size:12px;opacity:0.8;">🎤 Audio Message</div>`;

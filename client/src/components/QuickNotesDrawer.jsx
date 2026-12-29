@@ -1,5 +1,5 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { 
   X, 
   Plus, 
@@ -102,11 +102,17 @@ const QuickNotesDrawer = ({ isOpen, onClose, onSendToChat }) => {
     setIsRenaming(false);
   };
 
+  const copiedTimerRef = useRef(null);
+  useEffect(() => () => {
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+  }, []);
+
   const handleCopyNote = () => {
     if (!activeNote?.content) return;
     navigator.clipboard?.writeText(activeNote.content)?.catch(() => {});
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
   };
 
   const handleSend = () => {

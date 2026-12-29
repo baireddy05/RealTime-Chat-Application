@@ -6,6 +6,7 @@ import { X, Clock, Trash2, Calendar, Loader, BellRing, ExternalLink } from "luci
 import { isEncryptedMessage } from "../lib/crypto";
 import { imageSnippet } from "../lib/attachments";
 import { useBackHandler } from "../lib/backNavigation";
+import { formatSafeDateTime } from "../lib/formatDate";
 
 const ScheduledMessagesModal = ({ isOpen, onClose }) => {
   const selectedChat = useChatStore((s) => s.selectedChat);
@@ -56,19 +57,7 @@ const ScheduledMessagesModal = ({ isOpen, onClose }) => {
     }
   };
 
-  const formatScheduledTime = (dateStr) => {
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleString(undefined, {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } catch {
-      return dateStr;
-    }
-  };
+  const formatScheduledTime = (dateStr) => formatSafeDateTime(dateStr, undefined, "—");
 
   return (
     <div 

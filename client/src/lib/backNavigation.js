@@ -9,7 +9,15 @@ import { App as CapApp } from "@capacitor/app";
  * and browser back navigation to close open modals, drawers, and active chat views
  * in LIFO (stack) order, giving a true native-app mobile experience.
  */
-class BackNavigationManager {
+export function shouldHandleEscapeEvent(event, { hasOpenDialog = false } = {}) {
+  if (!event || hasOpenDialog) return false;
+  if (event.key !== "Escape") return false;
+  if (event.defaultPrevented || event.isComposing || event.repeat) return false;
+  if (event.ctrlKey || event.altKey || event.metaKey) return false;
+  return true;
+}
+
+export class BackNavigationManager {
   constructor() {
     this.stack = []; // array of { id, onBack }
     this.programmaticBackCount = 0;
@@ -27,6 +35,7 @@ class BackNavigationManager {
     if (this.isListening) return;
     this.isListening = true;
     window.addEventListener("popstate", this.handlePopState);
+    window.addEventListener("keydown", this.handleKeyDown);
 
     // Native Android hardware back button handler via Capacitor
     if (Capacitor.isNativePlatform()) {
@@ -165,6 +174,37 @@ class BackNavigationManager {
     }
   }
 
+  handleKeyDown = (event) => {
+    if (this.stack.length === 0) return;
+    const hasOpenDialog =
+      typeof document !== "undefined" && Boolean(document.querySelector?.("dialog[open]"));
+    if (!shouldHandleEscapeEvent(event, { hasOpenDialog })) return;
+
+    const top = this.stack.pop();
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    try {
+      if (typeof top?.onBack === "function") {
+        top.onBack();
+      }
+    } catch (err) {
+      console.error("[PulseBack] Error executing Escape handler:", err);
+    }
+
+    if (this.shouldUseHistoryApi() && this.stack.length === 0 && window.history.state?.pulseBackId) {
+      queueMicrotask(() => {
+        if (!this.programmaticBackCount && this.stack.length === 0 && window.history.state?.pulseBackId) {
+          this.programmaticBackCount++;
+          try {
+            window.history.back();
+          } catch (err) {
+            this.programmaticBackCount = Math.max(0, this.programmaticBackCount - 1);
+            console.error("[PulseBack] history.back error:", err);
+          }
+        }
+      });
+    }
+  };
+
   showExitToast() {
     if (typeof document === "undefined") return;
 
@@ -176,12 +216,22 @@ class BackNavigationManager {
       document.body.appendChild(toast);
     }
 
-    toast.innerHTML = `
-      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="m15 18-6-6 6-6"/>
-      </svg>
-      <span>Press back again to exit</span>
-    `;
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", "w-4 h-4 shrink-0");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    const path = document.createElementNS(svgNS, "path");
+    path.setAttribute("d", "m15 18-6-6 6-6");
+    svg.appendChild(path);
+
+    const label = document.createElement("span");
+    label.textContent = "Press back again to exit";
+    toast.replaceChildren(svg, label);
     toast.classList.add("visible");
 
     if (this.exitToastTimeout) clearTimeout(this.exitToastTimeout);

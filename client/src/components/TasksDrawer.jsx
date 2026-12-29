@@ -5,6 +5,7 @@ import { X, Loader, Trash2, Plus, Check, CalendarClock, Flag, User as UserIcon }
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { useBackHandler } from "../lib/backNavigation";
+import { parseValidDate, formatSafeDateTime } from "../lib/formatDate";
 
 const PRIORITIES = [
   { id: "low", label: "Low", dot: "bg-emerald-500" },
@@ -13,11 +14,11 @@ const PRIORITIES = [
 ];
 
 const formatDue = (d) => {
-  if (!d) return null;
-  const date = new Date(d);
+  const date = parseValidDate(d);
+  if (!date) return null;
   const now = new Date();
   const overdue = date < now;
-  const label = date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const label = formatSafeDateTime(date);
   return { label, overdue };
 };
 

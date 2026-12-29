@@ -6,6 +6,7 @@ import { useAuthStore } from "../store/useAuthStore";
 import { useChatStore } from "../store/useChatStore";
 import { useBackHandler } from "../lib/backNavigation";
 import { usePanelMotion } from "../hooks/usePanelMotion";
+import { formatSafeTime } from "../lib/formatDate";
 
 // The active story owns one browser timeline. Holding or viewing the audience
 // pauses that same timeline, even when the server refreshes the stories.
@@ -472,7 +473,7 @@ const StatusModal = ({ onClose, initialViewer = null }) => {
                         <span className="text-xs font-semibold text-white truncate">{v.username}</span>
                       </div>
                       <span className="text-[10px] text-white/60 shrink-0">
-                        {v.at ? new Date(v.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
+                        {formatSafeTime(v.at)}
                       </span>
                     </div>
                   ))}

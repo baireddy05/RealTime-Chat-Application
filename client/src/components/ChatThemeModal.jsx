@@ -213,6 +213,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setFileError("Please upload an image file (JPG, PNG, WebP).");
@@ -237,6 +238,10 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
           canvas.width = Math.max(1, Math.round(img.width * scale));
           canvas.height = Math.max(1, Math.round(img.height * scale));
           const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            setFileError("Could not process wallpaper image.");
+            return;
+          }
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           const compressed = canvas.toDataURL("image/jpeg", 0.78);
           if (compressed.length > 2_000_000) {
@@ -328,6 +333,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
           {/* Navigation Tabs — horizontally scrollable on narrow screens */}
           <div className="flex items-center gap-1 sm:gap-2 px-4 sm:px-6 pt-3 border-b border-black/5 dark:border-white/5 bg-black/[0.01] dark:bg-white/[0.01] overflow-x-auto no-scrollbar shrink-0">
             <button
+              type="button"
               onClick={() => setActiveTab("presets")}
               className={`flex items-center gap-1.5 pb-2.5 px-1.5 text-xs font-semibold border-b-2 transition-[background-color,border-color,color,opacity,transform] cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === "presets"
@@ -340,6 +346,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab("wallpaper")}
               className={`flex items-center gap-1.5 pb-2.5 px-1.5 text-xs font-semibold border-b-2 transition-[background-color,border-color,color,opacity,transform] cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === "wallpaper"
@@ -352,6 +359,7 @@ const ChatThemeModal = ({ isOpen, onClose }) => {
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab("bubbles")}
               className={`flex items-center gap-1.5 pb-2.5 px-1.5 text-xs font-semibold border-b-2 transition-[background-color,border-color,color,opacity,transform] cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === "bubbles"

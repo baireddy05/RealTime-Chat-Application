@@ -1,7 +1,7 @@
 import { usePanelMotion } from "../hooks/usePanelMotion";
 import { confirmAction } from "../lib/prompts";
 import ChatAvatar from "./ChatAvatar";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Users, Hash, MessageCircle, Shield, ShieldCheck, UserMinus, UserPlus, Search, Edit2, Check, Loader, CalendarPlus, CalendarClock, MapPin, Plus, Link2, Copy, RefreshCw, LogOut, Trash2 } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
@@ -207,6 +207,11 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
     }
   };
 
+  const inviteCopiedTimerRef = useRef(null);
+  useEffect(() => () => {
+    if (inviteCopiedTimerRef.current) clearTimeout(inviteCopiedTimerRef.current);
+  }, []);
+
   const handleCopyInvite = async () => {
     if (!inviteCode) return;
     const text = `Join "${displayName}" on Pulse — invite code: ${inviteCode}`;
@@ -217,7 +222,8 @@ const GroupInfoModal = ({ group, onClose, onSelectUser }) => {
         await navigator.clipboard.writeText(text);
       }
       setInviteCopied(true);
-      setTimeout(() => setInviteCopied(false), 2000);
+      if (inviteCopiedTimerRef.current) clearTimeout(inviteCopiedTimerRef.current);
+      inviteCopiedTimerRef.current = setTimeout(() => setInviteCopied(false), 2000);
     } catch {}
   };
 

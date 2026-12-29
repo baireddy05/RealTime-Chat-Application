@@ -5,6 +5,7 @@ import { axiosInstance } from "../lib/axios";
 import { imageKind } from "../lib/attachments";
 import MessageTicks from "./MessageTicks";
 import { useBackHandler } from "../lib/backNavigation";
+import { formatSafeDate, formatSafeTime } from "../lib/formatDate";
 
 const MessageInfoModal = ({ message, onClose }) => {
   const { panelRef, dismiss } = usePanelMotion(onClose);
@@ -46,14 +47,8 @@ const MessageInfoModal = ({ message, onClose }) => {
   const displayText = message.decryptedText || message.text;
   const readers = receipts?.readBy || [];
   const senderName = message.senderId?.username || "You";
-  const formattedTime = new Date(message.createdAt).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const formattedDate = new Date(message.createdAt).toLocaleDateString([], {
-    month: "short",
-    day: "numeric",
-  });
+  const formattedTime = formatSafeTime(message.createdAt);
+  const formattedDate = formatSafeDate(message.createdAt);
 
   return (
     <div

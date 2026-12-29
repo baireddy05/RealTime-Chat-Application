@@ -207,7 +207,7 @@ const HomePage = () => {
       pending = clampInboxWidth(x - left);
       if (frame == null) frame = requestAnimationFrame(() => {
         frame = null;
-        workspace.style.setProperty("--sidebar-width", pending + "px");
+        if (workspace) workspace.style.setProperty("--sidebar-width", pending + "px");
       });
     };
 

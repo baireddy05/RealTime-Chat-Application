@@ -2,7 +2,7 @@ import { usePanelMotion } from "../hooks/usePanelMotion";
 import ChatAvatar from "./ChatAvatar";
 import EmojiSpan from "./EmojiSpan";
 import ProfilePhotoViewer from "./ProfilePhotoViewer";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { X, Camera, Mail, Loader2, Check, User, Info, Sparkles, Eye, Pencil } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import { axiosInstance } from "../lib/axios";
@@ -77,9 +77,17 @@ const ProfileModal = ({ onClose }) => {
   const [errorMessage, setErrorMessage] = useState("");
 
   const fileInputRef = useRef(null);
+  const saveCloseTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (saveCloseTimerRef.current) clearTimeout(saveCloseTimerRef.current);
+    };
+  }, []);
 
   const handleAvatarChange = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
@@ -156,7 +164,8 @@ const ProfileModal = ({ onClose }) => {
 
       if (res?.success) {
         setSavedSuccess(true);
-        setTimeout(() => {
+        if (saveCloseTimerRef.current) clearTimeout(saveCloseTimerRef.current);
+        saveCloseTimerRef.current = setTimeout(() => {
           setSavedSuccess(false);
           onClose();
         }, 800);
