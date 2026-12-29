@@ -70,6 +70,7 @@ import { downloadFile, triggerBlobDownload } from "../lib/download";
 import { imageSnippet } from "../lib/attachments";
 import { isEncryptedMessage } from "../lib/crypto";
 import { decryptMessageDoc } from "../lib/chatStoreHelpers";
+import { getVisibleMessageText, formatMediaNotificationLabel } from "../lib/e2eeV2";
 
 const getPinnedPreview = (msg, fallbackDecryptedText) => {
   if (!msg) return "";
@@ -79,12 +80,15 @@ const getPinnedPreview = (msg, fallbackDecryptedText) => {
   if (msg.poll?.options?.length > 0) return `📊 Poll: ${msg.poll.question || "Poll"}`;
   if (msg.audio) return "🎤 Voice Note";
   const isSticker = msg.isSticker || Boolean(msg.image && (msg.image.includes("/stickers/") || msg.image.includes("giphy-preview.gif") || msg.image.includes("sticker")));
-  if (isSticker && (!msg.text || !msg.text.trim())) return "Sticker";
-  if (msg.image) return msg.decryptedText || fallbackDecryptedText || (!isEncryptedMessage(msg.text) && msg.text ? msg.text : imageSnippet(msg));
+  const visible = getVisibleMessageText(msg) || fallbackDecryptedText || "";
+  if (isSticker && !visible.trim()) return "Sticker";
+  if (msg.image) return visible || imageSnippet(msg);
   if (msg.file) return `📎️ ${msg.file.name || "Attachment"}`;
   if (msg.contact) return `👤 Contact: ${msg.contact.fullName || msg.contact.username || "Contact"}`;
-  
-  const text = msg.decryptedText || fallbackDecryptedText || (isEncryptedMessage(msg.text) ? "🔒 Encrypted Message" : msg.text) || "";
+  if (!visible && (msg.decryptedMedia || msg.encryptedMedia)) {
+    return formatMediaNotificationLabel(msg.decryptedMedia || msg.encryptedMedia);
+  }
+  const text = visible || (isEncryptedMessage(msg.text) ? "🔒 Encrypted Message" : "");
   return text;
 };
 
@@ -868,7 +872,7 @@ const ChatPane = ({ onBack }) => {
           const senderName = m.senderId?.username || (isMe ? authUser?.username || "You" : "User");
           const d = new Date(m.createdAt);
           const time = isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-          const text = m.decryptedText || (isEncryptedMessage(m.text) ? "[Encrypted message]" : m.text) || "";
+          const text = getVisibleMessageText(m) || (isEncryptedMessage(m.text) ? "[Encrypted message]" : "");
           let mediaHtml = "";
           if (m.image && /^(https?:|data:image\/)/i.test(String(m.image))) {
             mediaHtml += `<div style="margin-top:6px;"><img src="${esc(m.image)}" alt="${esc(m.caption || "Shared image")}" style="max-width:280px;border-radius:12px;display:block;" /></div>`;
@@ -944,7 +948,7 @@ const ChatPane = ({ onBack }) => {
 
       lines.push(`[${time}] ${senderName}${editedTag}:`);
       if (msg.decryptedText || msg.text) {
-        const textContent = msg.decryptedText || (isEncryptedMessage(msg.text) ? "[Encrypted message]" : msg.text);
+        const textContent = getVisibleMessageText(msg) || (isEncryptedMessage(msg.text) ? "[Encrypted message]" : "");
         lines.push(`  ${textContent}`);
       }
       if (msg.image) {

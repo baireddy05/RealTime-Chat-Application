@@ -8,6 +8,7 @@ import { useChatStore } from "../store/useChatStore";
 import { useFriendStore } from "../store/useFriendStore";
 import { useAuthStore } from "../store/useAuthStore";
 import { isEncryptedMessage } from "../lib/crypto";
+import { getVisibleMessageText, formatMediaNotificationLabel } from "../lib/e2eeV2";
 import { imageSnippet } from "../lib/attachments";
 import { useBackHandler } from "../lib/backNavigation";
 
@@ -94,9 +95,8 @@ const ForwardModal = ({ message, messages, onClose }) => {
   const firstMessage = messageList[0] || {};
   const previewSnippet = isBulk
     ? `${messageList.length} selected messages`
-    : firstMessage.decryptedText ||
-      (isEncryptedMessage(firstMessage.text) ? "🔒 Encrypted Message" : firstMessage.text) ||
-      (firstMessage.image ? imageSnippet(firstMessage) : firstMessage.file ? firstMessage.file.name : firstMessage.audio ? "Voice memo" : "Message");
+    : getVisibleMessageText(firstMessage) ||
+      (firstMessage.image ? imageSnippet(firstMessage) : firstMessage.file ? firstMessage.file.name : firstMessage.audio ? "Voice memo" : (firstMessage.decryptedMedia || firstMessage.encryptedMedia) ? formatMediaNotificationLabel(firstMessage.decryptedMedia || firstMessage.encryptedMedia) : isEncryptedMessage(firstMessage.text) ? "🔒 Encrypted Message" : "Message");
 
   const modalContent = (
     <div

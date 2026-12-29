@@ -28,6 +28,7 @@ import { soundManager, CHAT_TONES } from "../lib/sound";
 import { getLockedChats, isChatLocked, isChatLockedAnywhere, setChatLocked, hasChatPin } from "../lib/chatLock";
 import { isStickerUrl, imageSnippet } from "../lib/attachments";
 import { isEncryptedMessage } from "../lib/crypto";
+import { getVisibleMessageText, formatMediaNotificationLabel } from "../lib/e2eeV2";
 import { useBackHandler } from "../lib/backNavigation";
 import { triggerHaptic } from "../lib/haptics";
 import { useAppUpdateStore } from "../lib/appUpdater";
@@ -97,15 +98,22 @@ const getMessageSnippet = (msg) => {
   if (msg.audio) return "🎤 Voice note";
   if (msg.image) {
     const stickerOnly = msg.isSticker || isStickerUrl(msg.image);
-    if (stickerOnly && (!msg.text || !msg.text.trim())) return "Sticker";
+    const caption = getVisibleMessageText(msg);
+    if (stickerOnly && !caption.trim()) return "Sticker";
     return imageSnippet(msg);
   }
   if (msg.file) return `📎️ ${msg.file.name || "Attachment"}`;
   if (msg.location) return `📍 ${msg.liveUntil ? "Live location" : msg.location.name || msg.location.label || "Location"}`;
   if (msg.contact) return `👤 Contact: ${msg.contact.fullName || msg.contact.username || msg.contact.name || "Shared Contact"}`;
 
-  const text = msg.decryptedText || msg.text || "";
+  const text = getVisibleMessageText(msg);
+  if (!text && (msg.decryptedMedia || msg.encryptedMedia)) {
+    return formatMediaNotificationLabel(msg.decryptedMedia || msg.encryptedMedia);
+  }
   if (isEncryptedMessage(text)) {
+    return "Message";
+  }
+  if (!text && isEncryptedMessage(msg.text)) {
     return "Message";
   }
   return text;
@@ -113,8 +121,8 @@ const getMessageSnippet = (msg) => {
 
 // Snippet around the match for unified message search results
 const getSearchSnippet = (msg, query) => {
-  const text = msg.decryptedText || (!isEncryptedMessage(msg.text) ? msg.text : "") || "";
-  if (text) {
+  const text = getVisibleMessageText(msg);
+  if (text && !isEncryptedMessage(text)) {
     const q = (query || "").trim().toLowerCase();
     const idx = q ? text.toLowerCase().indexOf(q) : 0;
     const start = Math.max(0, idx - 30);

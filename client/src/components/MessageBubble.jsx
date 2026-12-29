@@ -20,6 +20,7 @@ import { isGifUrl, isStickerUrl, imageSnippet } from "../lib/attachments";
 import { useChatStore } from "../store/useChatStore";
 import { triggerHaptic } from "../lib/haptics";
 import { useDecryptedMedia } from "../hooks/useDecryptedMedia";
+import { getVisibleMessageText, formatMediaNotificationLabel } from "../lib/e2eeV2";
 
 const SUPPORTED_TRANSLATION_LANGUAGES = [
   { code: "en", name: "English", flag: "🇺🇸" },
@@ -225,7 +226,7 @@ const MessageBubble = memo(({
     setIsTranslating(true);
     setOpenMenuMessageId(null);
     setShowTranslatePicker(false);
-    const textToTranslate = message.decryptedText || message.text;
+    const textToTranslate = getVisibleMessageText(message);
     if (!textToTranslate || typeof textToTranslate !== "string" || !textToTranslate.trim()) {
       setIsTranslating(false);
       return;
@@ -289,7 +290,7 @@ const MessageBubble = memo(({
 
   const [isSpeaking, setIsSpeaking] = useState(false);
 
-  const handleToggleSpeech = async (text = message.decryptedText || message.text, lang = "") => {
+  const handleToggleSpeech = async (text = getVisibleMessageText(message), lang = "") => {
     setOpenMenuMessageId(null);
     setSpeechError("");
     if (speechRef.current) {
@@ -576,7 +577,8 @@ const MessageBubble = memo(({
     statusTitle += `\nSeen: ${formatClock(readObj.at)}`;
   }
   const isStarred = (message.starredBy || []).some((id) => myId != null && String(id?._id || id) === String(myId));
-  const isJustEmoji = !message.isDeleted && !message.image && !message.file && !message.audio && !message.videoNote && !message.location && !message.contact && !message.replyTo && !message.isForwarded && !message.isPinned && isOnlyEmojis(message.decryptedText || message.text);
+  const visibleText = getVisibleMessageText(message);
+  const isJustEmoji = !message.isDeleted && !message.image && !message.file && !message.audio && !message.videoNote && !message.encryptedMedia?.fileId && !message.location && !message.contact && !message.replyTo && !message.isForwarded && !message.isPinned && isOnlyEmojis(visibleText);
   const fileMedia = fileKind(message.file);
   const openMedia = () => {
     if (!isSelectionMode && !message.isUploading) setActiveMedia(message);
@@ -588,7 +590,7 @@ const MessageBubble = memo(({
     }
   };
   const isSticker = message.isSticker || isStickerUrl(message.image);
-  const isStickerOnly = !message.isDeleted && isSticker && (!message.text || !message.text.trim()) && !message.file && !message.audio && !message.videoNote && !message.location && !message.contact && !message.replyTo && !message.isForwarded && !message.isPinned;
+  const isStickerOnly = !message.isDeleted && isSticker && (!visibleText || !visibleText.trim()) && !message.file && !message.audio && !message.videoNote && !message.location && !message.contact && !message.replyTo && !message.isForwarded && !message.isPinned;
   const isTransparentBubble = isJustEmoji || isStickerOnly;
   const isVisuallyDeleted = message.isDeleted && !isViewingWhisper;
   const isCleanPhotoCard =
@@ -596,7 +598,7 @@ const MessageBubble = memo(({
     !isStickerOnly &&
     Boolean(message.image) &&
     !viewOnceUnopenedImage &&
-    !message.text &&
+    !visibleText &&
     !message.file &&
     !message.audio &&
     !message.videoNote &&
@@ -740,7 +742,7 @@ const MessageBubble = memo(({
                     className="mb-1.5 p-2 rounded-xl cursor-pointer transition-colors text-[11px] select-none bg-black/[0.08] dark:bg-white/[0.08] border-l-[3px] border-current/55 opacity-85 hover:opacity-100 flex items-center gap-1.5"
                   >
                     <MessageCircle size={11} className="shrink-0" />
-                    <span className="truncate font-medium">Thread: {message.parentMessageId.decryptedText || message.parentMessageId.text || "Message"}</span>
+                    <span className="truncate font-medium">Thread: {getVisibleMessageText(message.parentMessageId) || "Message"}</span>
                   </div>
                 )}
                 
@@ -777,7 +779,7 @@ const MessageBubble = memo(({
                       )}
                       <div className="min-w-0 flex-1">
                         <span className="font-semibold block text-[10px] opacity-90">{message.replyTo.senderName || "User"}</span>
-                        <p className="truncate opacity-75"><EmojiSpan text={message.replyTo.decryptedText || message.replyTo.text || (message.replyTo.image ? imageSnippet(message.replyTo) : message.replyTo.file ? `📎️ ${message.replyTo.file.name}` : message.replyTo.contact ? `👤 Contact: ${message.replyTo.contact.fullName || message.replyTo.contact.username || "Contact"}` : "Attachment")} /></p>
+                        <p className="truncate opacity-75"><EmojiSpan text={getVisibleMessageText(message.replyTo) || (message.replyTo.image ? imageSnippet(message.replyTo) : message.replyTo.file ? `📎️ ${message.replyTo.file.name}` : message.replyTo.contact ? `👤 Contact: ${message.replyTo.contact.fullName || message.replyTo.contact.username || "Contact"}` : "Encrypted message")} /></p>
                       </div>
                     </div>
                   )}
@@ -792,7 +794,7 @@ const MessageBubble = memo(({
                         e.stopPropagation();
                         // Save content so it doesn't vanish instantly from UI when the server deletes it
                         setWhisperContent({
-                          text: msgProp.decryptedText || msgProp.text,
+                          text: getVisibleMessageText(msgProp),
                           image: msgProp.image,
                           audio: msgProp.audio,
                           file: msgProp.file
@@ -1119,7 +1121,19 @@ const MessageBubble = memo(({
                           <span>Disappearing Message</span>
                         </div>
                       )}
-                      {message.text && (
+                      {message.encryptedMedia?.fileId && !message.image && !message.file && !message.audio && !message.videoNote && !message.isUploading && (
+                        <div className="mb-1 flex items-center gap-2 px-3 py-2 rounded-xl bg-black/10 dark:bg-white/10 text-[12px] opacity-80">
+                          {message.mediaDecryptFailed ? (
+                            <span>Unable to decrypt {formatMediaNotificationLabel(message.encryptedMedia)}</span>
+                          ) : (
+                            <>
+                              <Loader size={13} className="animate-spin shrink-0" />
+                              <span>Decrypting {formatMediaNotificationLabel(message.encryptedMedia)}…</span>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {visibleText && (
                         <div className="flex flex-col max-w-full min-w-0">
                           <div
                             className={`bubble-text-row flex max-w-full min-w-0 ${
@@ -1135,7 +1149,7 @@ const MessageBubble = memo(({
                                   : "text-[15.5px] leading-relaxed break-words [overflow-wrap:anywhere] [word-break:break-word] whitespace-pre-wrap font-normal min-w-0 max-w-full"
                               }`}
                             >
-                              <FormattedMessageText text={message.decryptedText || message.text} isMine={isMine} searchQuery={searchQuery} highlightNames={mentionNames} />
+                              <FormattedMessageText text={visibleText} isMine={isMine} searchQuery={searchQuery} highlightNames={mentionNames} />
                             </div>
                             <div
                               className={`bubble-time inline-flex items-center gap-1 text-[10px] select-none flex-shrink-0 -mb-0.5 pb-0.5 ${
@@ -1255,11 +1269,11 @@ const MessageBubble = memo(({
                       )}
                       
                       {(() => {
-                        const url = extractFirstUrl(message.decryptedText || message.text);
+                        const url = extractFirstUrl(visibleText);
                         return url ? <LinkPreview url={url} /> : null;
                       })()}
 
-                      {!message.text && !isStickerOnly && !isJustEmoji && !isCleanPhotoCard && (
+                      {!visibleText && !isStickerOnly && !isJustEmoji && !isCleanPhotoCard && (
                         <div
                           className="flex items-center justify-end gap-1 mt-1 select-none tabular-nums"
                           style={{ color: isMine ? "var(--bubble-outgoing-subtext)" : "var(--bubble-incoming-subtext)" }}

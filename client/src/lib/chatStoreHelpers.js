@@ -1,6 +1,6 @@
 import { decryptMessage, isEncryptedMessage } from "./crypto.js";
 import { decryptV2MessageDoc, decryptV2GroupMessageDoc } from "./e2eeClient.js";
-import { isV2EncryptedMessage, isV2GroupMessage } from "./e2eeV2.js";
+import { isV2EncryptedMessage, isV2GroupMessage, formatMediaNotificationLabel } from "./e2eeV2.js";
 
 const storyClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
@@ -71,8 +71,11 @@ export const resolveLocalReplyPreviews = (messages) => {
   if (!Array.isArray(messages) || messages.length === 0) return messages;
   const byId = new Map();
   for (const m of messages) {
-    if (m?._id && m.decryptedText && !m.e2eeUnlinked && !m.e2eeFailed) {
+    if (!m?._id || m.e2eeUnlinked || m.e2eeFailed) continue;
+    if (m.decryptedText) {
       byId.set(String(m._id), m.decryptedText);
+    } else if (m.decryptedMedia || m.encryptedMedia) {
+      byId.set(String(m._id), formatMediaNotificationLabel(m.decryptedMedia || m.encryptedMedia));
     }
   }
   if (byId.size === 0) return messages;

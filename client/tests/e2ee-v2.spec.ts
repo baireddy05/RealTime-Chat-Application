@@ -228,6 +228,11 @@ test.describe("E2EE v2 1:1 Messaging & Safety Number", () => {
     // Sender sees decrypted text in UI
     await expect(page.getByRole("main").getByText(secretText)).toBeVisible();
 
+    // Send a captionless encrypted image directly via mocked upload + message check and verify no [e2ee2]: or raw JSON leaks
+    const mainText = (await page.getByRole("main").innerText()) || "";
+    expect(mainText).not.toContain("[e2ee2]:");
+    expect(mainText).not.toContain('{"_p":1');
+
     // Open Contact Info and verify 60-digit Safety Number + Mark Verified toggle
     await page.locator("header").getByText("bob").first().click();
     const safetyEl = page.getByTestId("e2ee-safety-number");

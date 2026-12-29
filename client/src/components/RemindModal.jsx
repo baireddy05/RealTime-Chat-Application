@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 import { X, Clock, BellRing, Loader } from "lucide-react";
 import { useChatStore } from "../store/useChatStore";
 import { isEncryptedMessage } from "../lib/crypto";
+import { getVisibleMessageText, formatMediaNotificationLabel } from "../lib/e2eeV2";
 import { imageSnippet } from "../lib/attachments";
 import { useBackHandler } from "../lib/backNavigation";
 
@@ -63,9 +64,8 @@ const RemindModal = ({ message, onClose }) => {
   if (!message) return null;
 
   const preview =
-    message.decryptedText ||
-    (isEncryptedMessage(message.text) ? "🔒 Encrypted message" : message.text) ||
-    (message.image ? imageSnippet(message) : message.file ? `📎️ ${message.file.name}` : message.audio ? "🎤 Voice note" : "Message");
+    getVisibleMessageText(message) ||
+    (message.image ? imageSnippet(message) : message.file ? `📎️ ${message.file.name}` : message.audio ? "🎤 Voice note" : (message.decryptedMedia || message.encryptedMedia) ? formatMediaNotificationLabel(message.decryptedMedia || message.encryptedMedia) : isEncryptedMessage(message.text) ? "🔒 Encrypted message" : "Message");
 
   return (
     <div

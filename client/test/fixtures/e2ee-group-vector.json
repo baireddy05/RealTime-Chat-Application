@@ -1,15 +1,15 @@
 {
   "plaintext": "Encrypted group hello! 🔒🎉",
-  "senderKeyB64u": "-sVUwHvL6w5jSPgBxlFqY2wkG5CK76lVtrGCMQ245Xs",
+  "senderKeyB64u": "hEKPxGaPAi-MRmYraBs3Gi3cs3Ew_y4IwJ_QkZzUwa0",
   "messageClientId": "gmsg_1",
   "roomId": "room_123",
   "keyEpoch": 2,
   "senderId": "u_alice",
   "senderDeviceId": "alice_g_dev",
-  "senderSignPublicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE_c9A9ul5V9dE16fFmBh-DDgZ19Z5aOxVm6b3KuRG_bQ9g6bS199xbqYkMVbuP72iXWlM57MQ_gW6c11bBO8gKg",
+  "senderSignPublicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDWu8Lu_Kb-8VC9zA4xazuZtimAEskp5UMJUkeH6Z9lJ-ghOs3hP9ygpl_Zm7b32HO5x0TtYT367f3MI-_kPpdA",
   "groupEnvelope": {
     "iv": "BwcHBwcHBwcHBwcH",
-    "ct": "YsZ1DrsirAV2uVh96yHzKGRgnPEmjqcE8z2zf7KKJVe2dYgO4Mzo8uBcM5P63ms",
-    "sig": "irQQAzLYaXM6Vocq6GibcnDG2ykh8zWqbngJJRPRDIPLc4rL4uHsZPBVqE67sthAD8vDoU1F4mB4-kG81j6i5Q"
+    "ct": "Obl_poHsHJ2a0I8H5agSHBCq84q3SNpEeQV6TV-oOfZxsNUqvLsKRPunj00ZnNw",
+    "sig": "32_mmF3QwmDJOXLO6Kkzcc3LiOoz7Zwirr1sFGL9m_b_wgOtBW3CBhA0YuAME9E8LIhL5ySmq-2qdQ78GZRVZw"
   }
 }

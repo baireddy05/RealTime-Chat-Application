@@ -7,7 +7,7 @@ import {
 import { useAuthStore } from "../store/useAuthStore";
 import { useBackHandler } from "../lib/backNavigation";
 import { usePanelMotion } from "../hooks/usePanelMotion";
-import { isEncryptedMessage } from "../lib/crypto";
+import { getVisibleMessageText } from "../lib/e2eeV2";
 import { downloadFile } from "../lib/download";
 import { axiosInstance } from "../lib/axios";
 import { buildGallery } from "../lib/mediaViewer";
@@ -42,7 +42,7 @@ function Slide({ item, index, gallery, step, close, initialTime, chat }) {
   const sender = message.senderId;
   const own = me?._id && (sender?._id || sender) === me._id;
   const name = own ? "You" : sender?.username || chat?.name || chat?.username;
-  const caption = message.decryptedText || (!isEncryptedMessage(message.text) && message.text);
+  const caption = getVisibleMessageText(message);
   const date = new Date(message.createdAt);
   const multiple = gallery.length > 1;
   const thumbStart = Math.max(0, Math.min(index - 2, gallery.length - 5));

@@ -21,6 +21,7 @@ import {
   getPreKeyPrivateKey,
   saveSenderKey,
   getSenderKey,
+  readAndClearStoredWebDeviceId,
 } from "./deviceKeyStore.js";
 import { clearDecryptedMediaCache } from "./e2eeMedia.js";
 
@@ -55,13 +56,22 @@ const getPlatformLabel = () => {
   return "Web Browser";
 };
 
-function cachePlaintext(key, val) {
-  if (!key || typeof val !== "string" || val.length > 8192) return;
+function cacheUnpackedPayload(key, text, media) {
+  if (!key || typeof text !== "string" || text.length > 8192) return;
   if (plainCache.size >= MAX_PLAIN_CACHE) {
     const oldest = plainCache.keys().next().value;
     plainCache.delete(oldest);
   }
-  plainCache.set(key, val);
+  plainCache.set(key, { text, media: media || null });
+}
+
+function hydrateCachedPayload(msg, cached) {
+  if (!cached) return msg;
+  if (typeof cached === "string") {
+    const { text, media } = unpackEnvelopePayload(cached);
+    return { ...msg, decryptedText: text, ...(media ? { decryptedMedia: media } : {}) };
+  }
+  return { ...msg, decryptedText: cached.text, ...(cached.media ? { decryptedMedia: cached.media } : {}) };
 }
 
 export function clearE2eeClientState() {
@@ -134,19 +144,16 @@ export async function ensureMyE2eeIdentity() {
   if (cachedIdentity?.deviceId) return cachedIdentity;
 
   if (Capacitor.isNativePlatform() && typeof PulseBackground?.ensureE2eeDeviceKey === "function") {
-    try {
-      const nativeId = await PulseBackground.ensureE2eeDeviceKey();
-      if (nativeId?.deviceId && nativeId?.signPublicKeySpki && nativeId?.preKeySpki) {
-        cachedIdentity = {
-          mode: "native",
-          platform: "android",
-          ...nativeId,
-        };
-        return cachedIdentity;
-      }
-    } catch (err) {
-      console.warn("[E2EE v2] Native key init unavailable, falling back to WebCrypto:", err?.message || err);
+    const nativeId = await PulseBackground.ensureE2eeDeviceKey();
+    if (!nativeId?.deviceId || !nativeId?.signPublicKeySpki || !nativeId?.preKeySpki) {
+      throw new Error("Native E2EE Keystore returned incomplete identity");
     }
+    cachedIdentity = {
+      mode: "native",
+      platform: "android",
+      ...nativeId,
+    };
+    return cachedIdentity;
   }
 
   const webId = await getOrCreateWebDeviceIdentity();
@@ -167,6 +174,14 @@ export async function registerMyE2eeDevice(userId) {
   registerInFlight = (async () => {
     try {
       const id = await ensureMyE2eeIdentity();
+      // If this native Android device previously ran the OTA web bundle on an older APK,
+      // remove the orphaned WebCrypto deviceId so senders never encrypt to a dead key.
+      if (id.mode === "native") {
+        const oldWebId = await readAndClearStoredWebDeviceId();
+        if (oldWebId && oldWebId !== id.deviceId) {
+          await axiosInstance.delete(`/keys/device/${encodeURIComponent(oldWebId)}`).catch(() => {});
+        }
+      }
       await axiosInstance.post("/keys/device", {
         deviceId: id.deviceId,
         platform: id.platform,
@@ -308,7 +323,18 @@ export async function decryptV2MessageDoc(msg, myUserId) {
   if (!msg || (msg.e2eeVersion !== E2EE_V2_VERSION && msg.text !== E2EE_V2_SENTINEL)) {
     return msg;
   }
-  if (msg.decryptedText && !msg.e2eeUnlinked && !msg.e2eeFailed) return msg;
+  if (
+    typeof msg.decryptedText === "string" &&
+    !msg.e2eeUnlinked &&
+    !msg.e2eeFailed &&
+    (!msg.encryptedMedia?.fileId || msg.decryptedMedia)
+  ) {
+    const { text: cleanText, media } = unpackEnvelopePayload(msg.decryptedText);
+    if (media || cleanText !== msg.decryptedText) {
+      return { ...msg, decryptedText: cleanText, ...(media ? { decryptedMedia: media } : {}) };
+    }
+    return msg;
+  }
 
   try {
     const identity = await ensureMyE2eeIdentity();
@@ -319,7 +345,7 @@ export async function decryptV2MessageDoc(msg, myUserId) {
 
     const msgKey = `${getId(msg._id) || msg.clientMsgId || ""}:${myDeviceId}`;
     if (msgKey && plainCache.has(msgKey)) {
-      return { ...msg, decryptedText: plainCache.get(msgKey) };
+      return hydrateCachedPayload(msg, plainCache.get(msgKey));
     }
 
     const envelopes = Array.isArray(msg.envelopes) ? msg.envelopes : [];
@@ -383,7 +409,7 @@ export async function decryptV2MessageDoc(msg, myUserId) {
       return { ...msg, decryptedText: V2_DECRYPT_ERROR_TEXT, e2eeFailed: true };
     }
     const { text: unpackedText, media } = unpackEnvelopePayload(plaintext);
-    cachePlaintext(msgKey, plaintext);
+    cacheUnpackedPayload(msgKey, unpackedText, media);
     return { ...msg, decryptedText: unpackedText, ...(media ? { decryptedMedia: media } : {}) };
   } catch (err) {
     console.warn("[E2EE v2] Failed decrypting message:", getId(msg._id), err?.message || err);
@@ -519,7 +545,18 @@ export async function encryptGroupForSend({ plaintext, messageClientId, roomId, 
 
 export async function decryptV2GroupMessageDoc(msg, myUserId) {
   if (!isV2GroupMessage(msg)) return msg;
-  if (msg.decryptedText && !msg.e2eeUnlinked && !msg.e2eeFailed) return msg;
+  if (
+    typeof msg.decryptedText === "string" &&
+    !msg.e2eeUnlinked &&
+    !msg.e2eeFailed &&
+    (!msg.encryptedMedia?.fileId || msg.decryptedMedia)
+  ) {
+    const { text: cleanText, media } = unpackEnvelopePayload(msg.decryptedText);
+    if (media || cleanText !== msg.decryptedText) {
+      return { ...msg, decryptedText: cleanText, ...(media ? { decryptedMedia: media } : {}) };
+    }
+    return msg;
+  }
   try {
     const identity = await ensureMyE2eeIdentity();
     const myDeviceId = identity?.deviceId;

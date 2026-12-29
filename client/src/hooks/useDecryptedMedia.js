@@ -7,21 +7,25 @@ import { decryptMediaToObjectUrl } from "../lib/e2eeMedia";
 export function useDecryptedMedia(rawMessage) {
   const media = rawMessage?.decryptedMedia || null;
   const mediaKey = media?.fileId && media?.key && media?.iv ? `${media.fileId}:${media.key.slice(0, 12)}` : "";
-  const [resolved, setResolved] = useState({ key: "", url: null });
+  const [resolved, setResolved] = useState({ key: "", url: null, failed: false });
 
   useEffect(() => {
     if (!mediaKey || !media) return undefined;
     let active = true;
     decryptMediaToObjectUrl(media, async (m) => {
-      const target = m.url || `/upload/file/${m.fileId}`;
-      const res = await axiosInstance.get(target, { responseType: "arraybuffer", timeout: 60000 });
+      // Always fetch via relative API path so reverse-proxy/origin changes never break decryption.
+      const res = await axiosInstance.get(`/upload/file/${encodeURIComponent(m.fileId)}`, {
+        responseType: "arraybuffer",
+        timeout: 60000,
+      });
       return res.data;
     })
       .then((objectUrl) => {
-        if (active && objectUrl) setResolved({ key: mediaKey, url: objectUrl });
+        if (active && objectUrl) setResolved({ key: mediaKey, url: objectUrl, failed: false });
       })
       .catch((err) => {
         console.warn("[E2EE Media] Failed decrypting attachment:", media.fileId, err?.message || err);
+        if (active) setResolved({ key: mediaKey, url: null, failed: true });
       });
     return () => {
       active = false;
@@ -30,13 +34,21 @@ export function useDecryptedMedia(rawMessage) {
 
   return useMemo(() => {
     if (!media) return rawMessage;
-    const url = (resolved.key === mediaKey && resolved.url) || (media.kind === "image" ? media.thumb : null);
-    if (!url) return rawMessage;
+    const isResolved = resolved.key === mediaKey;
+    const url = (isResolved && resolved.url) || (media.kind === "image" ? media.thumb : null);
+    if (!url) {
+      return {
+        ...rawMessage,
+        mediaDecrypting: !isResolved,
+        mediaDecryptFailed: isResolved && resolved.failed,
+      };
+    }
     const k = media.kind;
     if (k === "image" || k === "gif" || k === "sticker") {
       return {
         ...rawMessage,
         image: url,
+        mediaDecrypting: !isResolved && Boolean(media.thumb),
         ...(media.isSticker ? { isSticker: true } : {}),
       };
     }

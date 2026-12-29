@@ -144,3 +144,24 @@ export async function getSenderKey({ roomId, keyEpoch, senderId, senderDeviceId 
     db.close();
   }
 }
+
+export async function readAndClearStoredWebDeviceId() {
+  if (typeof indexedDB === "undefined") return null;
+  const db = await openDb();
+  try {
+    const meta = await idbGet(db, STORE_META, "identity");
+    const oldDeviceId = meta?.deviceId || null;
+    if (!oldDeviceId) return null;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_META, "readwrite");
+      tx.objectStore(STORE_META).delete("identity");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    return oldDeviceId;
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}

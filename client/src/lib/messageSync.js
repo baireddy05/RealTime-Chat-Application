@@ -116,6 +116,17 @@ export const mergeLastMessage = (existing, incoming) => {
     const isDeleted = Boolean(existing.isDeleted || incoming.isDeleted);
     const isEdited = Boolean(existing.isEdited || incoming.isEdited);
     const useIncomingText = Boolean(incoming.isDeleted || (incoming.isEdited && !existing.isEdited));
+    const existingDec = existing.decryptedText;
+    const incomingDec = incoming.decryptedText;
+    const nextDec = isDeleted
+      ? "This message was deleted"
+      : useIncomingText
+        ? (incomingDec !== undefined ? incomingDec : existingDec)
+        : (existingDec !== undefined ? existingDec : incomingDec);
+    const nextMedia = isDeleted ? undefined : (incoming.decryptedMedia || existing.decryptedMedia);
+    const nextReply = existing.replyTo?.decryptedText && incoming.replyTo && !incoming.replyTo.decryptedText
+      ? { ...incoming.replyTo, decryptedText: existing.replyTo.decryptedText }
+      : (incoming.replyTo !== undefined ? incoming.replyTo : existing.replyTo);
     return {
       ...existing,
       ...incoming,
@@ -124,11 +135,9 @@ export const mergeLastMessage = (existing, incoming) => {
         : useIncomingText
           ? incoming.text
           : existing.text || incoming.text,
-      decryptedText: isDeleted
-        ? "This message was deleted"
-        : useIncomingText
-          ? incoming.decryptedText || existing.decryptedText
-          : existing.decryptedText || incoming.decryptedText,
+      ...(nextDec !== undefined ? { decryptedText: nextDec } : {}),
+      ...(nextMedia ? { decryptedMedia: nextMedia } : {}),
+      ...(nextReply !== undefined ? { replyTo: nextReply } : {}),
       isDeleted,
       isEdited,
       viewOnceOpened: Boolean(existing.viewOnceOpened || incoming.viewOnceOpened),
@@ -169,8 +178,16 @@ export function confirmMessage(current, confirmed, tempId) {
   const row = existing < 0 ? { ...confirmed } : mergeLastMessage(current[existing], confirmed);
   if (pending >= 0) {
     row.tempId = tempId;
-    if (!row.isDeleted && !row.isEdited && current[pending].decryptedText) {
-      row.decryptedText = current[pending].decryptedText;
+    if (!row.isDeleted && !row.isEdited) {
+      if (current[pending].decryptedText !== undefined) {
+        row.decryptedText = current[pending].decryptedText;
+      }
+      if (current[pending].decryptedMedia && !row.decryptedMedia) {
+        row.decryptedMedia = current[pending].decryptedMedia;
+      }
+      if (current[pending].replyTo?.decryptedText && row.replyTo && !row.replyTo.decryptedText) {
+        row.replyTo = { ...row.replyTo, decryptedText: current[pending].replyTo.decryptedText };
+      }
     }
   }
 
@@ -216,6 +233,12 @@ export function reconcileHistory(before, current, fetched) {
       result.push(mergeLastMessage(local, merged));
       continue;
     }
+    if (local.replyTo?.decryptedText && merged.replyTo && !merged.replyTo.decryptedText) {
+      merged.replyTo = { ...merged.replyTo, decryptedText: local.replyTo.decryptedText };
+    }
+    if (local.decryptedMedia && !merged.decryptedMedia) {
+      merged.decryptedMedia = local.decryptedMedia;
+    }
     merged.deliveries = mergeReceiptEntries(local.deliveries, message.deliveries);
     merged.reads = mergeReceiptEntries(local.reads, message.reads);
     merged.readBy = mergeIdList(local.readBy, message.readBy);
@@ -243,6 +266,9 @@ export const haveConversationMessagesChanged = (prevList = [], nextList = []) =>
     if (Boolean(a?.isPinned) !== Boolean(b?.isPinned)) return true;
     if (Boolean(a?.viewOnceOpened) !== Boolean(b?.viewOnceOpened)) return true;
     if ((a?.text || "") !== (b?.text || "")) return true;
+    if ((a?.decryptedText ?? null) !== (b?.decryptedText ?? null)) return true;
+    if ((a?.decryptedMedia?.fileId || "") !== (b?.decryptedMedia?.fileId || "")) return true;
+    if ((a?.replyTo?.decryptedText || "") !== (b?.replyTo?.decryptedText || "")) return true;
     if ((a?.deliveries?.length || 0) !== (b?.deliveries?.length || 0)) return true;
     if ((a?.reads?.length || 0) !== (b?.reads?.length || 0)) return true;
     if ((a?.readBy?.length || 0) !== (b?.readBy?.length || 0)) return true;

@@ -138,7 +138,7 @@ export function packJsonEnvelopePayload({ text = "", media = null }) {
 }
 
 export function unpackEnvelopePayload(plaintext) {
-  if (typeof plaintext !== "string" || !plaintext.startsWith('{"_p":1,')) {
+  if (typeof plaintext !== "string" || !plaintext.trimStart().startsWith('{"_p":1')) {
     return { text: plaintext, media: null };
   }
   try {
@@ -148,6 +148,19 @@ export function unpackEnvelopePayload(plaintext) {
     }
   } catch {}
   return { text: plaintext, media: null };
+}
+
+export function getVisibleMessageText(msg) {
+  if (!msg) return "";
+  if (typeof msg.decryptedText === "string") {
+    const unpacked = unpackEnvelopePayload(msg.decryptedText);
+    if (unpacked.media || unpacked.text !== msg.decryptedText) return unpacked.text;
+    if (isV2EncryptedMessage(msg.decryptedText)) return "";
+    return msg.decryptedText;
+  }
+  if (typeof msg.text !== "string") return "";
+  if (isV2EncryptedMessage(msg.text)) return "";
+  return msg.text;
 }
 
 export function formatMediaNotificationLabel(media) {

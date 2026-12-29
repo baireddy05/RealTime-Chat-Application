@@ -1464,7 +1464,7 @@ export const useChatStore = create((set, get) => ({
             return { lastMessages: nextLast };
           }
           return {
-            messages: confirmMessage(state.messages, msgDataWithDecrypted, tempId),
+            messages: resolveLocalReplyPreviews(confirmMessage(state.messages, msgDataWithDecrypted, tempId)),
             lastMessages: nextLast,
           };
         });
@@ -1476,7 +1476,11 @@ export const useChatStore = create((set, get) => ({
       // the POST response was lost. Offering a retry would send it twice.
       const confirmed = get()[sendKey]?.pending?.[tempId];
       if (confirmed?._id) {
-        lastConfirmed = { ...confirmed, decryptedText: originalText };
+        lastConfirmed = {
+          ...confirmed,
+          decryptedText: originalText,
+          ...(messageData.encryptedMediaDescriptor ? { decryptedMedia: messageData.encryptedMediaDescriptor } : {}),
+        };
         return { success: true, data: lastConfirmed };
       }
       console.error("Error sending message:", error);
@@ -1861,7 +1865,7 @@ export const useChatStore = create((set, get) => ({
           shouldPlaySendSound = isMyMessage && !pending && !exists;
           if (pending && !exists) markMessageTickJustSent(msgId);
           return {
-            messages: confirmMessage(state.messages, processedMessage, tag),
+            messages: resolveLocalReplyPreviews(confirmMessage(state.messages, processedMessage, tag)),
             scheduledMessages: state.scheduledMessages.some(m => idStr(m._id) === msgId)
               ? state.scheduledMessages.filter(m => idStr(m._id) !== msgId)
               : state.scheduledMessages,
