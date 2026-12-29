@@ -5,6 +5,7 @@ import { CUSTOM_COLOR_STORAGE_KEY, loadCustomVars } from "../lib/uiCustomColors"
 const UI_THEME_KEY = "pulse-ui-theme";
 const LEGACY_THEME_KEY = "pulse-theme";
 const OLED_MODE_KEY = "pulse-oled-mode";
+const REDUCED_BLUR_KEY = "pulse-reduced-blur";
 
 const DEFAULT_BY_SCHEME = { dark: "midnight", light: "daylight" };
 
@@ -30,13 +31,14 @@ const OLED_OVERRIDES = {
   "--glass-heavy-opaque": "rgba(10, 10, 12, 0.99)",
 };
 
-export const applyUiThemeToDOM = (theme, customVars, oledMode = false) => {
+export const applyUiThemeToDOM = (theme, customVars, oledMode = false, reducedBlur = false) => {
   if (typeof document === "undefined" || !theme) return;
   const root = document.documentElement;
   const isOled = Boolean(oledMode && theme.scheme === "dark");
   root.setAttribute("data-theme", theme.scheme);
   root.setAttribute("data-ui-theme", theme.id);
   root.toggleAttribute("data-oled", isOled);
+  root.toggleAttribute("data-reduced-blur", Boolean(reducedBlur));
   root.toggleAttribute("data-custom-colors", !!Object.keys(customVars || {}).length);
   root.classList.toggle("dark", theme.scheme === "dark");
   root.classList.toggle("light", theme.scheme === "light");
@@ -95,14 +97,25 @@ const resolveInitialOledMode = () => {
   }
 };
 
+const resolveInitialReducedBlur = () => {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(REDUCED_BLUR_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+
 const initialUiThemeId = resolveInitialUiThemeId();
 const initialCustomVars = loadCustomVars();
 const initialOledMode = resolveInitialOledMode();
-applyUiThemeToDOM(getUiTheme(initialUiThemeId), initialCustomVars, initialOledMode);
+const initialReducedBlur = resolveInitialReducedBlur();
+applyUiThemeToDOM(getUiTheme(initialUiThemeId), initialCustomVars, initialOledMode, initialReducedBlur);
 
 export const useThemeStore = create((set, get) => ({
   uiThemeId: initialUiThemeId,
   oledMode: initialOledMode,
+  reducedBlur: initialReducedBlur,
   // User color overrides applied on top of the active preset (persisted).
   customVars: initialCustomVars,
   // Legacy dark/light scheme of the active UI theme (kept for all consumers)
@@ -113,7 +126,7 @@ export const useThemeStore = create((set, get) => ({
       localStorage.setItem(UI_THEME_KEY, theme.id);
       localStorage.setItem(LEGACY_THEME_KEY, theme.scheme);
     } catch {}
-    applyUiThemeToDOM(theme, get().customVars, get().oledMode);
+    applyUiThemeToDOM(theme, get().customVars, get().oledMode, get().reducedBlur);
     set({ uiThemeId: theme.id, theme: theme.scheme });
   },
   setOledMode: (enabled) => {
@@ -121,11 +134,22 @@ export const useThemeStore = create((set, get) => ({
     try {
       localStorage.setItem(OLED_MODE_KEY, String(next));
     } catch {}
-    applyUiThemeToDOM(getUiTheme(get().uiThemeId), get().customVars, next);
+    applyUiThemeToDOM(getUiTheme(get().uiThemeId), get().customVars, next, get().reducedBlur);
     set({ oledMode: next });
   },
   toggleOledMode: () => {
     get().setOledMode(!get().oledMode);
+  },
+  setReducedBlur: (enabled) => {
+    const next = Boolean(enabled);
+    try {
+      localStorage.setItem(REDUCED_BLUR_KEY, String(next));
+    } catch {}
+    applyUiThemeToDOM(getUiTheme(get().uiThemeId), get().customVars, get().oledMode, next);
+    set({ reducedBlur: next });
+  },
+  toggleReducedBlur: () => {
+    get().setReducedBlur(!get().reducedBlur);
   },
   // Merge color overrides, persist, and paint immediately (live preview).
   setCustomVars: (patch) => {
@@ -133,7 +157,7 @@ export const useThemeStore = create((set, get) => ({
     try {
       localStorage.setItem(CUSTOM_COLOR_STORAGE_KEY, JSON.stringify(next));
     } catch {}
-    applyUiThemeToDOM(getUiTheme(get().uiThemeId), next, get().oledMode);
+    applyUiThemeToDOM(getUiTheme(get().uiThemeId), next, get().oledMode, get().reducedBlur);
     set({ customVars: next });
   },
   // Drop all overrides and repaint the bare preset.
@@ -141,7 +165,7 @@ export const useThemeStore = create((set, get) => ({
     try {
       localStorage.removeItem(CUSTOM_COLOR_STORAGE_KEY);
     } catch {}
-    applyUiThemeToDOM(getUiTheme(get().uiThemeId), {}, get().oledMode);
+    applyUiThemeToDOM(getUiTheme(get().uiThemeId), {}, get().oledMode, get().reducedBlur);
     set({ customVars: {} });
   },
   // Back-compat: map legacy mode switches onto matching-scheme theme.

@@ -1,4 +1,5 @@
 import { confirmAction } from "../lib/prompts";
+import ActiveDevicesSection from "./ActiveDevicesSection";
 import { memo, useState, useEffect, useRef } from "react";
 import {
   X,
@@ -304,6 +305,8 @@ const SettingsModal = ({ onClose, layerRef }) => {
   const setUiTheme = useThemeStore((s) => s.setUiTheme);
   const oledMode = useThemeStore((s) => s.oledMode);
   const setOledMode = useThemeStore((s) => s.setOledMode);
+  const reducedBlur = useThemeStore((s) => s.reducedBlur);
+  const setReducedBlur = useThemeStore((s) => s.setReducedBlur);
   const themeScheme = useThemeStore((s) => s.theme);
   const customVars = useThemeStore((s) => s.customVars);
   const resetCustomVars = useThemeStore((s) => s.resetCustomVars);
@@ -766,6 +769,38 @@ const SettingsModal = ({ onClose, layerRef }) => {
                     />
                   </button>
                 </div>
+
+                <div className="rounded-2xl border border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02] p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                      <span>Reduced blur (performance mode)</span>
+                      {reducedBlur && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                      Disables heavy frosted-glass blur passes for smoother 120 Hz scrolling and lower battery use.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReducedBlur(!reducedBlur)}
+                    role="switch"
+                    aria-label="Reduced blur performance mode"
+                    aria-checked={reducedBlur}
+                    className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                      reducedBlur ? "bg-[var(--mobile-action)]" : "bg-zinc-300 dark:bg-zinc-700"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition-transform duration-200 ${
+                        reducedBlur ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
 
               {/* Background animations */}
@@ -1184,6 +1219,7 @@ const SettingsModal = ({ onClose, layerRef }) => {
               </div>
 
               <ChatLockSettings />
+              <ActiveDevicesSection />
             </div>
           )}
 

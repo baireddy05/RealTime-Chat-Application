@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import rateLimit from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
 import { connectDB } from "./lib/db.js";
@@ -64,6 +65,24 @@ app.use("/api/statuses", statusRoutes);
 app.use("/api/calls", callRoutes);
 app.use("/api/push", pushRoutes);
 app.use("/api/updates", updateRoutes);
+
+const clientErrorLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: process.env.NODE_ENV === "test" ? 500 : 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.post("/api/client-errors", clientErrorLimiter, (req, res) => {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const clean = (v, max) => String(v ?? "").replace(/[\r\n]+/g, " ").slice(0, max);
+  const msg = clean(body.message, 300);
+  if (msg) {
+    console.error(
+      `[ClientError] platform=${clean(body.platform, 32)} ver=${clean(body.version, 32)} path=${clean(body.path, 160)} msg=${JSON.stringify(msg)}`
+    );
+  }
+  res.status(204).end();
+});
 
 // Global Error Handler to catch any unhandled route errors gracefully
 app.use((err, req, res, next) => {

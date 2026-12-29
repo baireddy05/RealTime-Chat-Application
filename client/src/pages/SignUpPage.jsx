@@ -2,6 +2,7 @@ import PulseBackdrop from "../components/PulseBackdrop";
 import { useState } from "react";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
+import { suggestEmailCorrection } from "../lib/emailTypo";
 import PulseLogo from "../components/PulseLogo";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -28,6 +29,7 @@ const SignUpPage = () => {
   const isSigningUp = useAuthStore((s) => s.isSigningUp);
   const theme = useThemeStore((s) => s.theme);
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
+  const emailSuggestion = suggestEmailCorrection(formData.email);
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -180,6 +182,19 @@ const SignUpPage = () => {
                     required
                   />
                 </div>
+                {emailSuggestion && (
+                  <p className="text-[11px] text-amber-500 pl-1 flex items-center gap-1.5 flex-wrap">
+                    <span>Did you mean</span>
+                    <button
+                      type="button"
+                      onClick={() => setFormData((prev) => ({ ...prev, email: emailSuggestion }))}
+                      className="font-semibold underline underline-offset-2 hover:text-amber-400 cursor-pointer"
+                    >
+                      {emailSuggestion}
+                    </button>
+                    <span>?</span>
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">

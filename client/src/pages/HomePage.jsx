@@ -6,12 +6,12 @@ import PulseBackdrop from "../components/PulseBackdrop";
 import { memo, useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
 import ActivityRail from "../components/ActivityRail";
 import Sidebar from "../components/Sidebar";
-import ChatPane from "../components/ChatPane";
 import ErrorBoundary from "../components/ErrorBoundary";
 import { lazyWithRetry, preloadLazyComponents } from "../lib/lazyWithRetry";
 import { lazyPanel } from "../components/lazyPanel";
-// Secondary modals/drawers are code-split: they load on first open or idle preload
-// instead of inflating the initial HomePage bundle. Sidebar + ChatPane stay eager.
+// ChatPane + secondary modals/drawers are code-split so mobile chat-list boot
+// skips parsing the message thread & composer until opening a conversation.
+const ChatPane = lazyWithRetry(() => import("../components/ChatPane"));
 const ProfileModal = lazyPanel(() => import("../components/ProfileModal"));
 const CallModal = lazyWithRetry(() => import("../components/CallModal"));
 const IncomingCallModal = lazyWithRetry(() => import("../components/IncomingCallModal"));
@@ -38,6 +38,7 @@ import { useBackHandler, backManager } from "../lib/backNavigation";
 import { getPendingNativeChat, getPendingNativeSettingsTab } from "../lib/backgroundSync";
 
 const MENU_MODALS = [
+  ChatPane,
   SettingsModal,
   ProfileModal,
   SetStatusModal,
@@ -611,7 +612,9 @@ const HomePage = () => {
       >
         {selectedChat ? (
           <ErrorBoundary>
-            <ChatPane onBack={handleBackToList} />
+            <Suspense fallback={<div className="flex-1 bg-[var(--glass-chat)]" />}>
+              <ChatPane onBack={handleBackToList} />
+            </Suspense>
           </ErrorBoundary>
         ) : !compact && (
           <div className="web-start">

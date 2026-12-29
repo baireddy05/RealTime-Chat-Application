@@ -50,9 +50,8 @@ public class MainActivity extends BridgeActivity {
         if (android.os.Build.VERSION.SDK_INT < 35) {
             applyLegacySystemBarColors();
         }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            getWindow().setStatusBarContrastEnforced(false);
-            getWindow().setNavigationBarContrastEnforced(false);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && android.os.Build.VERSION.SDK_INT < 35) {
+            applyLegacyContrastFlags();
         }
 
         // Configure WebRTC & permissions on the WebView
@@ -213,6 +212,12 @@ public class MainActivity extends BridgeActivity {
                 .putBoolean("is_foreground", false)
                 .apply();
         } catch (Exception ignored) {}
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyLegacyContrastFlags() {
+        getWindow().setStatusBarContrastEnforced(false);
+        getWindow().setNavigationBarContrastEnforced(false);
     }
 
     @SuppressWarnings("deprecation")

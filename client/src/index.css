@@ -1425,3 +1425,19 @@ img.emoji {
   -webkit-user-select: text !important;
   user-select: text !important;
 }
+
+/* Optional Reduced Blur performance mode (saves GPU/battery on budget Android devices) */
+html[data-reduced-blur] *,
+html[data-reduced-blur] *::before,
+html[data-reduced-blur] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-reduced-blur] {
+  --glass-panel: rgb(var(--bg-surface-rgb) / 0.96);
+  --glass-surface: rgb(var(--bg-surface-rgb) / 0.97);
+  --glass-header: rgb(var(--bg-sidebar-rgb) / 0.97);
+  --glass-sidebar: rgb(var(--bg-sidebar-rgb) / 0.97);
+  --glass-chat: rgb(var(--bg-chat-rgb) / 0.98);
+  --glass-heavy: rgb(var(--bg-surface-rgb) / 0.99);
+}

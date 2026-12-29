@@ -5,7 +5,7 @@ import { memo, useRef, useState, useEffect, useCallback } from "react";
 import MessageActions from "./MessageActions";
 import MessageSheet from "./MessageSheet";
 import ReactionsSheet from "./ReactionsSheet";
-import { Loader, Ban, Clock, Reply, Check, Pin, Forward, Flame, MessageCircle, Copy, Languages, Volume2, VolumeX, X, SmilePlus, MoreHorizontal, Plus } from "lucide-react";
+import { Loader, Ban, Clock, Reply, Check, Pin, Forward, Flame, MessageCircle, Copy, Languages, Volume2, VolumeX, X, SmilePlus, MoreHorizontal, Plus, Maximize2, PlayCircle } from "lucide-react";
 import FormattedMessageText from "./FormattedMessageText";
 import LinkPreview from "./LinkPreview";
 import AudioMessagePlayer from "./AudioMessagePlayer";
@@ -946,7 +946,9 @@ const MessageBubble = memo(({
                             role={fileMedia && !message.isUploading ? "button" : undefined} tabIndex={fileMedia && !message.isUploading ? 0 : undefined}
                             aria-label={fileMedia && !message.isUploading ? "Expand " + fileMedia : undefined} onKeyDown={fileMedia && !message.isUploading ? mediaKeys : undefined}>
                             <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-current/10 shrink-0 group-hover/doc:scale-105 transition-transform">
-                              <span className="material-symbols-outlined text-xl">{fileMedia === "video" ? "play_circle" : fileMedia ? "image" : "description"}</span>
+                              {fileMedia === "video"
+                                ? <PlayCircle size={20} aria-hidden="true" />
+                                : <span className="material-symbols-outlined text-xl">{fileMedia ? "image" : "description"}</span>}
                             </div>
                             <div className="flex flex-col min-w-0">
                               <span className="text-xs font-semibold truncate opacity-95 group-hover/doc:text-accent-primary transition-colors">
@@ -1031,7 +1033,7 @@ const MessageBubble = memo(({
                                 video.pause();
                                 setActiveMedia({ ...message, startTime: video.currentTime });
                               }}>
-                              <span className="material-symbols-outlined">open_in_full</span>
+                              <Maximize2 size={18} aria-hidden="true" />
                             </button>
                           )}
                         </div>

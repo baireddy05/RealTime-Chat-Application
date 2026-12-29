@@ -6,9 +6,9 @@ const LEGACY_BLOCKED_HOSTS = [
 ];
 export const PROD_CLOUD_API = "https://pulsechat-backend-api.duckdns.org/api";
 const DEFAULT_WEB_API =
-  import.meta.env.PROD && import.meta.env.VITE_API_URL === "http://localhost:5000/api"
+  import.meta.env?.PROD && import.meta.env?.VITE_API_URL === "http://localhost:5000/api"
     ? PROD_CLOUD_API
-    : import.meta.env.VITE_API_URL || PROD_CLOUD_API;
+    : import.meta.env?.VITE_API_URL || PROD_CLOUD_API;
 
 export const getApiBaseUrl = () => {
   try {

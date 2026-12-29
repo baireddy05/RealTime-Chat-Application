@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import PushSubscription from "../models/PushSubscription.model.js";
 import DeviceToken from "../models/DeviceToken.model.js";
 import { getVapidPublicKey, isPushConfigured } from "../lib/push.js";
@@ -107,6 +108,56 @@ export const unregisterDeviceToken = async (req, res) => {
     res.status(200).json({ success: true });
   } catch (error) {
     console.error("Error in unregisterDeviceToken:", error.message);
+    res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+export const listMyDevices = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const [tokens, subs] = await Promise.all([
+      DeviceToken.find({ userId }).select("platform appVersion updatedAt createdAt").sort({ updatedAt: -1 }).lean(),
+      PushSubscription.find({ userId }).select("userAgent updatedAt createdAt").sort({ updatedAt: -1 }).lean(),
+    ]);
+    const devices = [
+      ...tokens.map((t) => ({
+        id: String(t._id),
+        kind: "native",
+        platform: t.platform || "android",
+        label: t.platform === "ios" ? "iOS App" : t.platform === "web" ? "Web Token" : "Android App",
+        detail: t.appVersion ? `v${t.appVersion}` : "Push enabled",
+        updatedAt: t.updatedAt || t.createdAt || null,
+      })),
+      ...subs.map((s) => ({
+        id: String(s._id),
+        kind: "web",
+        platform: "web",
+        label: "Browser Push",
+        detail: String(s.userAgent || "Web Browser").slice(0, 80),
+        updatedAt: s.updatedAt || s.createdAt || null,
+      })),
+    ];
+    res.status(200).json({ devices });
+  } catch (error) {
+    console.error("Error in listMyDevices:", error.message);
+    res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+export const revokeMyDevice = async (req, res) => {
+  try {
+    const { kind, id } = req.params;
+    if (!["native", "web"].includes(kind) || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid device identifier" });
+    }
+    const model = kind === "native" ? DeviceToken : PushSubscription;
+    const deleted = await model.findOneAndDelete({ _id: id, userId: req.user._id }).lean();
+    if (!deleted) {
+      return res.status(404).json({ error: "Device not found" });
+    }
+    res.status(200).json({ success: true, id, kind });
+  } catch (error) {
+    console.error("Error in revokeMyDevice:", error.message);
     res.status(500).json({ error: "Internal server error" });
   }
 };

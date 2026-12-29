@@ -6,6 +6,8 @@ import {
   unsubscribePush,
   registerDeviceToken,
   unregisterDeviceToken,
+  listMyDevices,
+  revokeMyDevice,
   streamNotifications,
 } from "../controllers/push.controller.js";
 
@@ -17,5 +19,7 @@ router.post("/subscribe", protectRoute, subscribePush);
 router.post("/unsubscribe", protectRoute, unsubscribePush);
 router.post("/device-token", protectRoute, registerDeviceToken);
 router.delete("/device-token", protectRoute, unregisterDeviceToken);
+router.get("/devices", protectRoute, listMyDevices);
+router.delete("/devices/:kind/:id", protectRoute, revokeMyDevice);
 
 export default router;

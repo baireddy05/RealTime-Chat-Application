@@ -5,10 +5,10 @@
   "server": {
     "androidScheme": "https",
     "hostname": "pulsechatmessenger.vercel.app",
-    "cleartext": true
+    "cleartext": false
   },
   "android": {
-    "allowMixedContent": true
+    "allowMixedContent": false
   },
   "plugins": {
     "SplashScreen": {

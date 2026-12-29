@@ -12,8 +12,10 @@ import './motion.css'
 import './lib/notification'
 import { initTouchSpringFeedback } from './lib/touchSpring'
 import { prewarmCommonEmojis } from './lib/emoji'
+import { installGlobalErrorReporter } from './lib/errorReporter'
 import { BrowserRouter } from 'react-router-dom'
 
+installGlobalErrorReporter()
 initTouchSpringFeedback()
 prewarmCommonEmojis()
 

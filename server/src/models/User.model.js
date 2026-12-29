@@ -87,6 +87,15 @@ const userSchema = new mongoose.Schema(
 // Multikey index for O(log N) friend lookups and membership checks
 userSchema.index({ friends: 1 });
 userSchema.index({ blockedUsers: 1 });
+// Case-insensitive unique collation indexes (distinct names avoid conflicts with legacy email_1 / username_1)
+userSchema.index(
+  { email: 1 },
+  { unique: true, collation: { locale: "en", strength: 2 }, name: "email_ci_unique" }
+);
+userSchema.index(
+  { username: 1 },
+  { unique: true, collation: { locale: "en", strength: 2 }, name: "username_ci_unique" }
+);
 
 const User = mongoose.model("User", userSchema);
 
